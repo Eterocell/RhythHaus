@@ -13,33 +13,38 @@ class PlatformPlaylistBackupDocumentsTest {
     fun backupExtensionIsAppendedOnlyWhenAbsent() {
         assertEquals(
             "playlists.rhythhaus-playlists.json",
-            playlistBackupFileName("playlists"))
+            playlistDocumentFileName("playlists", PlaylistDocumentFormat.RhythHausJson))
         assertEquals(
             "playlists.rhythhaus-playlists.json",
-            playlistBackupFileName("playlists.rhythhaus-playlists.json"))
+            playlistDocumentFileName(
+                "playlists.rhythhaus-playlists.json",
+                PlaylistDocumentFormat.RhythHausJson))
     }
 
     @Test
     fun backupExtensionComparisonIgnoresCase() {
         assertEquals(
             "PLAYLISTS.RHYTHHAUS-PLAYLISTS.JSON",
-            playlistBackupFileName("PLAYLISTS.RHYTHHAUS-PLAYLISTS.JSON"))
+            playlistDocumentFileName(
+                "PLAYLISTS.RHYTHHAUS-PLAYLISTS.JSON",
+                PlaylistDocumentFormat.RhythHausJson))
     }
 
     @Test
     fun backupFileNameIsAlwaysOneSafePathComponent() {
         assertEquals(
             "backup.rhythhaus-playlists.json",
-            playlistBackupFileName("../backup"))
+            playlistDocumentFileName("../backup", PlaylistDocumentFormat.RhythHausJson))
         assertEquals(
             "backup.rhythhaus-playlists.json",
-            playlistBackupFileName("folder\\backup"))
+            playlistDocumentFileName(
+                "folder\\backup", PlaylistDocumentFormat.RhythHausJson))
         assertEquals(
-            "rhythhaus-playlists.rhythhaus-playlists.json",
-            playlistBackupFileName(".."))
+            "rhythhaus-playlist.rhythhaus-playlists.json",
+            playlistDocumentFileName("..", PlaylistDocumentFormat.RhythHausJson))
         assertEquals(
-            "rhythhaus-playlists.rhythhaus-playlists.json",
-            playlistBackupFileName("  "))
+            "rhythhaus-playlist.rhythhaus-playlists.json",
+            playlistDocumentFileName("  ", PlaylistDocumentFormat.RhythHausJson))
     }
 
     @Test
@@ -88,8 +93,8 @@ class PlatformPlaylistBackupDocumentsTest {
                     1)
             val duplicate =
                 controller.receiveOpen(
-                    first,
-                    PlaylistBackupDocumentOpenResult.Cancelled,
+                    opening,
+                    PlaylistBackupDocumentOpenResult.Failure("duplicate callback"),
                     emptyList(),
                     emptyList(),
                     " imported",
@@ -97,7 +102,7 @@ class PlatformPlaylistBackupDocumentsTest {
 
             assertEquals(1, launcher.openDeliveries)
             assertEquals(PlaylistBackupOperation.Idle, first.operation)
-            assertEquals(first, duplicate)
+            assertEquals(opening, duplicate)
         }
 
     private fun controller(launcher: CallbackRecordingLauncher) =

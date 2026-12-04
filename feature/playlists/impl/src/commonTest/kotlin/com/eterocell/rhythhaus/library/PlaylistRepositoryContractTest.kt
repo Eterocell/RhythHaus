@@ -9,11 +9,10 @@ import kotlin.test.assertTrue
 
 class PlaylistRepositoryContractTest {
     private fun repository(): InMemoryPlaylistRepository {
-        val ids =
-            sequenceOf("playlist-1", "entry-1", "entry-2", "entry-3").iterator()
+        var nextId = 0
         return InMemoryPlaylistRepository(
             now = { 100L },
-            idFactory = ids::next,
+            idFactory = { "id-${++nextId}" },
         )
     }
 
@@ -41,6 +40,47 @@ class PlaylistRepositoryContractTest {
         }
 
         assertEquals("Road trip", repository.playlist(playlist.id)?.name)
+    }
+
+    @Test
+    fun contentMutationsRefreshThePlaylistUpdateTimestamp() {
+        var clock = 100L
+        val ids =
+            sequenceOf("playlist-1", "entry-1", "entry-2", "entry-3").iterator()
+        val repository =
+            InMemoryPlaylistRepository(now = { clock }, idFactory = ids::next)
+        val playlist = repository.createWithEntries("Road trip", listOf("a"))
+
+        assertEquals(
+            100L, repository.playlist(playlist.id)?.updatedAtEpochMillis)
+
+        clock = 200L
+        repository.append(playlist.id, listOf("b"))
+        assertEquals(
+            200L, repository.playlist(playlist.id)?.updatedAtEpochMillis)
+
+        clock = 300L
+        val entries = repository.entries(playlist.id)
+        repository.reorder(playlist.id, entries.reversed().map(PlaylistEntry::id))
+        assertEquals(
+            300L, repository.playlist(playlist.id)?.updatedAtEpochMillis)
+    }
+
+    @Test
+    fun blankTrackIdsAndUnknownPlaylistIdsAreRejected() {
+        val repository = repository()
+        val playlist = repository.create("Road trip")
+
+        assertFailsWith<IllegalArgumentException> {
+            repository.append(playlist.id, listOf(" "))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            repository.createWithEntries("Other", listOf(""))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            repository.reorder("missing-playlist", emptyList())
+        }
+        assertEquals(emptyList(), repository.entries(playlist.id))
     }
 
     @Test

@@ -69,6 +69,9 @@ internal class InMemoryPlaylistRepository(
         name: String,
         trackIds: List<String>
     ): PlaylistSummary {
+        require(trackIds.all(String::isNotBlank)) {
+            "Playlist track IDs must not be blank"
+        }
         val timestamp = now()
         val playlist =
             PlaylistSummary(
@@ -125,6 +128,9 @@ internal class InMemoryPlaylistRepository(
         require(playlists.containsKey(playlistId)) {
             "Playlist not found: $playlistId"
         }
+        require(trackIds.all(String::isNotBlank)) {
+            "Playlist track IDs must not be blank"
+        }
         val replacement = entries(playlistId).toMutableList()
         trackIds.forEach { trackId ->
             replacement +=
@@ -145,6 +151,9 @@ internal class InMemoryPlaylistRepository(
     }
 
     override fun reorder(playlistId: String, entryIds: List<String>) {
+        require(playlists.containsKey(playlistId)) {
+            "Playlist not found: $playlistId"
+        }
         val current = entries(playlistId)
         require(
             entryIds.size == current.size &&
@@ -168,6 +177,9 @@ internal class InMemoryPlaylistRepository(
         replacement.forEachIndexed { position, entry ->
             entries[entry.id] = entry.copy(position = position)
         }
+        val playlist = playlists[playlistId] ?: return
+        playlists[playlistId] =
+            playlist.copy(updatedAtEpochMillis = now())
     }
 }
 

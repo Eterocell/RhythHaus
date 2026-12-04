@@ -189,18 +189,7 @@ internal fun rememberAppPlaylistBackupHost(
                 if (confirmation.state.operation ==
                     PlaylistBackupOperation.Idle) {
                     playlistBackupState = confirmation.state
-                    confirmation.confirmedSnapshot
-                        ?.takeIf { confirmation.state.result != null }
-                        ?.let { snapshot ->
-                            publishPlaylistAction(
-                                PlaylistStateAction.SnapshotConfirmed(
-                                    snapshot,
-                                    requireNotNull(
-                                        confirmation
-                                            .playlistPublicationRevision),
-                                ),
-                            )
-                        }
+                    confirmation.playlistPublication?.let(publishPlaylistAction)
                 }
             }
         }

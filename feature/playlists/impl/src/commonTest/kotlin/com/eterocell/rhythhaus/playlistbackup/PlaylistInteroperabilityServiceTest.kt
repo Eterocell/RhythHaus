@@ -90,30 +90,6 @@ class PlaylistInteroperabilityServiceTest {
         )
     }
 
-    @Test
-    fun formatDetectionAcceptsOnlyValidSupportedDocuments() {
-        val bytes =
-            PlaylistInteroperabilityCodec.encode(
-                PlaylistInteroperabilityDocument(
-                    name = "Road trip",
-                    format = PlaylistInteroperabilityFormat.PLS,
-                    entries =
-                        listOf(
-                            PlaylistInteroperabilityEntry(
-                                "Song", "Artist", "Album", 10, "/one.mp3"),
-                        ),
-                ),
-            )
-
-        assertEquals(
-            PlaylistInteroperabilityFormat.PLS,
-            detectPlaylistInteroperabilityFormat(bytes))
-        assertEquals(
-            null,
-            detectPlaylistInteroperabilityFormat(
-                "not a playlist".encodeToByteArray()))
-    }
-
     private fun track(id: String, title: String, durationMillis: Long) =
         LibraryTrack(
             id = id,

@@ -5,6 +5,22 @@ import XCTest
 @testable import RhythHaus
 
 final class PlaylistBackupDocumentPoliciesTests: XCTestCase {
+    func testDocumentByteBridgePreservesSwiftDataAtSizeLimit() {
+        let bridge = IOSPlaylistBackupDocumentBytes.shared
+        let limit = Int(PlatformPlaylistBackupDocumentsKt.PlaylistBackupMaxBytes)
+        var data = Data(repeating: 0xA5, count: limit)
+        data[0] = 0xFF
+        data[limit - 1] = 0x80
+
+        let bytes = bridge.fromData(data: data)
+
+        XCTAssertEqual(Int(bytes.size), limit)
+        XCTAssertEqual(bytes.get(index: 0), -1)
+        XCTAssertEqual(bytes.get(index: Int32(limit - 1)), -128)
+        XCTAssertEqual(bridge.toData(bytes: bytes), data)
+        XCTAssertEqual(bridge.toData(bytes: bridge.fromData(data: Data())), Data())
+    }
+
     func testTypePolicyRequestsVendorMimeAndJsonFallback() {
         let types = PlaylistBackupDocumentTypePolicy.contentTypes()
 

@@ -78,7 +78,12 @@ public interface PlaylistRepository {
         playlists: List<PlaylistImportMutation>
     ): List<PlaylistSummary>
 
-    /** Renames a playlist. */
+    /**
+     * Renames an existing playlist using a nonblank name.
+     *
+     * @throws IllegalArgumentException if the playlist does not exist or the
+     *   name is blank.
+     */
     public fun rename(id: String, name: String)
 
     /** Deletes a playlist and its entries. */

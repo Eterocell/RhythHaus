@@ -47,7 +47,10 @@ enum PlaylistBackupDocumentTypePolicy {
             return URL(fileURLWithPath: fileName).lastPathComponent
         }
         let safeName = URL(fileURLWithPath: fileName).lastPathComponent
-        guard !safeName.lowercased().hasSuffix(".\(fileExtension)") else {
+        // A multi-part extension is not preceded by a dot in the base name
+        // (".rhythhaus-playlists.json" vs a bare "rhythhaus-playlists.json"),
+        // so test the extension itself rather than ".extension".
+        guard !safeName.lowercased().hasSuffix(fileExtension.lowercased()) else {
             return safeName
         }
         return "\(safeName).\(fileExtension)"

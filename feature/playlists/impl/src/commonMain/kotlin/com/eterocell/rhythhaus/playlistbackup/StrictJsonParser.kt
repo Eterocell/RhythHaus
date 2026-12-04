@@ -22,6 +22,7 @@ internal class StrictJsonParser(private val text: String) {
         var playlists: List<PlaylistBackupPlaylist>? = null
         var checksum: String? = null
         var payloadEnd = -1
+        var fieldAfterChecksum = false
         var first = true
         while (true) {
             skipWhitespace()
@@ -39,6 +40,7 @@ internal class StrictJsonParser(private val text: String) {
             val key = string()
             if (!seen.add(key))
                 fail(PlaylistBackupValidationError.DUPLICATE_FIELD)
+            if (checksum != null) fieldAfterChecksum = true
             skipWhitespace()
             expect(':')
             skipWhitespace()
@@ -75,6 +77,8 @@ internal class StrictJsonParser(private val text: String) {
             fail(PlaylistBackupValidationError.UNSUPPORTED_FORMAT)
         if (version != PlaylistBackupCodec.VERSION.toLong())
             fail(PlaylistBackupValidationError.UNSUPPORTED_VERSION)
+        if (fieldAfterChecksum)
+            fail(PlaylistBackupValidationError.NON_CANONICAL_JSON)
         return ParsedBackupDocument(
             PlaylistBackupDocument(
                 format, version.toInt(), exportedAt, playlists, checksum),

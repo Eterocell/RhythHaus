@@ -1,11 +1,35 @@
 package com.eterocell.rhythhaus.playlistbackup
 
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 
 class PlatformPlaylistBackupDocumentsIosTest {
+    @BeforeTest
+    fun resetProvider() {
+        IOSPlaylistBackupDocumentBridge.provider = null
+    }
+
+    @Test
+    fun documentByteBridgeCopiesEmptyAndBinaryPayloads() {
+        val bridge = IOSPlaylistBackupDocumentBytes
+        assertContentEquals(byteArrayOf(), bridge.fromData(bridge.toData(byteArrayOf())))
+
+        val expected = ByteArray(65_536) { index -> (index xor (index ushr 8)).toByte() }
+        val source = expected.copyOf()
+        val data = bridge.toData(source)
+        source.fill(0)
+
+        val firstRead = bridge.fromData(data)
+        assertContentEquals(expected, firstRead)
+        firstRead.fill(0)
+        assertContentEquals(expected, bridge.fromData(data))
+    }
+
     @Test
     fun jsonOnlyProviderRejectsInteroperabilityWithoutOpeningJson() {
         var saves = 0
@@ -92,10 +116,14 @@ class PlatformPlaylistBackupDocumentsIosTest {
         )
 
         val bytes = byteArrayOf(1, 2, 3)
-        assertEquals(
-            PlaylistBackupDocumentOpenResult.Success(bytes),
-            iosPlaylistBackupOpenResult(
-                IOSPlaylistBackupDocumentStatus.SUCCESS, bytes, null),
+        val success =
+            assertIs<PlaylistBackupDocumentOpenResult.Success>(
+                iosPlaylistBackupOpenResult(
+                    IOSPlaylistBackupDocumentStatus.SUCCESS, bytes, null),
+            )
+        assertContentEquals(
+            byteArrayOf(1, 2, 3), success.bytes,
+            "decoded bytes must be carried through unchanged",
         )
         assertEquals(
             PlaylistBackupDocumentOpenResult.Failure(
@@ -128,10 +156,41 @@ class PlatformPlaylistBackupDocumentsIosTest {
     }
 
     @Test
+    fun openRejectsProviderBytesOverTheLimit() {
+        var bytes = ByteArray(PlaylistBackupMaxBytes)
+        IOSPlaylistBackupDocumentBridge.provider =
+            object : IOSPlaylistBackupDocumentProvider {
+                override fun saveDocument(
+                    fileName: String,
+                    bytes: ByteArray,
+                    completion: IOSPlaylistBackupDocumentCompletion,
+                ) = error("Unexpected save")
+
+                override fun openDocument(
+                    maxBytes: Int,
+                    completion: IOSPlaylistBackupDocumentCompletion,
+                ) {
+                    completion.complete(IOSPlaylistBackupDocumentStatus.SUCCESS, bytes, null)
+                }
+            }
+        var result: PlaylistBackupDocumentOpenResult? = null
+        val launcher = iosPlaylistBackupDocumentLauncher({}, { result = it })
+
+        launcher.open()
+        assertSame(bytes, assertIs<PlaylistBackupDocumentOpenResult.Success>(result).bytes)
+        bytes = ByteArray(PlaylistBackupMaxBytes + 1)
+        launcher.open()
+        assertEquals(PlaylistBackupDocumentOpenResult.TooLarge(PlaylistBackupMaxBytes), result)
+    }
+
+    @Test
     fun formatAwareSavePassesSelectedExtensionWithoutJsonNormalization() {
         val provider = RecordingIosDocumentProvider()
         IOSPlaylistBackupDocumentBridge.provider = provider
-        val launcher = iosPlaylistBackupDocumentLauncher({}, {})
+        var saved: PlaylistBackupDocumentSaveResult? = null
+        var opened: PlaylistBackupDocumentOpenResult? = null
+        val launcher =
+            iosPlaylistBackupDocumentLauncher({ saved = it }, { opened = it })
 
         launcher.save(
             suggestedFileName = "mix",
@@ -141,6 +200,18 @@ class PlatformPlaylistBackupDocumentsIosTest {
 
         assertEquals("mix.pls", provider.fileName)
         assertEquals(".pls", provider.format)
+        assertContentEquals(byteArrayOf(1), provider.savedBytes)
+        assertEquals(PlaylistBackupDocumentSaveResult.Success, saved)
+
+        launcher.save("..", byteArrayOf(1), PlaylistDocumentFormat.Pls)
+        assertEquals("rhythhaus-playlists.pls", provider.fileName)
+
+        launcher.open(PlaylistDocumentFormat.Pls)
+        assertEquals(PlaylistBackupDocumentOpenResult.Cancelled, opened)
+        assertEquals(0, provider.jsonSaves)
+        assertEquals(0, provider.jsonOpens)
+        assertEquals(PlaylistBackupMaxBytes, provider.maxBytes)
+        assertEquals(PlaylistDocumentFormat.Pls.mimeTypes, provider.mimeTypes)
     }
 }
 
@@ -148,17 +219,28 @@ private class RecordingIosDocumentProvider :
     IOSFormattedPlaylistBackupDocumentProvider {
     var fileName: String? = null
     var format: String? = null
+    var savedBytes: ByteArray? = null
+    var maxBytes: Int? = null
+    var mimeTypes: List<String>? = null
+    var jsonSaves = 0
+    var jsonOpens = 0
 
     override fun saveDocument(
         fileName: String,
         bytes: ByteArray,
         completion: IOSPlaylistBackupDocumentCompletion,
-    ) = Unit
+    ) {
+        jsonSaves++
+        completion.complete(IOSPlaylistBackupDocumentStatus.FAILURE, null, null)
+    }
 
     override fun openDocument(
         maxBytes: Int,
         completion: IOSPlaylistBackupDocumentCompletion,
-    ) = Unit
+    ) {
+        jsonOpens++
+        completion.complete(IOSPlaylistBackupDocumentStatus.FAILURE, null, null)
+    }
 
     override fun saveDocumentWithFormat(
         fileName: String,
@@ -168,13 +250,19 @@ private class RecordingIosDocumentProvider :
     ) {
         this.fileName = fileName
         this.format = format
+        this.savedBytes = bytes.copyOf()
+        completion.complete(
+            IOSPlaylistBackupDocumentStatus.SUCCESS, null, null)
     }
 
     override fun openDocumentWithFormats(
         maxBytes: Int,
         mimeTypes: List<String>,
         completion: IOSPlaylistBackupDocumentCompletion,
-    ) =
+    ) {
+        this.maxBytes = maxBytes
+        this.mimeTypes = mimeTypes
         completion.complete(
             IOSPlaylistBackupDocumentStatus.CANCELLED, null, null)
+    }
 }

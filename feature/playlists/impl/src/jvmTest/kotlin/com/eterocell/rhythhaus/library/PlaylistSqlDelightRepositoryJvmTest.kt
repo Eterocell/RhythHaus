@@ -4,6 +4,7 @@ import com.eterocell.rhythhaus.library.ui.PlaylistImportOwnerResult
 import com.eterocell.rhythhaus.library.ui.PlaylistStateOwner
 import java.io.File
 import java.nio.file.Files
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -14,6 +15,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
 class PlaylistSqlDelightRepositoryJvmTest {
+    private val temporaryDirectories = mutableListOf<File>()
+
+    private fun tempDatabase(): File =
+        Files.createTempDirectory("rhythhaus-playlist").toFile()
+            .also(temporaryDirectories::add)
+            .resolve("playlist.db")
+
+    @AfterTest
+    fun removeTemporaryDatabases() {
+        temporaryDirectories.forEach { it.deleteRecursively() }
+    }
+
     @Test
     fun unsupportedSmartRuleCannotCommitHiddenStaticImports() = runBlocking {
         openRepositories().use { open ->
@@ -25,16 +38,19 @@ class PlaylistSqlDelightRepositoryJvmTest {
                 PlaylistStateOwner(open.playlists, Dispatchers.Unconfined)
             val request =
                 listOf(PlaylistImportMutation("Imported", listOf("track-a")))
+            var commits = 0
             repeat(2) {
                 assertTrue(
-                    owner.importPlaylists(request)
+                    owner.importPlaylists(request) { commits++ }
                         is PlaylistImportOwnerResult.Failure)
                 assertEquals(listOf(existing), open.playlists.playlists())
             }
+            assertEquals(0, commits)
             open.database.smartPlaylistQueries.deleteRule("invalid")
             assertTrue(
-                owner.importPlaylists(request)
-                    is PlaylistImportOwnerResult.Success)
+                owner.importPlaylists(request) { commits++ }
+                    is PlaylistImportOwnerResult.Committed)
+            assertEquals(1, commits)
             assertEquals(
                 listOf("Existing", "Imported"),
                 open.playlists.playlists().map { it.name }.sorted())
@@ -225,11 +241,6 @@ class PlaylistSqlDelightRepositoryJvmTest {
             open.playlists.append(playlist.id, listOf("track-a", "track-b"))
             val before = open.playlists.entries(playlist.id)
 
-            open.database.playlistQueries.deletePlaylist("failure-target")
-            open.database.playlistQueries.insertPlaylist(
-                "failure-target", "Failure", 1, 1)
-            open.database.playlistQueries.insertEntry(
-                "failure-entry", "failure-target", "track-a", 0, 1)
             open.driver.execute(
                 identifier = null,
                 sql =
@@ -418,9 +429,3 @@ class PlaylistSqlDelightRepositoryJvmTest {
         override fun close() = close.invoke()
     }
 }
-
-private fun tempDatabase(): File =
-    Files.createTempFile("rhythhaus-playlist", ".db").toFile().apply {
-        delete()
-        deleteOnExit()
-    }

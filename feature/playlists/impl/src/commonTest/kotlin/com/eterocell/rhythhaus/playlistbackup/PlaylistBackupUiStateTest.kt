@@ -1,5 +1,8 @@
 package com.eterocell.rhythhaus.playlistbackup
 
+import com.eterocell.rhythhaus.AudioSource
+import com.eterocell.rhythhaus.library.InMemoryPlaylistRepository
+import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.PlaylistEntry
 import com.eterocell.rhythhaus.library.PlaylistImportMutation
 import com.eterocell.rhythhaus.library.PlaylistRepository
@@ -7,15 +10,23 @@ import com.eterocell.rhythhaus.library.PlaylistSummary
 import com.eterocell.rhythhaus.library.SmartPlaylistRule
 import com.eterocell.rhythhaus.library.SmartPlaylistSummary
 import com.eterocell.rhythhaus.library.ui.PlaylistSnapshot
+import com.eterocell.rhythhaus.library.ui.PlaylistStateAction
 import com.eterocell.rhythhaus.library.ui.PlaylistStateOwner
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
@@ -78,6 +89,117 @@ class PlaylistBackupUiStateTest {
         assertFalse(state.preview!!.canConfirm)
     }
 
+    @Test
+    fun committedImportCannotBeRetriedAfterSnapshotReadFails() = runBlocking {
+        verifyCommittedImportAfterReadFailure(IllegalStateException("read failed"))
+    }
+
+    @Test
+    fun committedImportCannotBeRetriedAfterSnapshotReadIsCancelled() =
+        runBlocking {
+            verifyCommittedImportAfterReadFailure(
+                CancellationException("cancelled"))
+        }
+
+    private suspend fun verifyCommittedImportAfterReadFailure(
+        failure: Exception,
+    ) {
+        val backing = InMemoryPlaylistRepository()
+        val repository = object : PlaylistRepository by backing {
+            var failRead = false
+
+            override fun playlists(): List<PlaylistSummary> {
+                if (failRead) throw failure
+                return backing.playlists()
+            }
+
+            override fun importPlaylists(
+                playlists: List<PlaylistImportMutation>,
+            ): List<PlaylistSummary> = backing.importPlaylists(playlists).also {
+                failRead = true
+            }
+        }
+        val owner = PlaylistStateOwner(repository, Dispatchers.Unconfined)
+        val launcher = RecordingLauncher()
+        val controller =
+            createPlaylistBackupController(
+                owner, Dispatchers.Unconfined, launcher, SucceedingGuard())
+        val source = PlaylistSummary("exported", "Restored", 0, 0)
+        val track =
+            LibraryTrack(
+                id = "track",
+                sourceId = "source",
+                sourceLocalKey = "track.mp3",
+                audioSource = AudioSource.FilePath("/track.mp3"),
+                displayName = "track.mp3",
+                title = "Track",
+                artist = "Artist",
+                album = "Album",
+                durationMillis = 30_000,
+                sizeBytes = null,
+                modifiedAtEpochMillis = null,
+                lastSeenScanId = null,
+                createdAtEpochMillis = 0,
+                updatedAtEpochMillis = 0,
+            )
+        val state =
+            openedState(
+                controller,
+                launcher,
+                PlaylistSnapshot(
+                    playlists = listOf(source),
+                    entriesByPlaylistId =
+                        mapOf(
+                            source.id to
+                                listOf(
+                                    PlaylistEntry("entry", source.id, track.id, 0, 0))),
+                ),
+                tracks = listOf(track),
+            )
+        assertTrue(assertNotNull(state.preview).canConfirm)
+
+        val lastConfirmed = PlaylistSnapshot()
+        val readFailure =
+            if (failure is CancellationException) {
+                val importing =
+                    state.copy(operation = PlaylistBackupOperation.Importing)
+                assertSame(
+                    failure,
+                    assertFailsWith<CancellationException> {
+                        controller.confirm(importing, lastConfirmed)
+                    })
+                val cancelled =
+                    controller.reduce(
+                        importing, PlaylistBackupUiAction.OperationCancelled)
+                assertEquals(PlaylistBackupOperation.Idle, cancelled.operation)
+                assertNull(cancelled.preview)
+                null
+            } else {
+                val confirmation = controller.confirm(state, lastConfirmed)
+                assertEquals(
+                    PlaylistBackupOperation.Idle, confirmation.state.operation)
+                assertNull(confirmation.state.preview)
+                assertNull(confirmation.state.error)
+                assertEquals(
+                    1, assertNotNull(confirmation.state.result).playlistsToCreate)
+                assertNull(confirmation.confirmedSnapshot)
+                assertIs<PlaylistStateAction.ReadFailed>(
+                    confirmation.playlistPublication)
+            }
+
+        assertEquals("Restored", backing.playlists().single().name)
+        controller.confirm(state, lastConfirmed)
+        assertEquals(1, backing.playlists().size)
+
+        repository.failRead = false
+        val refreshed =
+            assertIs<PlaylistStateAction.SnapshotConfirmed>(owner.refresh())
+        if (readFailure != null) {
+            assertTrue(refreshed.revision > readFailure.revision)
+        }
+        assertEquals(backing.playlists(), refreshed.snapshot.playlists)
+    }
+
     /**
      * Two confirmations issued from the same UI frame must import exactly once.
      * The losing confirmation returns the caller state without touching the
@@ -98,18 +220,19 @@ class PlaylistBackupUiStateTest {
                 SuspendingSucceedingGuard(started, release))
         val state = openedState(controller, launcher)
 
-        val first = async { controller.confirm(state, PlaylistSnapshot()) }
-        started.await()
-        val second =
-            withTimeout(5_000) { controller.confirm(state, PlaylistSnapshot()) }
-        assertEquals(0, repository.importCalls)
-        assertNull(second.confirmedSnapshot)
+        withTimeout(5_000) {
+            val first = async { controller.confirm(state, PlaylistSnapshot()) }
+            started.await()
+            val second = controller.confirm(state, PlaylistSnapshot())
+            assertEquals(0, repository.importCalls)
+            assertNull(second.confirmedSnapshot)
 
-        release.complete(Unit)
-        val firstResult = first.await()
-        assertEquals(1, repository.importCalls)
-        assertNotNull(firstResult.confirmedSnapshot)
-        Unit
+            release.complete(Unit)
+            val firstResult = first.await()
+            assertEquals(1, repository.importCalls)
+            assertNotNull(firstResult.confirmedSnapshot)
+            Unit
+        }
     }
 
     @Test
@@ -133,13 +256,110 @@ class PlaylistBackupUiStateTest {
         assertEquals(0, controller.previewPlanCountForTest)
     }
 
+    /**
+     * The single-flight claim must be released when a confirmation finds no
+     * retained plan: otherwise a stale confirmation after a successful import
+     * permanently blocks every later confirm.
+     */
+    @Test
+    fun staleConfirmationReleasesSingleFlightForLaterConfirmations() = runBlocking {
+        val repository = CountingRepository()
+        val launcher = RecordingLauncher()
+        val controller =
+            createPlaylistBackupController(
+                PlaylistStateOwner(repository, Dispatchers.Default),
+                Dispatchers.Default,
+                launcher,
+                SucceedingGuard())
+        val retained =
+            PlaylistSnapshot(
+                playlists = listOf(PlaylistSummary("kept", "Kept", 1, 1)))
+        val state = openedState(controller, launcher)
+
+        assertNotNull(
+            controller.confirm(state, retained).confirmedSnapshot)
+
+        // Same preview, but its plan was consumed by the import above.
+        val stale = controller.confirm(state, retained)
+        assertEquals(PlaylistBackupOperation.Idle, stale.state.operation)
+        assertEquals(
+            PlaylistBackupUiError.RepositoryFailed, stale.state.error)
+        assertEquals(retained, stale.confirmedSnapshot)
+        assertEquals(1, repository.importCalls)
+
+        val fresh = openedState(controller, launcher)
+        assertNotNull(
+            controller.confirm(fresh, retained).confirmedSnapshot)
+        assertEquals(2, repository.importCalls)
+    }
+
+    /** A non-cancellation failure must settle the surface, not escape it. */
+    @Test
+    fun failingRevisionGuardSettlesAsRepositoryFailure() = runBlocking {
+        val fixture = confirmationFixture(ThrowingGuard())
+
+        val retained =
+            PlaylistSnapshot(
+                playlists = listOf(PlaylistSummary("kept", "Kept", 1, 1)))
+        val confirmation =
+            fixture.controller.confirm(fixture.state, retained)
+
+        assertEquals(
+            PlaylistBackupUiError.RepositoryFailed, confirmation.state.error)
+        assertEquals(PlaylistBackupOperation.Idle, confirmation.state.operation)
+        assertEquals(retained, confirmation.confirmedSnapshot)
+    }
+
+    /**
+     * An in-flight import must own the document-operation gate so an export or
+     * open cannot start while the import is suspended in the revision guard,
+     * and the gate must be released once the import settles.
+     */
+    @Test
+    fun importClaimsDocumentGateSoExportCannotOverlap() = runBlocking {
+        val repository = CountingRepository()
+        val launcher = RecordingLauncher()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val controller =
+            createPlaylistBackupController(
+                PlaylistStateOwner(repository, Dispatchers.Default),
+                Dispatchers.Default,
+                launcher,
+                SuspendingSucceedingGuard(started, release))
+        val state = openedState(controller, launcher)
+
+        val importing = async { controller.confirm(state, PlaylistSnapshot()) }
+        started.await()
+
+        // Import holds the gate: the export is refused (state returned
+        // untouched) rather than starting a second document operation.
+        val overlap =
+            controller.beginExport(
+                PlaylistBackupUiState(), PlaylistSnapshot(), emptyList(), 0)
+        assertEquals(PlaylistBackupOperation.Idle, overlap.operation)
+
+        release.complete(Unit)
+        val confirmation = importing.await()
+        assertNotNull(confirmation.confirmedSnapshot)
+        assertEquals(1, repository.importCalls)
+
+        // After settlement the gate is free and export proceeds.
+        val afterImport =
+            controller.beginExport(
+                PlaylistBackupUiState(), PlaylistSnapshot(), emptyList(), 0)
+        assertEquals(PlaylistBackupOperation.Saving, afterImport.operation)
+    }
+
     private suspend fun openedState(
         controller: PlaylistBackupController,
         launcher: RecordingLauncher,
+        snapshot: PlaylistSnapshot = PlaylistSnapshot(),
+        tracks: List<LibraryTrack> = emptyList(),
     ): PlaylistBackupUiState {
         val saving =
             controller.beginExport(
-                PlaylistBackupUiState(), PlaylistSnapshot(), emptyList(), 0)
+                PlaylistBackupUiState(), snapshot, tracks, 0)
         val opening =
             controller.beginOpen(
                 controller.receiveSave(
@@ -148,7 +368,7 @@ class PlaylistBackupUiStateTest {
             opening,
             PlaylistBackupDocumentOpenResult.Success(
                 checkNotNull(launcher.bytes)),
-            emptyList(),
+            tracks,
             emptyList(),
             " imported",
             1,
@@ -156,7 +376,7 @@ class PlaylistBackupUiStateTest {
     }
 
     private suspend fun confirmationFixture(
-        guard: RecordingStaleGuard
+        guard: PlaylistBackupRevisionGuard
     ): ConfirmationFixture {
         val repository = CountingRepository()
         val launcher = RecordingLauncher()
@@ -198,14 +418,28 @@ class PlaylistBackupUiStateTest {
         var revision = 1L
         var transactionAttempts = 0
         var blockCalls = 0
+        var expectedRevision: Long? = null
 
         override suspend fun <T> withCurrentRevision(
             expectedRevision: Long,
             block: suspend () -> T,
         ): PlaylistBackupRevisionGuardResult<T> {
+            this.expectedRevision = expectedRevision
             reviseBeforeTransaction(this)
-            return PlaylistBackupRevisionGuardResult.Stale
+            if (revision != expectedRevision) {
+                return PlaylistBackupRevisionGuardResult.Stale
+            }
+            blockCalls++
+            return PlaylistBackupRevisionGuardResult.Current(block())
         }
+    }
+
+    private class ThrowingGuard : PlaylistBackupRevisionGuard {
+        override suspend fun <T> withCurrentRevision(
+            expectedRevision: Long,
+            block: suspend () -> T,
+        ): PlaylistBackupRevisionGuardResult<T> =
+            error("revision guard failed")
     }
 
     private class SucceedingGuard : PlaylistBackupRevisionGuard {
@@ -231,7 +465,8 @@ class PlaylistBackupUiStateTest {
     }
 
     private class CountingRepository : PlaylistRepository {
-        var importCalls = 0
+        private val importCallCount = MutableStateFlow(0)
+        val importCalls: Int get() = importCallCount.value
 
         override fun smartPlaylists(): List<SmartPlaylistSummary> = emptyList()
 
@@ -266,7 +501,7 @@ class PlaylistBackupUiStateTest {
         override fun importPlaylists(
             playlists: List<PlaylistImportMutation>
         ): List<PlaylistSummary> {
-            importCalls++
+            importCallCount.update { it + 1 }
             return emptyList()
         }
 

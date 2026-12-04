@@ -506,14 +506,6 @@ internal data class PlaylistInlineCreateRequest(
     }
 }
 
-internal data class PlaylistInlineMutationPlan(
-    val name: String,
-    val trackIds: List<String>
-)
-
-internal fun PlaylistInlineCreateRequest.mutationPlan():
-    PlaylistInlineMutationPlan = PlaylistInlineMutationPlan(name, trackIds)
-
 internal fun openAddToPlaylistPickerAction(
     trackId: String
 ): PlaylistStateAction =
@@ -594,10 +586,7 @@ internal data class PlaylistDetailModel(
     val playlistId: String,
     val playlistName: String,
     val rows: List<PlaylistDetailRow>
-) {
-    fun withoutEntry(entryId: String): PlaylistDetailModel =
-        copy(rows = rows.filterNot { it.entry.id == entryId })
-}
+)
 
 internal fun playlistDetailModel(
     playlistId: String,
@@ -690,7 +679,9 @@ public fun PlaylistHubScreen(
                         createTypeAppearance =
                             appearanceSource.next("create-type")
                     },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    modifier =
+                        Modifier.fillMaxWidth().height(48.dp)
+                            .testTag("playlist-hub-create"),
                     cornerRadius = 16.dp,
                     colors =
                         ButtonDefaults.buttonColors(
@@ -974,6 +965,13 @@ public fun PlaylistDetailScreen(
             mutableStateOf(initialEditMode)
         }
     val rowCenters = remember { mutableStateMapOf<Int, Float>() }
+    // One id list and index map per confirmed entry list; the lazy rows only
+    // read them, so a drag no longer rebuilds an O(n) list per row per frame.
+    val entryIds = remember(entries) { entries.map(PlaylistEntry::id) }
+    val entryIndices =
+        remember(entryIds) {
+            entryIds.withIndex().associate { (index, id) -> id to index }
+        }
     val routePresentation = playlistRoutePresentation(state)
     val modalDismiss: (() -> Unit)? =
         when {
@@ -1084,17 +1082,15 @@ public fun PlaylistDetailScreen(
                     stringResource(Res.string.playlist_empty_detail))
             }
         items(model.rows, key = { it.entry.id }) { row ->
-            val rowIndex = entries.indexOfFirst { it.id == row.entry.id }
+            val rowIndex = entryIndices[row.entry.id] ?: 0
             PlaylistEntryRow(
                 row = row,
                 artworkLoader = artworkLoader,
                 desktopDensity = desktopDensity,
                 rowIndex = rowIndex,
-                entryIds = entries.map(PlaylistEntry::id),
+                entryIds = entryIds,
                 rowCenters = rowCenters,
-                availability =
-                    playlistMoveAvailability(
-                        entries.map(PlaylistEntry::id), row.entry.id),
+                availability = playlistMoveAvailability(entryIds, row.entry.id),
                 mode =
                     if (editMode) PlaylistDetailRowMode.Edit
                     else PlaylistDetailRowMode.Default,
@@ -1107,10 +1103,7 @@ public fun PlaylistDetailScreen(
                 onLongClick = { editMode = true },
                 onMove = { offset ->
                     onReorder(
-                        movedPlaylistEntryIds(
-                            entries.map(PlaylistEntry::id),
-                            row.entry.id,
-                            offset))
+                        movedPlaylistEntryIds(entryIds, row.entry.id, offset))
                 },
                 onDragOrder = onReorder,
                 onRemove = {
@@ -1660,8 +1653,9 @@ private fun PlaylistHubRow(
     onClick: () -> Unit
 ) {
     val label =
-        stringResource(
-            Res.string.playlist_row_accessibility_format,
+        org.jetbrains.compose.resources.pluralStringResource(
+            Res.plurals.playlist_row_accessibility_format,
+            entryCount,
             playlist.name,
             entryCount)
     Card(
@@ -1839,7 +1833,10 @@ private fun PlaylistEntryDragHandle(
         "≡",
         modifier =
             Modifier.size(targetSize)
-                .pointerInput(row.entry.id, entryIds, rowCenters.toMap()) {
+                // Coordinates are read inside the gesture: adding them to the
+                // keys restarted the pointer coroutine on every layout pass
+                // and discarded the accumulated drag.
+                .pointerInput(row.entry.id, entryIds) {
                     var pointerY = rowCenters[rowIndex] ?: 0f
                     var dragPresentation =
                         PlaylistDragPresentation(entryIds, row.entry.id)
@@ -2045,6 +2042,7 @@ private fun PlaylistCreateTypeDialog(
             ) {
                 Text(
                     stringResource(Res.string.playlist_create_type_prompt),
+                    modifier = Modifier.testTag("playlist-create-type-prompt"),
                     color = HausColors.current.textSecondary,
                     fontSize = 14.sp,
                 )

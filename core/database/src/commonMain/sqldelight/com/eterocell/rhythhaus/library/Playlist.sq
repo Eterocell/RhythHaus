@@ -35,6 +35,9 @@ INSERT INTO playlist(id, name, createdAtEpochMillis, updatedAtEpochMillis) VALUE
 renamePlaylist:
 UPDATE playlist SET name = ?, updatedAtEpochMillis = ? WHERE id = ?;
 
+touchPlaylist:
+UPDATE playlist SET updatedAtEpochMillis = ? WHERE id = ?;
+
 deletePlaylist:
 DELETE FROM playlist WHERE id = ?;
 

@@ -50,8 +50,14 @@ internal class PlaylistBackupMatcher(destinationTracks: List<LibraryTrack>) {
             .groupBy(keySelector = { it.first }, valueTransform = { it.second })
 
     fun match(entry: PlaylistBackupEntry): PlaylistBackupMatch {
+        val key = textKey(entry.title, entry.artist, entry.album)
+        if (key.title.isEmpty()) {
+            // A blank title normalizes to "" and would otherwise match any
+            // other untagged track within the duration window.
+            return PlaylistBackupMatch.Unmatched
+        }
         val candidates =
-            candidatesByText[textKey(entry.title, entry.artist, entry.album)]
+            candidatesByText[key]
                 .orEmpty()
                 .filter { candidate ->
                     candidate.durationSeconds in

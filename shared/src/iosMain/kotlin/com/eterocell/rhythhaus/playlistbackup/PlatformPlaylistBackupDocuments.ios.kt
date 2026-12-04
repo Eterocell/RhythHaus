@@ -3,6 +3,32 @@ package com.eterocell.rhythhaus.playlistbackup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.readBytes
+import kotlinx.cinterop.usePinned
+import platform.Foundation.NSData
+import platform.Foundation.create
+
+/** Copies playlist document bytes across the Swift and Kotlin boundary. */
+@OptIn(ExperimentalForeignApi::class)
+public object IOSPlaylistBackupDocumentBytes {
+    /** Copies [bytes] into Foundation-owned storage. */
+    public fun toData(bytes: ByteArray): NSData {
+        if (bytes.isEmpty()) return NSData()
+        return bytes.usePinned { pinned ->
+            NSData.create(bytes = pinned.addressOf(0), length = bytes.size.toULong())
+        }
+    }
+
+    /** Copies bounded document [data] into a new Kotlin byte array. */
+    public fun fromData(data: NSData): ByteArray {
+        val length = data.length
+        require(length <= Int.MAX_VALUE.toULong())
+        if (length == 0uL) return byteArrayOf()
+        return requireNotNull(data.bytes).readBytes(length.toInt())
+    }
+}
 
 /**
  * ABI-stable integer terminal statuses supplied by the iOS document provider.
@@ -196,9 +222,13 @@ internal fun iosPlaylistBackupOpenResult(
 ): PlaylistBackupDocumentOpenResult =
     when (status) {
         IOSPlaylistBackupDocumentStatus.SUCCESS ->
-            bytes?.let(PlaylistBackupDocumentOpenResult::Success)
-                ?: PlaylistBackupDocumentOpenResult.Failure(
+            when {
+                bytes == null -> PlaylistBackupDocumentOpenResult.Failure(
                     message ?: "Document provider returned no bytes")
+                bytes.size > PlaylistBackupMaxBytes ->
+                    PlaylistBackupDocumentOpenResult.TooLarge(PlaylistBackupMaxBytes)
+                else -> PlaylistBackupDocumentOpenResult.Success(bytes)
+            }
 
         IOSPlaylistBackupDocumentStatus.CANCELLED ->
             PlaylistBackupDocumentOpenResult.Cancelled
@@ -225,7 +255,8 @@ internal fun iosPlaylistBackupFileName(
             .substringAfterLast('/')
             .substringAfterLast('\\')
             .trim()
-            .ifBlank { "rhythhaus-playlists" }
+            .takeUnless { it.isBlank() || it == "." || it == ".." }
+            ?: "rhythhaus-playlists"
     val extension = format.extension
     return if (safe.endsWith(extension, ignoreCase = true)) safe
     else safe + extension

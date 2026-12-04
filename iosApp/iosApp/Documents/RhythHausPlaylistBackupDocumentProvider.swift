@@ -42,7 +42,7 @@ final class RhythHausPlaylistBackupDocumentProvider: NSObject, IOSFormattedPlayl
         do {
             let prepared = try PlaylistBackupDocumentTemporaryExport.prepare(
                 fileName: fileName,
-                data: bytes.toData(),
+                data: IOSPlaylistBackupDocumentBytes.shared.toData(bytes: bytes),
                 storage: FileManagerPlaylistBackupDocumentTemporaryStorage(fileManager: .default)
             )
             isExportOperation = true
@@ -81,7 +81,7 @@ final class RhythHausPlaylistBackupDocumentProvider: NSObject, IOSFormattedPlayl
 
     private func present(_ picker: UIDocumentPickerViewController, cleanup: (() -> Void)? = nil) {
         operationState.attach(picker: picker, cleanup: cleanup)
-        guard let presenter = RhythHausViewControllerRegistry.presenter else {
+        guard let presenter = RhythHausViewControllerRegistry.resolvedPresenter() else {
             operationState.finish(picker: picker, outcome: .unavailable("Document presenter is unavailable"))
             return
         }
@@ -109,7 +109,9 @@ final class RhythHausPlaylistBackupDocumentProvider: NSObject, IOSFormattedPlayl
         case let .failure(message):
             return (IOSPlaylistBackupDocumentStatus.shared.FAILURE, nil, message)
         case .overlap:
-            fatalError("Handled before terminal operation cleanup")
+            // Unreachable while the caller returns early on .overlap, but a
+            // recoverable overlap must never crash the app if that changes.
+            return (IOSPlaylistBackupDocumentStatus.shared.FAILURE, nil, nil)
         }
     }
 
@@ -139,38 +141,12 @@ extension RhythHausPlaylistBackupDocumentProvider: UIDocumentPickerDelegate {
         }
         do {
             let data = try readBounded(url: url)
-            importedBytes = data.toKotlinByteArray()
+            importedBytes = IOSPlaylistBackupDocumentBytes.shared.fromData(data: data)
             operationState.finish(picker: controller, outcome: .success)
         } catch PlaylistBackupDocumentPolicyError.tooLarge {
             operationState.finish(picker: controller, outcome: .tooLarge)
         } catch {
             operationState.finish(picker: controller, outcome: .failure(error.localizedDescription))
         }
-    }
-}
-
-private extension KotlinByteArray {
-    func toData() -> Data {
-        var data = Data(count: Int(size))
-        data.withUnsafeMutableBytes { buffer in
-            guard let baseAddress = buffer.baseAddress else { return }
-            for index in 0 ..< Int(size) {
-                baseAddress.storeBytes(of: get(index: Int32(index)), toByteOffset: index, as: Int8.self)
-            }
-        }
-        return data
-    }
-}
-
-private extension Data {
-    func toKotlinByteArray() -> KotlinByteArray {
-        let result = KotlinByteArray(size: Int32(count))
-        withUnsafeBytes { buffer in
-            guard let baseAddress = buffer.baseAddress else { return }
-            for index in 0 ..< count {
-                result.set(index: Int32(index), value: baseAddress.load(fromByteOffset: index, as: Int8.self))
-            }
-        }
-        return result
     }
 }

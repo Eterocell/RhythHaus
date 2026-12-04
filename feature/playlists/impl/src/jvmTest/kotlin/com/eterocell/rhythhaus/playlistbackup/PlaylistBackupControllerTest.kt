@@ -23,7 +23,11 @@ class PlaylistBackupControllerTest {
                     PlaylistDocumentFormat.Pls)) {
                 val opening =
                     controller.beginOpen(PlaylistBackupUiState(), format)
-                controller.beginOpen(opening, format)
+                assertEquals(
+                    opening,
+                    controller.beginOpen(opening, format),
+                    "a re-entrant open must not start a second panel",
+                )
                 assertEquals(1, launcher.openCalls)
                 val cancelled =
                     controller.receiveOpen(
@@ -38,6 +42,7 @@ class PlaylistBackupControllerTest {
                 assertNull(cancelled.error)
                 val retry = controller.beginOpen(cancelled, format)
                 assertEquals(2, launcher.openCalls)
+                assertEquals(format, launcher.lastFormat)
                 val failed =
                     controller.receiveOpen(
                         retry,
@@ -73,6 +78,22 @@ class PlaylistBackupControllerTest {
                     PlaylistBackupUiState(), PlaylistSnapshot(), emptyList(), 0)
         assertEquals(PlaylistBackupOperation.Saving, state.operation)
         assertEquals(1, launcher.saveCalls)
+
+        // Cancellation must propagate and release the exclusive document gate.
+        val cancelling = RecordingLauncher()
+        cancelling.saveCancellation =
+            kotlinx.coroutines.CancellationException("cancelled")
+        val controller = controller(cancelling)
+        kotlin.test.assertFailsWith<kotlinx.coroutines.CancellationException> {
+            controller.beginExport(
+                PlaylistBackupUiState(), PlaylistSnapshot(), emptyList(), 0)
+        }
+        assertEquals(
+            PlaylistBackupOperation.Opening,
+            controller.beginOpen(
+                    PlaylistBackupUiState(), PlaylistDocumentFormat.M3u)
+                .operation,
+        )
     }
 
     @Test
@@ -85,10 +106,17 @@ class PlaylistBackupControllerTest {
             controller.receiveSave(
                 saving, PlaylistBackupDocumentSaveResult.Success)
         assertEquals(PlaylistBackupOperation.Idle, settled.operation)
+
+        // Duplicate delivery of the still-in-flight result must be ignored and
+        // must not re-settle or re-open the operation gate.
         assertEquals(
-            settled,
+            saving,
             controller.receiveSave(
-                settled, PlaylistBackupDocumentSaveResult.Success))
+                saving, PlaylistBackupDocumentSaveResult.Success))
+        assertEquals(
+            PlaylistBackupOperation.Opening,
+            controller.beginOpen(settled, PlaylistDocumentFormat.RhythHausJson)
+                .operation)
     }
 
     private fun controller(launcher: RecordingLauncher) =
@@ -109,13 +137,30 @@ class PlaylistBackupControllerTest {
         override val isAvailable = true
         var saveCalls = 0
         var openCalls = 0
+        var lastFormat: PlaylistDocumentFormat? = null
+        var saveCancellation: kotlinx.coroutines.CancellationException? = null
 
         override fun save(suggestedFileName: String, bytes: ByteArray) {
             saveCalls++
         }
 
+        override fun save(
+            suggestedFileName: String,
+            bytes: ByteArray,
+            format: PlaylistDocumentFormat,
+        ) {
+            lastFormat = format
+            saveCancellation?.let { throw it }
+            save(suggestedFileName, bytes)
+        }
+
         override fun open() {
             openCalls++
+        }
+
+        override fun open(format: PlaylistDocumentFormat) {
+            lastFormat = format
+            open()
         }
     }
 }

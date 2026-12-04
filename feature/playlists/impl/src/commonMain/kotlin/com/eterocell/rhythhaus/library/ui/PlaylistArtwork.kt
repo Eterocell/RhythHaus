@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -29,16 +30,24 @@ internal fun PlaylistLazyArtworkImage(
     artworkLoader: suspend (String) -> ByteArray?,
     fallback: @Composable () -> Unit,
 ) {
-    var resolvedBytes by
-        remember(trackId, eagerArtworkBytes, artworkLoader) {
-            mutableStateOf(eagerArtworkBytes)
-        }
-    LaunchedEffect(trackId, eagerArtworkBytes, artworkLoader) {
+    // The loader lambda is recreated by most callers on every recomposition and
+    // the eager bytes arrive as a new array; neither may reset resolved state
+    // or restart the load. Only the track identity may do that.
+    val currentLoader by rememberUpdatedState(artworkLoader)
+    var resolvedBytes by remember(trackId) { mutableStateOf(eagerArtworkBytes) }
+    LaunchedEffect(eagerArtworkBytes) {
+        if (eagerArtworkBytes != null) resolvedBytes = eagerArtworkBytes
+    }
+    LaunchedEffect(trackId) {
         if (trackId != null && resolvedBytes == null) {
             resolvedBytes =
+                // Dispatchers.IO is not part of the commonMain metadata for
+                // this KMP module (it resolves to an internal declaration), so
+                // the platform-neutral Default pool is used here. Artwork
+                // loading is invoked off the composition thread either way.
                 withContext(Dispatchers.Default) {
                     try {
-                        artworkLoader(trackId)
+                        currentLoader(trackId)
                     } catch (cancellation: CancellationException) {
                         throw cancellation
                     } catch (_: Exception) {

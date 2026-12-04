@@ -4,17 +4,24 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class PlatformPlaylistBackupDocumentsAndroidTest {
     private val uri = "content://rhythhaus/backup"
 
+    @BeforeTest
+    fun resetPendingPayloadBeforeTest() {
+        AndroidPlaylistBackupPendingPayload.clear()
+    }
+
     @AfterTest
     fun clearPendingPayload() {
-        AndroidPlaylistBackupPendingPayload.bytes = null
+        AndroidPlaylistBackupPendingPayload.clear()
     }
 
     @Test
@@ -118,7 +125,7 @@ class PlatformPlaylistBackupDocumentsAndroidTest {
         val openResults = mutableListOf<PlaylistBackupDocumentOpenResult>()
         val coordinator =
             AndroidPlaylistBackupDocumentCoordinator(
-                saveResults::add, openResults::add)
+                saveResults::add, onOpenResult = openResults::add)
         val payload = byteArrayOf(1, 2)
 
         coordinator.launchSave(payload) {}
@@ -141,7 +148,7 @@ class PlatformPlaylistBackupDocumentsAndroidTest {
         val openResults = mutableListOf<PlaylistBackupDocumentOpenResult>()
         val coordinator =
             AndroidPlaylistBackupDocumentCoordinator(
-                saveResults::add, openResults::add)
+                saveResults::add, onOpenResult = openResults::add)
 
         coordinator.launchOpen {}
         coordinator.launchSave(byteArrayOf(1)) {
@@ -182,7 +189,7 @@ class PlatformPlaylistBackupDocumentsAndroidTest {
         val openResults = mutableListOf<PlaylistBackupDocumentOpenResult>()
         val coordinator =
             AndroidPlaylistBackupDocumentCoordinator(
-                saveResults::add, openResults::add)
+                saveResults::add, onOpenResult = openResults::add)
 
         coordinator.launchSave(byteArrayOf(1)) { error("save launch") }
         assertIs<PlaylistBackupDocumentSaveResult.Failure>(saveResults.single())
@@ -206,12 +213,12 @@ class PlatformPlaylistBackupDocumentsAndroidTest {
         val openResults = mutableListOf<PlaylistBackupDocumentOpenResult>()
         val payload = byteArrayOf(9, 8, 7)
         AndroidPlaylistBackupDocumentCoordinator(
-                saveResults::add, openResults::add)
+                saveResults::add, onOpenResult = openResults::add)
             .launchSave(payload) {}
 
         val recreated =
             AndroidPlaylistBackupDocumentCoordinator(
-                saveResults::add, openResults::add)
+                saveResults::add, onOpenResult = openResults::add)
         recreated.completeSave(uri) { selected, bytes ->
             assertEquals(uri, selected)
             assertContentEquals(payload, bytes)
@@ -220,6 +227,166 @@ class PlatformPlaylistBackupDocumentsAndroidTest {
 
         assertIs<PlaylistBackupDocumentSaveResult.Success>(saveResults.single())
         assertEquals(false, recreated.hasPendingSavePayload)
+    }
+
+    /**
+     * A late callback for a save that a newer save replaced must not consume
+     * the newer payload (a fresh coordinator after activity recreation holds
+     * no token of its own, so only the token check can tell them apart).
+     */
+    @Test
+    fun staleSaveCallbackCannotConsumeNewerPayload() {
+        val firstResults = mutableListOf<PlaylistBackupDocumentSaveResult>()
+        val first =
+            AndroidPlaylistBackupDocumentCoordinator(firstResults::add) {}
+        first.launchSave(byteArrayOf(1, 1)) {}
+
+        val secondResults = mutableListOf<PlaylistBackupDocumentSaveResult>()
+        val second =
+            AndroidPlaylistBackupDocumentCoordinator(secondResults::add) {}
+        second.launchSave(byteArrayOf(2, 2)) {}
+
+        first.completeSave("uri") { _, _ -> error("stale callback must not write") }
+
+        assertTrue(firstResults.isEmpty())
+        assertEquals(true, second.hasPendingSavePayload)
+
+        second.completeSave("uri") { _, bytes ->
+            ByteArrayOutputStream().apply { write(bytes) }
+        }
+        assertIs<PlaylistBackupDocumentSaveResult.Success>(
+            secondResults.single())
+    }
+
+    /** A second save must not overwrite the payload of the save in flight. */
+    @Test
+    fun overlappingSaveIsRejectedWithoutReplacingPendingPayload() {
+        val results = mutableListOf<PlaylistBackupDocumentSaveResult>()
+        val coordinator =
+            AndroidPlaylistBackupDocumentCoordinator(results::add) {}
+
+        coordinator.launchSave(byteArrayOf(1, 2)) {}
+        coordinator.launchSave(byteArrayOf(9, 9)) {
+            error("overlapping save must not launch")
+        }
+
+        assertIs<PlaylistBackupDocumentSaveResult.Unavailable>(results.single())
+
+        val output = ByteArrayOutputStream()
+        coordinator.completeSave("uri") { _, _ -> output }
+        assertContentEquals(byteArrayOf(1, 2), output.toByteArray())
+    }
+
+    /** A throwing stream write must surface as a failure, never as success. */
+    @Test
+    fun saveWriteFailureIsFailure() {
+        val results = mutableListOf<PlaylistBackupDocumentSaveResult>()
+        val coordinator =
+            AndroidPlaylistBackupDocumentCoordinator(results::add) {}
+        coordinator.launchSave(byteArrayOf(1)) {}
+
+        coordinator.completeSave("uri") { _, _ ->
+            object : java.io.OutputStream() {
+                override fun write(b: Int) = error("disk full")
+            }
+        }
+
+        assertIs<PlaylistBackupDocumentSaveResult.Failure>(results.single())
+        assertEquals(false, coordinator.isActive)
+    }
+
+    /**
+     * A duplicate callback delivered to coordinator A after A already completed
+     * its own save must not consume the payload of a newer save started by
+     * coordinator B (regression for the A-completed/B-pending/A-callback case).
+     */
+    @Test
+    fun completedSaveDuplicateCallbackCannotConsumeNewerCoordinatorsPayload() {
+        val aResults = mutableListOf<PlaylistBackupDocumentSaveResult>()
+        val a = AndroidPlaylistBackupDocumentCoordinator(aResults::add) {}
+        val bResults = mutableListOf<PlaylistBackupDocumentSaveResult>()
+        val b = AndroidPlaylistBackupDocumentCoordinator(bResults::add) {}
+
+        // A completes its own save (cancelled selection still settles A).
+        a.launchSave(byteArrayOf(1, 1)) {}
+        a.completeSave<String>(null) { _, _ -> error("cancel must not write") }
+        assertIs<PlaylistBackupDocumentSaveResult.Cancelled>(aResults.single())
+
+        // B starts a newer save with a distinct payload.
+        b.launchSave(byteArrayOf(2, 2)) {}
+
+        // A duplicate callback to A must be ignored, not consume B's payload.
+        a.completeSave("uri") { _, _ -> error("duplicate must not write") }
+        assertEquals(1, aResults.size)
+        assertEquals(true, b.hasPendingSavePayload)
+
+        val output = ByteArrayOutputStream()
+        b.completeSave("uri") { _, bytes ->
+            output
+        }
+        assertContentEquals(byteArrayOf(2, 2), output.toByteArray())
+        assertIs<PlaylistBackupDocumentSaveResult.Success>(bResults.single())
+    }
+
+    /**
+     * A stale open callback must not release or consume an in-flight save: the
+     * process record carries its operation kind, so a mismatched callback is a
+     * no-op and leaves the save's gate and payload untouched.
+     */
+    @Test
+    fun staleOpenCallbackCannotReleaseInFlightSave() {
+        val saveResults = mutableListOf<PlaylistBackupDocumentSaveResult>()
+        val openResults = mutableListOf<PlaylistBackupDocumentOpenResult>()
+        val saving =
+            AndroidPlaylistBackupDocumentCoordinator(
+                saveResults::add, onOpenResult = openResults::add)
+        saving.launchSave(byteArrayOf(3, 3)) {}
+
+        // A stale coordinator (no token of its own) delivers an open callback.
+        val staleOpenResults = mutableListOf<PlaylistBackupDocumentOpenResult>()
+        AndroidPlaylistBackupDocumentCoordinator(
+                { _ -> }, onOpenResult = staleOpenResults::add)
+            .completeOpen("uri") { ByteArrayInputStream(byteArrayOf(4)) }
+
+        assertTrue(staleOpenResults.isEmpty())
+        assertEquals(true, saving.hasPendingSavePayload)
+        assertEquals(true, saving.isActive)
+
+        val output = ByteArrayOutputStream()
+        saving.completeSave("uri") { _, bytes ->
+            output
+        }
+        assertContentEquals(byteArrayOf(3, 3), output.toByteArray())
+        assertIs<PlaylistBackupDocumentSaveResult.Success>(saveResults.single())
+    }
+
+    /**
+     * A legitimate open callback after activity recreation must complete from
+     * the process-owned record even though the recreated coordinator's own gate
+     * is inactive (regression for the rotation-drops-open case).
+     */
+    @Test
+    fun recreatedCoordinatorCompletesPendingOpenFromProcessRecord() {
+        val openResults = mutableListOf<PlaylistBackupDocumentOpenResult>()
+        // The identity survives recreation, mirroring rememberSaveable state.
+        val identity = InMemoryLauncherIdentity()
+        AndroidPlaylistBackupDocumentCoordinator(
+                { _ -> }, onOpenResult = { _ -> }, identity = identity)
+            .launchOpen {}
+
+        val rotated =
+            AndroidPlaylistBackupDocumentCoordinator(
+                { _ -> }, onOpenResult = openResults::add, identity = identity)
+        rotated.completeOpen("uri") {
+            ByteArrayInputStream(byteArrayOf(5))
+        }
+
+        assertContentEquals(
+            byteArrayOf(5),
+            assertIs<PlaylistBackupDocumentOpenResult.Success>(
+                    openResults.single())
+                .bytes)
+        assertEquals(false, rotated.hasPendingSavePayload)
     }
 }
 

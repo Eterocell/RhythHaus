@@ -4,7 +4,9 @@ import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.PlaylistImportMutation
 import com.eterocell.rhythhaus.library.ui.PlaylistImportOwnerResult
+import com.eterocell.rhythhaus.library.ui.PlaylistReadFailedMessage
 import com.eterocell.rhythhaus.library.ui.PlaylistSnapshot
+import com.eterocell.rhythhaus.library.ui.PlaylistStateAction
 import com.eterocell.rhythhaus.library.ui.PlaylistStateOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -38,6 +40,7 @@ public enum class PlaylistBackupUiError {
     Checksum,
     UnsupportedVersion,
     StalePreview,
+    ExportMissingPlaylist,
     ExportMissingTrack,
     ExportMissingDuration,
     ExportInvalidDuration,
@@ -356,7 +359,19 @@ public data class PlaylistBackupImportConfirmation(
     val state: PlaylistBackupUiState,
     val confirmedSnapshot: PlaylistSnapshot?,
     val playlistPublicationRevision: Long? = null,
-)
+) {
+    /** Publishes the refreshed snapshot or enables a read-only retry. */
+    public val playlistPublication: PlaylistStateAction?
+        get() {
+            val revision = playlistPublicationRevision ?: return null
+            val snapshot = confirmedSnapshot
+            return if (snapshot == null) {
+                PlaylistStateAction.ReadFailed(PlaylistReadFailedMessage, revision)
+            } else {
+                PlaylistStateAction.SnapshotConfirmed(snapshot, revision)
+            }
+        }
+}
 
 /**
  * Atomically validates that an import preview still belongs to the
@@ -412,8 +427,8 @@ internal constructor(
      * The single retained import plan. Only the latest preview is reachable
      * through [PlaylistBackupUiState.preview], so retaining every plan would
      * leak the full track lists of superseded imports for the controller
-     * lifetime. A new open replaces the slot and a successful confirm clears
-     * it; a failed confirm keeps it so the caller can retry.
+     * lifetime. A new open replaces the slot, and a committed import clears it
+     * before attempting to refresh the playlist snapshot.
      */
     private var previewPlan: Pair<PlaylistBackupPreview, PlaylistImportPlan>? =
         null
@@ -461,8 +476,10 @@ internal constructor(
                     withContext(dispatcher) {
                         val byId = authoritativeTracks.associateBy { it.id }
                         if (playlistId == null ||
-                            snapshot.playlist(playlistId) == null ||
-                            snapshot.entries(playlistId).any { occurrence ->
+                            snapshot.playlist(playlistId) == null) {
+                            PlaylistBackupExportPreparation.Failed(
+                                PlaylistBackupUiError.ExportMissingPlaylist)
+                        } else if (snapshot.entries(playlistId).any { occurrence ->
                                 val track = byId[occurrence.trackId]
                                 track == null ||
                                     !canReadTrack(track.audioSource)
@@ -481,7 +498,18 @@ internal constructor(
                                         result.bytes)
                                 is PlaylistInteroperabilityExportResult.Failure ->
                                     PlaylistBackupExportPreparation.Failed(
-                                        PlaylistBackupUiError.ExportInvalidData)
+                                        when (result.reason) {
+                                            PlaylistInteroperabilityExportFailureReason.PlaylistMissing ->
+                                                PlaylistBackupUiError.ExportMissingPlaylist
+                                            PlaylistInteroperabilityExportFailureReason.TrackMissing ->
+                                                PlaylistBackupUiError.ExportMissingTrack
+                                            PlaylistInteroperabilityExportFailureReason.DurationMissing ->
+                                                PlaylistBackupUiError.ExportMissingDuration
+                                            PlaylistInteroperabilityExportFailureReason.InvalidDuration ->
+                                                PlaylistBackupUiError.ExportInvalidDuration
+                                            PlaylistInteroperabilityExportFailureReason.InvalidData ->
+                                                PlaylistBackupUiError.ExportInvalidData
+                                        })
                             }
                         }
                     }
@@ -513,7 +541,7 @@ internal constructor(
         } catch (cancelled: CancellationException) {
             gate.finish()
             throw cancelled
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             settle(
                 exporting,
                 PlaylistBackupUiAction.Failed(
@@ -549,7 +577,7 @@ internal constructor(
         } catch (cancelled: CancellationException) {
             gate.finish()
             throw cancelled
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             settle(
                 opening,
                 PlaylistBackupUiAction.Failed(PlaylistBackupUiError.ReadFailed))
@@ -687,12 +715,16 @@ internal constructor(
                 }
             }
         } catch (cancelled: CancellationException) {
-            gate.finish()
             throw cancelled
         } catch (_: Exception) {
             settle(
                 state,
                 PlaylistBackupUiAction.Failed(PlaylistBackupUiError.ReadFailed))
+        } finally {
+            // Every terminal path settles the gate; releasing it here also
+            // covers Errors thrown while planning so one failed decode cannot
+            // leave document operations permanently blocked.
+            gate.finish()
         }
     }
 
@@ -708,29 +740,45 @@ internal constructor(
             state.preview
                 ?: return PlaylistBackupImportConfirmation(
                     state, lastConfirmedSnapshot)
+        // An import must own the same document-operation gate that export/open
+        // use. Without it, a confirm suspended in the revision guard lets
+        // beginExport/beginOpen start concurrently (their gate.tryStart()
+        // succeeds) and overlap the import. Claim before the import and
+        // release in finally so every terminal path frees the gate.
+        if (!gate.tryStart()) {
+            return PlaylistBackupImportConfirmation(state, null)
+        }
         if (!importInFlight.compareAndSet(false, true)) {
             // A concurrent confirm is already importing; do not double-import
             // and do not let a stale busy snapshot replace its success state.
             // The returned confirmation carries no confirmed snapshot: only a
             // committed import may report one.
+            gate.finish()
             return PlaylistBackupImportConfirmation(state, null)
         }
         return try {
             val plan =
                 previewPlan?.takeIf { it.first === preview }?.second
-                    ?: return PlaylistBackupImportConfirmation(
-                        state.copy(
-                            operation = PlaylistBackupOperation.Idle,
-                            error = PlaylistBackupUiError.RepositoryFailed),
-                        lastConfirmedSnapshot,
-                    )
-            try {
+            if (plan == null) {
+                // A newer open replaced the retained plan, or this preview was
+                // already imported. Settle the stale confirmation without
+                // keeping the single-flight claim that later confirms need.
+                PlaylistBackupImportConfirmation(
+                    state.copy(
+                        operation = PlaylistBackupOperation.Idle,
+                        preview = null,
+                        error = PlaylistBackupUiError.RepositoryFailed),
+                    lastConfirmedSnapshot,
+                )
+            } else {
                 when (val guarded =
                     revisionGuard.withCurrentRevision(preview.libraryRevision) {
                         owner.importPlaylists(
                             plan.playlists.map {
                                 PlaylistImportMutation(it.name, it.trackIds)
-                            })
+                            },
+                            onCommitted = { previewPlan = null },
+                        )
                     }) {
                     PlaylistBackupRevisionGuardResult.Stale ->
                         PlaylistBackupImportConfirmation(
@@ -740,8 +788,7 @@ internal constructor(
                             lastConfirmedSnapshot)
                     is PlaylistBackupRevisionGuardResult.Current ->
                         when (val imported = guarded.value) {
-                            is PlaylistImportOwnerResult.Success -> {
-                                previewPlan = null
+                            is PlaylistImportOwnerResult.Committed ->
                                 PlaylistBackupImportConfirmation(
                                     reduce(
                                         state,
@@ -749,9 +796,8 @@ internal constructor(
                                             plan.importResult())),
                                     imported.snapshot,
                                     imported.revision)
-                            }
 
-                            else ->
+                            is PlaylistImportOwnerResult.Failure ->
                                 PlaylistBackupImportConfirmation(
                                     state.copy(
                                         operation =
@@ -762,11 +808,21 @@ internal constructor(
                                     lastConfirmedSnapshot)
                         }
                 }
-            } finally {
-                importInFlight.value = false
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: Exception) {
+            // A guard or repository failure must settle the surface instead of
+            // escaping with the preview still blocking the UI.
+            PlaylistBackupImportConfirmation(
+                state.copy(
+                    operation = PlaylistBackupOperation.Idle,
+                    error = PlaylistBackupUiError.RepositoryFailed),
+                lastConfirmedSnapshot,
+            )
+        } finally {
+            importInFlight.value = false
+            gate.finish()
         }
     }
 
@@ -774,7 +830,17 @@ internal constructor(
     public fun reduce(
         state: PlaylistBackupUiState,
         action: PlaylistBackupUiAction
-    ): PlaylistBackupUiState = reducePlaylistBackupUiState(state, action)
+    ): PlaylistBackupUiState {
+        val settled =
+            if (action == PlaylistBackupUiAction.OperationCancelled &&
+                state.operation == PlaylistBackupOperation.Importing &&
+                previewPlan?.first !== state.preview) {
+                state.copy(preview = null)
+            } else {
+                state
+            }
+        return reducePlaylistBackupUiState(settled, action)
+    }
 
     private fun settle(
         state: PlaylistBackupUiState,

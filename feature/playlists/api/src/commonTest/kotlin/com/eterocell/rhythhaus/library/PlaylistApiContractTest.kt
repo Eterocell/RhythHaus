@@ -2,6 +2,7 @@ package com.eterocell.rhythhaus.library
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class PlaylistApiContractTest {
@@ -28,6 +29,23 @@ class PlaylistApiContractTest {
 
         assertTrue(
             repository.calls.containsAll(PlaylistRepositoryMethod.entries))
+    }
+
+    @Test
+    fun countedSmartRulesRejectNonPositiveCountsAtConstruction() {
+        // projectSmartPlaylist calls take(count); a non-positive value would
+        // otherwise fail only later at projection time.
+        assertFailsWith<IllegalArgumentException> {
+            SmartPlaylistRule.RecentlyPlayed(0)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            SmartPlaylistRule.RecentlyPlayed(-1)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            SmartPlaylistRule.RecentlyAdded(0)
+        }
+        assertEquals(10, SmartPlaylistRule.RecentlyPlayed(10).count)
+        assertEquals(50, SmartPlaylistRule.RecentlyAdded(50).count)
     }
 }
 

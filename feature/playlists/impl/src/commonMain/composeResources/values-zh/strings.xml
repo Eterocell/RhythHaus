@@ -22,7 +22,7 @@
     <string name="playlist_move_up_format">将 %1$s 上移</string>
     <string name="playlist_move_down_format">将 %1$s 下移</string>
     <string name="playlist_remove_track_format">从播放列表移除 %1$s</string>
-    <string name="playlist_row_accessibility_format">播放列表 %1$s，共 %2$d 首曲目</string>
+    <plurals name="playlist_row_accessibility_format"><item quantity="other">播放列表 %1$s，共 %2$d 首曲目</item></plurals>
     <string name="playlist_entry_state">已保存的播放列表曲目</string>
     <string name="queue_save_as_playlist">将队列保存为播放列表</string>
     <string name="queue_title">队列</string>
@@ -74,7 +74,7 @@
     <string name="playlist_backup_missing_track_error">已保存播放列表引用了资料库中已不存在的曲目。</string>
     <string name="playlist_backup_missing_duration_error">已保存播放列表中的曲目缺少时长，无法导出。</string>
     <string name="playlist_backup_invalid_duration_error">已保存播放列表中的曲目时长无效，无法导出。</string>
-    <string name="playlist_backup_invalid_data_error">播放列表超出支持的备份限制。</string>
+    <string name="playlist_backup_invalid_data_error">播放列表或曲目包含无效数据，或超出支持的备份限制。</string>
     <string name="playlist_backup_repository_error">无法导入播放列表。没有播放列表被更改。</string>
     <string name="smart_create">创建智能播放列表</string>
     <string name="smart_rules">智能播放列表</string>
@@ -110,4 +110,5 @@
     <string name="playlist_type_smart">智能播放列表</string>
     <string name="playlist_create_type_prompt">选择播放列表类型</string>
     <string name="smart_hub_empty">暂无智能播放列表</string>
+    <string name="playlist_backup_missing_playlist_error">已保存的播放列表已不存在。</string>
 </resources>

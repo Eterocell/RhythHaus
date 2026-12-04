@@ -13,6 +13,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.library.LibraryTrack
+import com.eterocell.rhythhaus.library.PlaylistEntry
 import com.eterocell.rhythhaus.library.PlaylistSummary
 import com.eterocell.rhythhaus.library.SmartPlaylistRule
 import com.eterocell.rhythhaus.library.SmartPlaylistSummary
@@ -38,6 +40,35 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SmartPlaylistScreensJvmTest {
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun playlistHubDescribesOneTrackInTheSingular() = runComposeUiTest {
+        val locale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            val destination = PlaylistFeatureDestination("count-hub")
+            val snapshot = PlaylistSnapshot(
+                playlists = listOf(PlaylistSummary("p", "Mix", 1, 1)),
+                entriesByPlaylistId = mapOf("p" to listOf(PlaylistEntry("e", "p", "t", 0, 1))))
+            setContent {
+                Box(Modifier.size(600.dp, 600.dp)) {
+                    PlaylistHubScreen(
+                        state = PlaylistState(hasConfirmedSnapshot = true, confirmedSnapshot = snapshot),
+                        destination = destination,
+                        appearanceSource = rememberPlaylistFeatureAppearanceSource(destination),
+                        dismissalPublisher = noDismissalPublisher(),
+                        loadingLabel = "Loading", loadFailedLabel = "Failed", retryLabel = "Retry",
+                        mutationFailedLabel = "Failed", onOpenPlaylist = {}, onCreate = { _, _ -> },
+                        libraryTracks = emptyList(), onOpenSmartPlaylist = {},
+                        onCreateSmartPlaylist = { _, _, _ -> }, onRetry = {}, documentActions = {})
+                }
+            }
+            onAllNodes(hasContentDescription("Playlist Mix, 1 track")).assertCountEquals(1)
+        } finally {
+            Locale.setDefault(locale)
+        }
+    }
+
     @Test
     fun allSixRulesRequireAvailableOptionsAndValidRecencyCounts() {
         val source = PlaylistSummary("source", "Mix", 1, 1)
@@ -118,6 +149,43 @@ class SmartPlaylistScreensJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun unavailableRuleTypesAreNotOfferedForAnEmptyLibrary() =
+        runComposeUiTest {
+            val locale = Locale.getDefault()
+            Locale.setDefault(Locale.ENGLISH)
+            try {
+                setContent {
+                    SmartRuleEditor(SmartPlaylistRule.Favorites, emptyList(), PlaylistSnapshot()) {}
+                }
+                onAllNodes(hasContentDescription("Artist")).assertCountEquals(0)
+                onAllNodes(hasContentDescription("Album")).assertCountEquals(0)
+                onAllNodes(hasContentDescription("Saved playlist")).assertCountEquals(0)
+            } finally {
+                Locale.setDefault(locale)
+            }
+        }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun reselectingAnExistingMissingArtistDoesNotEraseItsValue() = runComposeUiTest {
+        val locale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            var selected: SmartPlaylistRule? = null
+            setContent {
+                SmartRuleEditor(SmartPlaylistRule.Artist("Missing artist"), emptyList(), PlaylistSnapshot()) {
+                    selected = it
+                }
+            }
+            onAllNodes(hasContentDescription("Artist"))[0].performClick()
+            assertEquals(SmartPlaylistRule.Artist("Missing artist"), selected)
+        } finally {
+            Locale.setDefault(locale)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun smartCreateRetriesFailureWithoutDuplicatingPendingWritesAndIgnoresDismissedCallback() =
         runComposeUiTest {
             val locale = Locale.getDefault()
@@ -155,11 +223,17 @@ class SmartPlaylistScreensJvmTest {
                     .performClick()
                 onAllNodes(hasContentDescription("Playlist name"))
                     .assertCountEquals(1)
+                onAllNodes(hasText("Save"))[0].performClick()
+                onAllNodes(hasText("Enter a playlist name"))
+                    .assertCountEquals(1)
+                onAllNodes(hasText("Could not save playlist changes"))
+                    .assertCountEquals(0)
                 onAllNodes(hasTestTag("smart-playlist-name"))[0]
                     .performTextInput("Favorites mix")
                 onAllNodes(hasText("Save"))[0].performClick()
                 onAllNodes(hasText("Save"))[0].performClick()
                 assertEquals(1, completions.size)
+                onAllNodes(hasTestTag("smart-playlist-name"))[0].assertIsNotEnabled()
                 completions[0](PlaylistStateAction.MutationFailed("db"))
                 waitForIdle()
                 onAllNodes(hasText("Could not save playlist changes"))
@@ -361,7 +435,7 @@ class SmartPlaylistScreensJvmTest {
                     "a",
                     "Song",
                     "Artist",
-                    "Album",
+                    null,
                     1000,
                     AudioSource.FilePath("a.mp3"))
             setContent {
@@ -393,7 +467,10 @@ class SmartPlaylistScreensJvmTest {
                 )
             }
             onAllNodes(hasText("Song")).assertCountEquals(2)
-            onAllNodes(hasText("Song"))[1].performClick()
+            onNode(
+                hasTestTag("smart-playlist-row-smart:2") and
+                    hasContentDescription("Song, Artist"),
+            ).performClick()
             assertEquals("smart:2", selected?.selectedOccurrenceId)
             assertEquals(
                 listOf("smart:1", "smart:2"),
@@ -756,7 +833,7 @@ class SmartPlaylistScreensJvmTest {
                     "Duplicates" to SmartPlaylistRule.Favorites, requests[2])
                 completions[2](
                     PlaylistStateAction.SnapshotConfirmed(
-                        PlaylistSnapshot(smartPlaylists = listOf(updated))))
+                        PlaylistSnapshot(smartPlaylists = listOf(smart))))
                 waitForIdle()
                 onAllNodes(hasText("Save")).assertCountEquals(0)
             } finally {
@@ -848,7 +925,15 @@ class SmartPlaylistScreensJvmTest {
                 waitForIdle()
                 assertNull(confirmedSnapshot)
                 onAllNodes(hasText("Cancel")).assertCountEquals(1)
-                requests[1](
+                requests[1](PlaylistStateAction.MutationFailed("db"))
+                waitForIdle()
+                onAllNodes(hasText("Could not save playlist changes"))
+                    .assertCountEquals(1)
+                onAllNodes(confirmDelete)[0].performClick()
+                waitForIdle()
+                onAllNodes(hasText("Could not save playlist changes"))
+                    .assertCountEquals(0)
+                requests[2](
                     PlaylistStateAction.SnapshotConfirmed(PlaylistSnapshot()))
                 waitForIdle()
                 assertEquals(PlaylistSnapshot(), confirmedSnapshot)

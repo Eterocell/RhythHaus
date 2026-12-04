@@ -185,8 +185,11 @@ internal class SqlDelightPlaylistRepository(
     }
 
     override fun rename(id: String, name: String) {
-        requireNotNull(playlist(id)) { "Playlist not found: $id" }
-        database.playlistQueries.renamePlaylist(requireName(name), now(), id)
+        val validatedName = requireName(name)
+        database.transaction {
+            requireNotNull(playlist(id)) { "Playlist not found: $id" }
+            database.playlistQueries.renamePlaylist(validatedName, now(), id)
+        }
     }
 
     override fun delete(id: String) {
@@ -194,6 +197,9 @@ internal class SqlDelightPlaylistRepository(
     }
 
     override fun append(playlistId: String, trackIds: List<String>) {
+        require(trackIds.all(String::isNotBlank)) {
+            "Playlist track IDs must not be blank"
+        }
         database.transaction {
             mutationReadObserver()
             requireNotNull(playlist(playlistId)) {
@@ -231,6 +237,9 @@ internal class SqlDelightPlaylistRepository(
     override fun reorder(playlistId: String, entryIds: List<String>) {
         database.transaction {
             mutationReadObserver()
+            requireNotNull(playlist(playlistId)) {
+                "Playlist not found: $playlistId"
+            }
             val current = entries(playlistId)
             require(
                 entryIds.size == current.size &&
@@ -263,6 +272,9 @@ internal class SqlDelightPlaylistRepository(
                 entry.createdAtEpochMillis,
             )
         }
+        // PlaylistSummary.updatedAtEpochMillis must track content changes, and
+        // playlist_entry has no trigger, so touch the owner explicitly.
+        database.playlistQueries.touchPlaylist(now(), playlistId)
     }
 }
 

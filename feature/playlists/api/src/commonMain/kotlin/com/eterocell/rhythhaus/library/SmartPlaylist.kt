@@ -8,10 +8,18 @@ public sealed interface SmartPlaylistRule {
     public data object Favorites : SmartPlaylistRule
 
     /** Most recently played tracks, bounded by [count]. */
-    public data class RecentlyPlayed(val count: Int) : SmartPlaylistRule
+    public data class RecentlyPlayed(val count: Int) : SmartPlaylistRule {
+        init {
+            require(count > 0) { "count must be positive" }
+        }
+    }
 
     /** Most recently imported tracks, bounded by [count]. */
-    public data class RecentlyAdded(val count: Int) : SmartPlaylistRule
+    public data class RecentlyAdded(val count: Int) : SmartPlaylistRule {
+        init {
+            require(count > 0) { "count must be positive" }
+        }
+    }
 
     /** Tracks attributed to the exact [artist]. */
     public data class Artist(val artist: String) : SmartPlaylistRule

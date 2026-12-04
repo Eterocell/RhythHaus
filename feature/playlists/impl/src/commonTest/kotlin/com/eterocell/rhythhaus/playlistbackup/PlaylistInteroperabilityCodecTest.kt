@@ -24,7 +24,7 @@ class PlaylistInteroperabilityCodecTest {
         )
 
     @Test
-    fun m3uDecodingPreservesCrLfCommentsUnicodeOrderDuplicatesAndPathData() {
+    fun m3uDecodingAcceptsCrLfCommentsAndPreservesUnicodeOrderDuplicatesAndPathData() {
         val decoded =
             decode(
                 PlaylistInteroperabilityFormat.M3U,
@@ -84,7 +84,7 @@ class PlaylistInteroperabilityCodecTest {
     }
 
     @Test
-    fun plsDecodingPreservesCommentsUnicodeOrderDuplicatesAndPathData() {
+    fun plsDecodingAcceptsCommentsAndPreservesUnicodeOrderDuplicatesAndPathData() {
         val decoded =
             decode(
                 PlaylistInteroperabilityFormat.PLS,

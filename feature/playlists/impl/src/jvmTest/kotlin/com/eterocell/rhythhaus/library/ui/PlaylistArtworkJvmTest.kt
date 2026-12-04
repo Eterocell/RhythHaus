@@ -3,8 +3,6 @@ package com.eterocell.rhythhaus.library.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -21,6 +19,7 @@ import com.eterocell.rhythhaus.library.PlaylistEntry
 import com.eterocell.rhythhaus.library.PlaylistSummary
 import java.util.Base64
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -44,7 +43,7 @@ class PlaylistArtworkJvmTest {
     @Test
     fun detailRowResolvesLazyArtworkByTrackIdAndRendersImage() =
         runComposeUiTest {
-            var loadCalls = 0
+            val loadCalls = AtomicInteger()
             setContent {
                 Box(Modifier.size(420.dp, 900.dp)) {
                     PlaylistDetailScreen(
@@ -56,7 +55,7 @@ class PlaylistArtworkJvmTest {
                         playableTracksById =
                             mapOf("t-1" to playableTrack(artworkBytes = null)),
                         artworkLoader = { id ->
-                            loadCalls++
+                            loadCalls.incrementAndGet()
                             if (id == "t-1") artworkBytes() else null
                         },
                         state = detailState(),
@@ -81,14 +80,14 @@ class PlaylistArtworkJvmTest {
             waitUntil(timeoutMillis = 5_000) {
                 onAllNodes(hasText("P")).fetchSemanticsNodes().isEmpty()
             }
-            assertEquals(1, loadCalls)
+            assertEquals(1, loadCalls.get())
             onAllNodes(hasText("P")).assertCountEquals(0)
         }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun detailRowKeepsFallbackWhenArtworkUnavailable() = runComposeUiTest {
-        var loadCalls = 0
+        val loadCalls = AtomicInteger()
         setContent {
             Box(Modifier.size(420.dp, 900.dp)) {
                 PlaylistDetailScreen(
@@ -98,7 +97,7 @@ class PlaylistArtworkJvmTest {
                     playableTracksById =
                         mapOf("t-1" to playableTrack(artworkBytes = null)),
                     artworkLoader = { _ ->
-                        loadCalls++
+                        loadCalls.incrementAndGet()
                         null
                     },
                     state = detailState(),
@@ -117,7 +116,7 @@ class PlaylistArtworkJvmTest {
                 )
             }
         }
-        waitUntil(timeoutMillis = 5_000) { loadCalls == 1 }
+        waitUntil(timeoutMillis = 5_000) { loadCalls.get() == 1 }
         waitForIdle()
         onAllNodes(hasText("P")).assertCountEquals(1)
     }
@@ -125,7 +124,7 @@ class PlaylistArtworkJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun detailRowUsesEagerArtworkWithoutCallingLoader() = runComposeUiTest {
-        var loadCalls = 0
+        val loadCalls = AtomicInteger()
         setContent {
             Box(Modifier.size(420.dp, 900.dp)) {
                 PlaylistDetailScreen(
@@ -135,8 +134,8 @@ class PlaylistArtworkJvmTest {
                     playableTracksById =
                         mapOf("t-1" to playableTrack(artworkBytes())),
                     artworkLoader = { _ ->
-                        loadCalls++
-                        error("loader must not run with eager artwork")
+                        loadCalls.incrementAndGet()
+                        null
                     },
                     state = detailState(),
                     destination = PlaylistFeatureDestination("detail-artwork"),
@@ -159,13 +158,13 @@ class PlaylistArtworkJvmTest {
         waitUntil(timeoutMillis = 5_000) {
             onAllNodes(hasText("P")).fetchSemanticsNodes().isEmpty()
         }
-        assertEquals(0, loadCalls)
+        assertEquals(0, loadCalls.get())
     }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun queueRowResolvesLazyArtworkByTrackId() = runComposeUiTest {
-        var loadCalls = 0
+        val loadCalls = AtomicInteger()
         val queueTrack =
             PlayableTrack(
                 id = "queue-track",
@@ -193,7 +192,7 @@ class PlaylistArtworkJvmTest {
                 onClose = {},
                 onSaveQueueAsPlaylist = { _, _, _ -> },
                 artworkLoader = { id ->
-                    loadCalls++
+                    loadCalls.incrementAndGet()
                     if (id == "queue-track") artworkBytes() else null
                 },
                 onReorderUpcoming = { _, _ ->
@@ -213,7 +212,7 @@ class PlaylistArtworkJvmTest {
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
-        assertEquals(1, loadCalls)
+        assertEquals(1, loadCalls.get())
     }
 
     private fun detailState(): PlaylistState =

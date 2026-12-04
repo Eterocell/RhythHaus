@@ -45,7 +45,8 @@ class PlaylistBackupMatcherTest {
             PlaylistBackupMatcher(
                 listOf(
                     track("minus-two", durationMillis = 98_000),
-                    track("plus-two", durationMillis = 102_999),
+                    track("plus-two", durationMillis = 102_000),
+                    track("plus-two-fraction", durationMillis = 102_999),
                     track("outside", durationMillis = 103_000),
                     track("unknown", durationMillis = null),
                 ),
@@ -54,7 +55,7 @@ class PlaylistBackupMatcherTest {
         val result = matcher.match(entry(durationSeconds = 100))
 
         assertEquals(
-            listOf("minus-two", "plus-two"),
+            listOf("minus-two", "plus-two", "plus-two-fraction"),
             assertIs<PlaylistBackupMatch.Ambiguous>(result).trackIds)
     }
 
@@ -95,6 +96,9 @@ class PlaylistBackupMatcherTest {
             PlaylistBackupMatcher(
                 listOf(track("exact", durationMillis = 100_000)))
 
+        assertEquals(
+            PlaylistBackupMatch.Unique("exact"),
+            matcher.match(entry(artist = "  ARTIST ", album = " album ")))
         assertEquals(
             PlaylistBackupMatch.Unmatched,
             matcher.match(entry(artist = "Other Artist")))

@@ -102,9 +102,12 @@ public fun PlaylistBackupSettingsSection(
     var selectedFormat by remember {
         mutableStateOf(PlaylistDocumentFormat.M3u)
     }
+    // Key on identities, not the whole list: a rename or an unrelated insert
+    // must not reset the user's selection to the first playlist.
+    val staticPlaylistIds = staticPlaylists.map(PlaylistSummary::id)
     var selectedStaticPlaylistId by
-        remember(staticPlaylists) {
-            mutableStateOf(staticPlaylists.firstOrNull()?.id)
+        remember(staticPlaylistIds) {
+            mutableStateOf(staticPlaylistIds.firstOrNull())
         }
     val selectedStaticPlaylist = staticPlaylists.firstOrNull {
         it.id == selectedStaticPlaylistId
@@ -386,20 +389,17 @@ public fun PlaylistBackupSettingsHost(
     onExportPlaylistFormat: ((String, PlaylistDocumentFormat) -> Unit)? = null,
     onOpenPlaylistFormat: ((PlaylistDocumentFormat) -> Unit)? = null,
 ) {
-    var previewAppearance by remember {
-        mutableStateOf<PlaylistDismissalAppearance?>(null)
-    }
-    var resultAppearance by remember {
-        mutableStateOf<PlaylistDismissalAppearance?>(null)
-    }
-    if (state.preview != null && previewAppearance == null) {
-        previewAppearance = appearanceSource.next("settings-preview")
-    }
-    if (state.preview == null) previewAppearance = null
-    if (state.result != null && resultAppearance == null) {
-        resultAppearance = appearanceSource.next("settings-result")
-    }
-    if (state.result == null) resultAppearance = null
+    // Derive appearance per dialog presence instead of writing snapshot state
+    // during composition, which would invalidate this composition whenever it
+    // allocated a token.
+    val previewAppearance =
+        remember(state.preview) {
+            state.preview?.let { appearanceSource.next("settings-preview") }
+        }
+    val resultAppearance =
+        remember(state.result) {
+            state.result?.let { appearanceSource.next("settings-result") }
+        }
     if (showEntryActions) {
         PlaylistBackupSettingsSection(
             state = state,
@@ -691,6 +691,8 @@ private val PlaylistBackupUiError.resource
                 Res.string.playlist_backup_version_error
             PlaylistBackupUiError.StalePreview ->
                 Res.string.playlist_backup_stale_error
+            PlaylistBackupUiError.ExportMissingPlaylist ->
+                Res.string.playlist_backup_missing_playlist_error
             PlaylistBackupUiError.ExportMissingTrack ->
                 Res.string.playlist_backup_missing_track_error
             PlaylistBackupUiError.ExportMissingDuration ->

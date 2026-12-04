@@ -215,8 +215,8 @@ class PlaylistStateTest {
         val duplicate = playableTrack("track-a")
         val entries =
             listOf(
-                entry(id = "entry-2", trackId = duplicate.id, position = 0),
-                entry(id = "entry-1", trackId = duplicate.id, position = 1),
+                entry(id = "entry-2", trackId = duplicate.id, position = 1),
+                entry(id = "entry-1", trackId = duplicate.id, position = 0),
             )
 
         val occurrences =
@@ -242,15 +242,14 @@ class PlaylistStateTest {
     @Test
     fun confirmedWriteRefreshesSnapshotOnlyAfterRepositoryMutationCompletes() {
         val events = mutableListOf<String>()
+        val delegate =
+            InMemoryPlaylistRepository(
+                now = { 1L },
+                idFactory = { "playlist-1" },
+            )
         val repository =
             object :
-                com.eterocell.rhythhaus.library.PlaylistRepository by InMemoryPlaylistRepository() {
-                private val delegate =
-                    InMemoryPlaylistRepository(
-                        now = { 1L },
-                        idFactory = { "playlist-1" },
-                    )
-
+                com.eterocell.rhythhaus.library.PlaylistRepository by delegate {
                 override fun playlists(): List<PlaylistSummary> {
                     events += "read"
                     return delegate.playlists()
@@ -288,7 +287,7 @@ class PlaylistStateTest {
                 val publication = owner.refresh()
                 oldReadReady.complete(Unit)
                 releaseOldRead.await()
-                state = reducePlaylistState(state, publication)
+                publication
             }
             oldReadReady.await()
 
@@ -298,7 +297,7 @@ class PlaylistStateTest {
                     owner.mutate { create("Newer") },
                 )
             releaseOldRead.complete(Unit)
-            refresh.await()
+            state = reducePlaylistState(state, refresh.await())
 
             assertEquals(
                 listOf("playlist-1"),

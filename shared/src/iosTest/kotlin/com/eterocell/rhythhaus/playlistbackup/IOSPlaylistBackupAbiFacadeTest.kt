@@ -1,15 +1,26 @@
 package com.eterocell.rhythhaus.playlistbackup
 
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class IOSPlaylistBackupAbiFacadeTest {
+    private var previousProvider: IOSPlaylistBackupDocumentProvider? = null
+
+    @BeforeTest
+    fun isolateProvider() {
+        previousProvider = IOSPlaylistBackupDocumentBridge.provider
+        IOSPlaylistBackupDocumentBridge.provider = null
+    }
+
     @AfterTest
     fun clearProvider() {
-        IOSPlaylistBackupDocumentBridge.provider = null
+        IOSPlaylistBackupDocumentBridge.provider = previousProvider
     }
 
     @Test
@@ -47,6 +58,16 @@ class IOSPlaylistBackupAbiFacadeTest {
         launcher.save("backup", byteArrayOf(1))
 
         assertEquals(
+            List(4) { "backup.rhythhaus-playlists.json" },
+            provider.fileNames,
+            "the launcher must normalize the extension before the provider sees it",
+        )
+        assertTrue(
+            provider.payloads.all { it.contentEquals(byteArrayOf(1)) },
+            "the original payload must reach the provider unchanged",
+        )
+
+        assertEquals(
             listOf(
                 PlaylistBackupDocumentSaveResult.Success,
                 PlaylistBackupDocumentSaveResult.Cancelled,
@@ -55,6 +76,21 @@ class IOSPlaylistBackupAbiFacadeTest {
                     "iOS document provider is unavailable"),
             ),
             saveResults,
+        )
+
+        provider.saveStatus = 99
+        provider.message = null
+        launcher.save("backup", byteArrayOf(1))
+        provider.message = "unexpected status"
+        launcher.save("backup", byteArrayOf(1))
+        assertEquals(
+            PlaylistBackupDocumentSaveResult.Failure(
+                "Could not save playlist backup"),
+            saveResults[saveResults.lastIndex - 1],
+        )
+        assertEquals(
+            PlaylistBackupDocumentSaveResult.Failure("unexpected status"),
+            saveResults.last(),
         )
 
         provider.openStatus = IOSPlaylistBackupDocumentStatus.SUCCESS
@@ -75,11 +111,10 @@ class IOSPlaylistBackupAbiFacadeTest {
         provider.message = null
         launcher.open()
 
-        assertTrue(openResults[0] is PlaylistBackupDocumentOpenResult.Success)
-        assertTrue(
-            (openResults[0] as PlaylistBackupDocumentOpenResult.Success)
-                .bytes
-                .contentEquals(byteArrayOf(3, 4)))
+        assertContentEquals(
+            byteArrayOf(3, 4),
+            assertIs<PlaylistBackupDocumentOpenResult.Success>(openResults[0]).bytes,
+        )
         assertEquals(
             PlaylistBackupDocumentOpenResult.Failure(
                 "Document provider returned no bytes"),
@@ -96,6 +131,20 @@ class IOSPlaylistBackupAbiFacadeTest {
             PlaylistBackupDocumentOpenResult.Unavailable(
                 "iOS document provider is unavailable"),
             openResults[5],
+        )
+        provider.openStatus = 99
+        provider.message = null
+        launcher.open()
+        provider.message = "unexpected status"
+        launcher.open()
+        assertEquals(
+            PlaylistBackupDocumentOpenResult.Failure(
+                "Could not open playlist backup"),
+            openResults[openResults.lastIndex - 1],
+        )
+        assertEquals(
+            PlaylistBackupDocumentOpenResult.Failure("unexpected status"),
+            openResults.last(),
         )
         assertEquals(PlaylistBackupMaxBytes, provider.maxBytes)
 
@@ -120,12 +169,16 @@ private class RecordingProvider : IOSPlaylistBackupDocumentProvider {
     var openStatus = IOSPlaylistBackupDocumentStatus.SUCCESS
     var bytes: ByteArray? = null
     var message: String? = null
+    val fileNames = mutableListOf<String>()
+    val payloads = mutableListOf<ByteArray>()
 
     override fun saveDocument(
         fileName: String,
         bytes: ByteArray,
         completion: IOSPlaylistBackupDocumentCompletion
     ) {
+        fileNames += fileName
+        payloads += bytes.copyOf()
         completion.complete(saveStatus, null, message)
     }
 

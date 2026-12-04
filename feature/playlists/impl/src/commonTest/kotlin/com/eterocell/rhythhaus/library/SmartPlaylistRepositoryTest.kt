@@ -13,6 +13,9 @@ class SmartPlaylistRepositoryTest {
         val smart =
             repository.createSmartPlaylist(
                 "Derived", SmartPlaylistRule.SavedPlaylist(source.id))
+        assertEquals(listOf("a", "b", "a"), repository.entries(source.id).map { it.trackId })
+        repository.append(source.id, listOf("c"))
+        assertEquals(listOf(smart), repository.smartPlaylists())
         repository.delete(source.id)
         assertEquals(listOf(smart), repository.smartPlaylists())
         repository.updateSmartPlaylist(
@@ -40,6 +43,15 @@ class SmartPlaylistRepositoryTest {
         assertFailsWith<IllegalArgumentException> {
             repository.createSmartPlaylist(
                 "bad", SmartPlaylistRule.SavedPlaylist("missing"))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            repository.createSmartPlaylist("bad", SmartPlaylistRule.Artist(" "))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            repository.createSmartPlaylist("bad", SmartPlaylistRule.Album("Artist", ""))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            repository.createSmartPlaylist("bad", SmartPlaylistRule.SavedPlaylist(" "))
         }
         assertEquals(listOf(saved), repository.smartPlaylists())
     }

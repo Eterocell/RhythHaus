@@ -5,13 +5,32 @@ import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.ui.PlaylistSnapshot
 
 /** Result of exporting one static playlist to an interoperable document. */
+public enum class PlaylistInteroperabilityExportFailureReason {
+    /** The requested playlist is absent from the confirmed snapshot. */
+    PlaylistMissing,
+    /** An entry references a track absent from the supplied library tracks. */
+    TrackMissing,
+    /** A track has no duration value. */
+    DurationMissing,
+    /** A track duration is negative or outside the format's supported range. */
+    InvalidDuration,
+    /** The playlist cannot be encoded within the format's supported bounds. */
+    InvalidData,
+}
+
+/** Result of exporting one static playlist to an interoperable document. */
 public sealed interface PlaylistInteroperabilityExportResult {
     /** Encoded document bytes. */
     public data class Success(val bytes: ByteArray) :
         PlaylistInteroperabilityExportResult
 
-    /** Export could not resolve [trackId], if known. */
-    public data class Failure(val trackId: String?) :
+    /** Export failed for [reason]. */
+    public data class Failure(
+        /** Specific export failure cause. */
+        val reason: PlaylistInteroperabilityExportFailureReason,
+        /** Affected track identity, if the cause belongs to one entry. */
+        val trackId: String? = null,
+    ) :
         PlaylistInteroperabilityExportResult
 }
 
@@ -24,23 +43,28 @@ public fun exportPlaylistInteroperability(
 ): PlaylistInteroperabilityExportResult {
     val playlist =
         snapshot.playlist(playlistId)
-            ?: return PlaylistInteroperabilityExportResult.Failure(null)
+            ?: return PlaylistInteroperabilityExportResult.Failure(
+                PlaylistInteroperabilityExportFailureReason.PlaylistMissing)
     val byId = tracks.associateBy(LibraryTrack::id)
     val entries =
         snapshot.entries(playlistId).map { occurrence ->
             val track =
                 byId[occurrence.trackId]
                     ?: return PlaylistInteroperabilityExportResult.Failure(
+                        PlaylistInteroperabilityExportFailureReason.TrackMissing,
                         occurrence.trackId)
             val durationMillis =
                 track.durationMillis
                     ?: return PlaylistInteroperabilityExportResult.Failure(
+                        PlaylistInteroperabilityExportFailureReason.DurationMissing,
                         track.id)
             val durationSeconds = durationMillis / 1_000
             if (durationMillis < 0L ||
                 durationSeconds !in
                     0L..PlaylistBackupLimits.MAX_DURATION_SECONDS.toLong()) {
-                return PlaylistInteroperabilityExportResult.Failure(track.id)
+                return PlaylistInteroperabilityExportResult.Failure(
+                    PlaylistInteroperabilityExportFailureReason.InvalidDuration,
+                    track.id)
             }
             PlaylistInteroperabilityEntry(
                 title = track.title,
@@ -57,7 +81,8 @@ public fun exportPlaylistInteroperability(
                     entries, format, playlist.name),
                 format))
     } catch (_: IllegalArgumentException) {
-        PlaylistInteroperabilityExportResult.Failure(null)
+        PlaylistInteroperabilityExportResult.Failure(
+            PlaylistInteroperabilityExportFailureReason.InvalidData)
     }
 }
 

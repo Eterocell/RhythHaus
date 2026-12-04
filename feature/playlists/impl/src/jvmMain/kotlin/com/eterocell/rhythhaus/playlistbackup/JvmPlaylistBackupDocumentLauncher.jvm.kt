@@ -2,12 +2,18 @@ package com.eterocell.rhythhaus.playlistbackup
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import com.eterocell.rhythhaus.library.withJvmFileDialogMode
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FilenameFilter
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.Properties
+import kotlinx.coroutines.CancellationException
 
 /**
  * Remembers the JVM file-dialog launcher and routes each terminal outcome to
@@ -20,8 +26,10 @@ import java.io.InputStream
 public fun rememberJvmPlaylistBackupDocumentLauncher(
     onSaveResult: (PlaylistBackupDocumentSaveResult) -> Unit,
     onOpenResult: (PlaylistBackupDocumentOpenResult) -> Unit,
-): PlaylistBackupDocumentLauncher =
-    remember(onSaveResult, onOpenResult) {
+): PlaylistBackupDocumentLauncher {
+    val currentSaveResult = rememberUpdatedState(onSaveResult)
+    val currentOpenResult = rememberUpdatedState(onOpenResult)
+    return remember {
         object : PlaylistBackupDocumentLauncher {
             override val isAvailable: Boolean = true
 
@@ -38,7 +46,7 @@ public fun rememberJvmPlaylistBackupDocumentLauncher(
                 bytes: ByteArray,
                 format: PlaylistDocumentFormat,
             ) {
-                onSaveResult(
+                val result =
                     saveJvmPlaylistBackupDocument(
                         bytes = bytes,
                         format = format,
@@ -51,10 +59,10 @@ public fun rememberJvmPlaylistBackupDocumentLauncher(
                             )
                         },
                         writeFile = { file, payload ->
-                            file.outputStream().use { it.write(payload) }
+                            writeJvmPlaylistBackupAtomically(file, payload)
                         },
-                    ),
-                )
+                    )
+                currentSaveResult.value(result)
             }
 
             override fun open() {
@@ -62,7 +70,7 @@ public fun rememberJvmPlaylistBackupDocumentLauncher(
             }
 
             override fun open(format: PlaylistDocumentFormat) {
-                onOpenResult(
+                val result =
                     openJvmPlaylistBackupDocument(
                         selectFile = {
                             openJvmPlaylistBackupDialog(
@@ -73,11 +81,32 @@ public fun rememberJvmPlaylistBackupDocumentLauncher(
                                 .inputStream()
                                 .use(::readJvmPlaylistBackupBounded)
                         },
-                    ),
-                )
+                    )
+                currentOpenResult.value(result)
             }
         }
     }
+}
+
+internal fun writeJvmPlaylistBackupAtomically(
+    destination: File,
+    bytes: ByteArray,
+    writeTemporary: (File, ByteArray) -> Unit = { file, payload ->
+        file.outputStream().use { it.write(payload) }
+    },
+) {
+    val target = destination.toPath().toAbsolutePath()
+    val temporary = Files.createTempFile(target.parent, ".playlist-backup-", ".tmp")
+    try {
+        writeTemporary(temporary.toFile(), bytes)
+        Files.move(
+            temporary, target,
+            StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
+        )
+    } finally {
+        Files.deleteIfExists(temporary)
+    }
+}
 
 internal fun saveJvmPlaylistBackupDocument(
     bytes: ByteArray,
@@ -94,6 +123,8 @@ internal fun saveJvmPlaylistBackupDocument(
                 playlistDocumentFileName(selected.name, format))
         writeFile(destination, bytes)
         PlaylistBackupDocumentSaveResult.Success
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (exception: Exception) {
         PlaylistBackupDocumentSaveResult.Failure(
             exception.message ?: "Could not save playlist backup")
@@ -124,45 +155,17 @@ internal fun openJvmPlaylistBackupDocument(
         } else {
             PlaylistBackupDocumentOpenResult.Success(bytes)
         }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (exception: Exception) {
         PlaylistBackupDocumentOpenResult.Failure(
             exception.message ?: "Could not open playlist backup")
     }
 
-internal interface JvmSystemPropertyAccess {
-    fun get(key: String): String?
-
-    fun set(key: String, value: String)
-
-    fun clear(key: String)
-}
-
-private object RealJvmSystemPropertyAccess : JvmSystemPropertyAccess {
-    override fun get(key: String): String? = System.getProperty(key)
-
-    override fun set(key: String, value: String) {
-        System.setProperty(key, value)
-    }
-
-    override fun clear(key: String) {
-        System.clearProperty(key)
-    }
-}
-
 internal fun <T> withJvmDocumentDialogMode(
-    properties: JvmSystemPropertyAccess = RealJvmSystemPropertyAccess,
+    properties: Properties = System.getProperties(),
     block: () -> T,
-): T {
-    val key = "apple.awt.fileDialogForDirectories"
-    val previous = properties.get(key)
-    properties.clear(key)
-    return try {
-        block()
-    } finally {
-        if (previous == null) properties.clear(key)
-        else properties.set(key, previous)
-    }
-}
+): T = withJvmFileDialogMode(directories = false, properties, block)
 
 private fun openJvmPlaylistBackupDialog(
     mode: Int,

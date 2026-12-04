@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -212,17 +213,23 @@ class PlaylistQueueSaveJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun unselectedQueueDoesNotOfferSaveAction() = runComposeUiTest {
-        var attempts = 0
-        setContent {
-            QueueContentTestHost(
-                playbackState = playbackState(null, "next" to "a"),
-                destinationId = "empty-queue",
-                onSaveQueueAsPlaylist = { _, _, _ -> attempts++ },
-            )
+        val originalLocale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            var attempts = 0
+            setContent {
+                QueueContentTestHost(
+                    playbackState = playbackState(null, "next" to "a"),
+                    destinationId = "empty-queue",
+                    onSaveQueueAsPlaylist = { _, _, _ -> attempts++ },
+                )
+            }
+            onAllNodes(hasText("Save queue as playlist")).assertCountEquals(0)
+            onAllNodes(hasText("a")).assertCountEquals(1)
+            assertEquals(0, attempts)
+        } finally {
+            Locale.setDefault(originalLocale)
         }
-        onAllNodes(hasText("Save queue as playlist")).assertCountEquals(0)
-        onAllNodes(hasText("a")).assertCountEquals(1)
-        assertEquals(0, attempts)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -384,6 +391,90 @@ class PlaylistQueueSaveJvmTest {
                 onNode(hasText("b")).fetchSemanticsNode().boundsInRoot.top <
                     onNode(hasText("c")).fetchSemanticsNode().boundsInRoot.top,
             )
+        } finally {
+            Locale.setDefault(originalLocale)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun progressSnapshotCannotUndoConfirmedQueueReorder() = runComposeUiTest {
+        val originalLocale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            var playback by mutableStateOf(
+                playbackState("current", "current" to "a", "next-b" to "b", "next-c" to "c"),
+            )
+            setContent {
+                QueueContentTestHost(
+                    playbackState = playback,
+                    destinationId = "queue-stale-progress",
+                    onSaveQueueAsPlaylist = { _, _, _ -> },
+                    onReorderUpcoming = { _, _ ->
+                        QueueMutationFeedback(
+                            playback.copy(
+                                queue = listOf(playback.queue[0], playback.queue[2], playback.queue[1]),
+                            ),
+                            false,
+                        )
+                    },
+                )
+            }
+            onNode(hasContentDescription("Move b down in queue"))
+                .performScrollTo().performClick()
+            waitForIdle()
+            playback = playback.copy(positionMillis = 100)
+            waitForIdle()
+            assertTrue(
+                onNode(hasText("c")).fetchSemanticsNode().boundsInRoot.top <
+                    onNode(hasText("b")).fetchSemanticsNode().boundsInRoot.top,
+            )
+        } finally {
+            Locale.setDefault(originalLocale)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun dragCanReachUnmovedRowAfterReorder() = runComposeUiTest {
+        val originalLocale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            var playback by mutableStateOf(
+                playbackState("current", "current" to "a", "b" to "b", "c" to "c", "d" to "d"),
+            )
+            val moves = mutableListOf<Pair<String, Int>>()
+            setContent {
+                Box(Modifier.size(600.dp, 900.dp)) {
+                    QueueContentTestHost(
+                        playbackState = playback,
+                        destinationId = "queue-drag-after-move",
+                        onSaveQueueAsPlaylist = { _, _, _ -> },
+                        onReorderUpcoming = { id, target ->
+                            moves += id to target
+                            val queue = playback.queue.toMutableList()
+                            val moved = queue.removeAt(queue.indexOfFirst { it.id == id })
+                            queue.add(target + 1, moved)
+                            playback = playback.copy(queue = queue)
+                            QueueMutationFeedback(playback, false)
+                        },
+                    )
+                }
+            }
+            onNode(hasContentDescription("Move b down in queue")).performClick()
+            waitForIdle()
+            val handle = onNode(hasContentDescription("Reorder c in queue"))
+            val from = handle.fetchSemanticsNode().boundsInRoot.center
+            val to = onNode(hasContentDescription("Reorder d in queue"))
+                .fetchSemanticsNode().boundsInRoot.center
+            handle.performTouchInput {
+                down(center)
+                advanceEventTime(600)
+                moveBy(Offset(0f, to.y - from.y))
+                up()
+            }
+            waitForIdle()
+            assertEquals(listOf("b" to 1, "c" to 2), moves)
         } finally {
             Locale.setDefault(originalLocale)
         }

@@ -175,6 +175,8 @@ class PlaylistBackupCodecTest {
 
     @Test
     fun unsupportedFormatVersionAndBadChecksumAreTypedFailures() {
+        val checksum = Crc32.hex(documentText().encodeToByteArray())
+        val incorrectChecksum = (if (checksum.first() == '0') "1" else "0") + checksum.drop(1)
         assertInvalid(
             document(format = "other"),
             PlaylistBackupValidationError.UNSUPPORTED_FORMAT)
@@ -182,16 +184,10 @@ class PlaylistBackupCodecTest {
             document(version = "2"),
             PlaylistBackupValidationError.UNSUPPORTED_VERSION)
         assertInvalid(
-            document()
-                .decodeToString()
-                .replace(Regex("[0-9a-f]{8}(?=\"})"), "00000000")
-                .encodeToByteArray(),
+            withChecksum(incorrectChecksum),
             PlaylistBackupValidationError.INVALID_CHECKSUM)
         assertInvalid(
-            document()
-                .decodeToString()
-                .replace(Regex("[0-9a-f]{8}(?=\"})"), "ABCDEF12")
-                .encodeToByteArray(),
+            withChecksum("ABCDEF12"),
             PlaylistBackupValidationError.INVALID_CHECKSUM)
         assertInvalid(
             withChecksum("1234567"),
@@ -252,6 +248,25 @@ class PlaylistBackupCodecTest {
         assertInvalid(
             checksummed(
                 "{ \"format\":\"rhythhaus-playlist-backup\",\"version\":1,\"exportedAtEpochMillis\":0,\"playlists\":[]}"),
+            PlaylistBackupValidationError.NON_CANONICAL_JSON,
+        )
+    }
+
+    @Test
+    fun nonCanonicalChecksumKeyAndNonFinalChecksumAreRejected() {
+        val valid = document().decodeToString()
+        assertInvalid(
+            valid.replace("\"checksumCrc32\"", "\"\\u0063hecksumCrc32\"")
+                .encodeToByteArray(),
+            PlaylistBackupValidationError.NON_CANONICAL_JSON,
+        )
+
+        val prefix = "{\"format\":\"rhythhaus-playlist-backup\",\"version\":1"
+        val checksum = Crc32.hex("$prefix}".encodeToByteArray())
+        val reordered =
+            "$prefix,\"checksumCrc32\":\"$checksum\",\"exportedAtEpochMillis\":0,\"playlists\":[]}"
+        assertInvalid(
+            reordered.encodeToByteArray(),
             PlaylistBackupValidationError.NON_CANONICAL_JSON,
         )
     }
@@ -338,13 +353,13 @@ class PlaylistBackupCodecTest {
     }
 
     @Test
-    fun totalEntryLimitAcceptsExactAndRejectsPlusOne() {
+    fun parserTotalEntryLimitAcceptsExactAndRejectsPlusOneBeyondCodecByteCap() {
         val exact =
             checksummed(documentText(playlists = playlists(10, 10_000)))
-                .decodeToString()
+        assertInvalid(exact, PlaylistBackupValidationError.INPUT_TOO_LARGE)
         assertEquals(
             100_000,
-            StrictJsonParser(exact).parse().document.playlists.sumOf {
+            StrictJsonParser(exact.decodeToString()).parse().document.playlists.sumOf {
                 it.entries.size
             })
         assertEquals(
@@ -363,7 +378,7 @@ class PlaylistBackupCodecTest {
 
     @Test
     fun byteLimitIsCheckedBeforeParsing() {
-        val exact = ByteArray(4 * 1024 * 1024) { ' '.code.toByte() }
+        val exact = ByteArray(PlaylistBackupLimits.MAX_BYTES) { ' '.code.toByte() }
         assertInvalid(exact, PlaylistBackupValidationError.MALFORMED_JSON)
         assertInvalid(exact + 0, PlaylistBackupValidationError.INPUT_TOO_LARGE)
     }

@@ -151,6 +151,14 @@ internal fun planPlaylistImport(
     libraryRevision: Long,
 ): PlaylistImportPlan {
     require(importedSuffix.isNotBlank())
+    // Direct callers (retry/batch code) bypass the decoder, so the same bounds
+    // the decoder enforces must hold here before any projection work starts.
+    PlaylistBackupCodec.validatePayload(
+        PlaylistBackupPayload(
+            exportedAtEpochMillis = 0L,
+            playlists = playlists,
+        ),
+    )
     val matcher = PlaylistBackupMatcher(destinationTracks)
     val reservedNames =
         existingPlaylistNames.mapTo(mutableSetOf(), ::normalizePortableText)

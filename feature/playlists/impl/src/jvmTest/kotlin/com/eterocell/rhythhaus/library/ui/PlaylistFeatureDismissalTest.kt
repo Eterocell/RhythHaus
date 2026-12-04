@@ -557,6 +557,7 @@ class PlaylistFeatureDismissalTest {
         browserVisible = true
         waitForIdle()
         val browser = publisher.requireOnlyStem("browser")
+        val staleRegistration = publisher.registrationFor(browser)
         assertNotEquals(pickerInline.appearance, browser.appearance)
         unrelated++
         waitForIdle()
@@ -590,7 +591,6 @@ class PlaylistFeatureDismissalTest {
         waitForIdle()
         val replacementBrowser = publisher.requireOnlyStem("browser")
         assertNotEquals(browser.appearance, replacementBrowser.appearance)
-        val staleRegistration = publisher.registrationFor(browser)
         equivalentPickerVisible = true
         waitForIdle()
         val equivalentPicker = publisher.requireStem("picker")
@@ -1233,7 +1233,6 @@ class PlaylistFeatureDismissalTest {
     private class RecordingPublisher : PlaylistFeatureDismissalPublisher {
         var current: PlaylistFeatureDismissal? = null
         val history = mutableListOf<PlaylistFeatureDismissal>()
-        val disposers = mutableListOf<() -> Unit>()
         private val active = mutableMapOf<Int, PlaylistFeatureDismissal>()
         private val registrations = mutableMapOf<Int, Registration>()
         private var nextRegistration = 0
@@ -1269,14 +1268,17 @@ class PlaylistFeatureDismissalTest {
                     if (!disposed) {
                         disposed = true
                         active.remove(registration)
+                        registrations.remove(registration)
                         if (currentRegistration == registration) {
-                            currentRegistration = null
-                            current = null
+                            currentRegistration = registrations.keys.lastOrNull()
+                            current = currentRegistration?.let {
+                                registrations[it]?.dismissal
+                            }
                         }
                     }
                 }
             registrations[registration] = recorded
-            return recorded::dispose.also(disposers::add)
+            return recorded::dispose
         }
 
         fun requireStem(stem: String): PlaylistFeatureDismissal =

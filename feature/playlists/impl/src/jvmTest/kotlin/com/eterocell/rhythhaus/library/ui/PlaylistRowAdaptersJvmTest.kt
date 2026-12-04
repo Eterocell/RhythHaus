@@ -53,7 +53,6 @@ class PlaylistRowAdaptersJvmTest {
     fun trackPickerLabelsMetadataAndTogglesOnceFromRowOrCheckboxInVisibleOrder() =
         runComposeUiTest {
             var state by mutableStateOf(PlaylistTrackBrowserState("saved"))
-            var stateChanges = 0
             var appended: PlaylistAppendRequest? = null
             val tracks =
                 listOf("one", "two").map { id ->
@@ -81,7 +80,6 @@ class PlaylistRowAdaptersJvmTest {
                         state = state,
                         onStateChange = {
                             state = it
-                            stateChanges++
                         },
                         onDismiss = {},
                         onConfirm = { appended = it },
@@ -97,13 +95,16 @@ class PlaylistRowAdaptersJvmTest {
                     useUnmergedTree = true)[0]
                 .performClick()
             onAllNodes(first)[0].assertIsOff()
-            assertEquals(2, stateChanges)
+            assertEquals(emptySet(), state.selectedTrackIds)
             onAllNodes(second)[0].performClick()
             onAllNodes(
-                    isToggleable() and hasAnyAncestor(first),
+                    isToggleable() and hasAnyAncestor(second),
                     useUnmergedTree = true)[0]
                 .performClick()
-            assertEquals(4, stateChanges)
+            onAllNodes(second)[0].assertIsOff()
+            assertEquals(emptySet(), state.selectedTrackIds)
+            onAllNodes(first)[0].performClick()
+            onAllNodes(second)[0].performClick()
             onAllNodes(hasText("Add selected tracks"))[0].performClick()
             assertEquals(listOf("one", "two"), appended?.trackIds)
         }

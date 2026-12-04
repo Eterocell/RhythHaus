@@ -51,14 +51,18 @@ internal object PlaylistBackupCodec {
                                 parsed.document.playlists),
                             normalizedChecksum,
                         )
-                    val checksumFieldStart =
-                        text.lastIndexOf("\"checksumCrc32\":\"") +
-                            "\"checksumCrc32\":\"".length
-                    val textWithNormalizedChecksum =
-                        text.substring(0, checksumFieldStart) +
-                            normalizedChecksum +
-                            text.substring(checksumFieldStart + checksum.length)
-                    if (textWithNormalizedChecksum != canonical) {
+                    val checksumField = "\"checksumCrc32\":\""
+                    val checksumFieldIndex = text.lastIndexOf(checksumField)
+                    val checksumFieldStart = checksumFieldIndex + checksumField.length
+                    if (checksumFieldIndex < 0 ||
+                        checksumFieldStart + checksum.length > text.length ||
+                        !text.regionMatches(0, canonical, 0, checksumFieldStart) ||
+                        !text.regionMatches(
+                            checksumFieldStart + checksum.length,
+                            canonical,
+                            checksumFieldStart + checksum.length,
+                            text.length - checksumFieldStart - checksum.length,
+                        ) || text.length != canonical.length) {
                         invalid(
                             PlaylistBackupValidationError.NON_CANONICAL_JSON)
                     } else {
@@ -150,7 +154,7 @@ internal object PlaylistBackupCodec {
         append('"')
     }
 
-    private fun validatePayload(payload: PlaylistBackupPayload) {
+    internal fun validatePayload(payload: PlaylistBackupPayload) {
         require(payload.playlists.size <= PlaylistBackupLimits.MAX_PLAYLISTS)
         var totalEntries = 0
         payload.playlists.forEach { playlist ->
@@ -179,7 +183,7 @@ internal object PlaylistBackupCodec {
      * newlines and tabs, the writer escapes them canonically, and round-trips
      * are covered by the codec tests.
      */
-    private fun validString(value: String): Boolean {
+    internal fun validString(value: String): Boolean {
         var count = 0
         var index = 0
         while (index < value.length) {

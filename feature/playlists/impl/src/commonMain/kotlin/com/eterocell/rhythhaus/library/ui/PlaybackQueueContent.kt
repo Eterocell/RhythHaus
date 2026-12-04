@@ -296,12 +296,13 @@ public fun PlaybackQueueContent(
     val dismissThresholdPx = with(density) { 72.dp.toPx() }
     val currentOnClose by rememberUpdatedState(onClose)
     val rowCenters = remember { mutableStateMapOf<String, Float>() }
-    LaunchedEffect(playbackState) { confirmedState = playbackState }
+    LaunchedEffect(playbackState.queue, playbackState.currentOccurrenceId) {
+        confirmedState = playbackState
+    }
     val presentation =
         remember(confirmedState.currentOccurrenceId, confirmedState.queue) {
             playbackQueuePresentation(confirmedState)
         }
-    LaunchedEffect(presentation.upcomingOccurrenceIds) { rowCenters.clear() }
     val backDescription = stringResource(Res.string.queue_back_to_player)
     val saveQueueFocusRequester = remember { FocusRequester() }
     val queueSurfaceAttached = remember { mutableStateOf(true) }
@@ -624,8 +625,19 @@ public fun PlaybackQueueContent(
     if (windowOverlayPublisher == null) {
         modalContent?.invoke()
     } else {
+        // Only clear the shared slot this surface actually filled: a dispose or
+        // an empty recomposition would otherwise erase another publisher's
+        // modal (the queue surface stays composed while dialogs come and go).
+        val ownsPublishedOverlay = remember(windowOverlayPublisher) {
+            androidx.compose.runtime.mutableStateOf(false)
+        }
         DisposableEffect(windowOverlayPublisher) {
-            onDispose { windowOverlayPublisher.publish(null, null) }
+            onDispose {
+                if (ownsPublishedOverlay.value) {
+                    ownsPublishedOverlay.value = false
+                    windowOverlayPublisher.publish(null, null)
+                }
+            }
         }
         SideEffect {
             val restoreFocus: (() -> Boolean)? =
@@ -638,10 +650,18 @@ public fun PlaybackQueueContent(
                 } else {
                     null
                 }
-            windowOverlayPublisher.publish(
-                if (modalContent == null) null else hostedModalContent,
-                restoreInvokerFocus = restoreFocus,
-            )
+            if (modalContent == null) {
+                if (ownsPublishedOverlay.value) {
+                    ownsPublishedOverlay.value = false
+                    windowOverlayPublisher.publish(null, null)
+                }
+            } else {
+                windowOverlayPublisher.publish(
+                    hostedModalContent,
+                    restoreInvokerFocus = restoreFocus,
+                )
+                ownsPublishedOverlay.value = true
+            }
         }
     }
 }
@@ -689,6 +709,11 @@ private fun PlaybackQueueOccurrenceRow(
     val drag = stringResource(Res.string.queue_drag_format, actionTrackTitle)
     val remove =
         stringResource(Res.string.queue_remove_format, actionTrackTitle)
+    if (upcomingIndex >= 0) {
+        DisposableEffect(row.occurrence.id, rowCenters) {
+            onDispose { rowCenters.remove(row.occurrence.id) }
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val layoutPolicy =
             queueRowLayoutPolicy(

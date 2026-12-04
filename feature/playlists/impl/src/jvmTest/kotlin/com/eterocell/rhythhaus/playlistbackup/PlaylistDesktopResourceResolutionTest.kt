@@ -2,12 +2,16 @@ package com.eterocell.rhythhaus.playlistbackup
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import rhythhaus.feature.playlists.generated.resources.*
 
 class PlaylistDesktopResourceResolutionTest {
     @Test
-    fun featureLocaleResolvesAllBackupDialogKeys() {
-        val keys =
+    fun featureLocaleResolvesAllBackupDialogKeys() = runBlocking {
+        val keys: List<StringResource> =
             listOf(
                 Res.string.playlist_backup_section,
                 Res.string.playlist_backup_export,
@@ -24,7 +28,19 @@ class PlaylistDesktopResourceResolutionTest {
                 Res.string.playlist_backup_preview_title,
                 Res.string.playlist_backup_result_title,
                 Res.string.playlist_backup_repository_error,
+                Res.string.playlist_backup_missing_playlist_error,
             )
-        assertEquals(15, keys.distinct().size)
+        // Duplicate accessors would silently shrink the effective coverage.
+        assertEquals(16, keys.distinct().size)
+
+        // An accessor is only a key holder: it resolves to the key name when
+        // the translation is missing, so assert the resolved text itself.
+        keys.forEach { key ->
+            val resolved = getString(key)
+            assertTrue(
+                resolved.isNotBlank() && resolved != key.key,
+                "backup dialog string did not resolve: ${key.key}",
+            )
+        }
     }
 }

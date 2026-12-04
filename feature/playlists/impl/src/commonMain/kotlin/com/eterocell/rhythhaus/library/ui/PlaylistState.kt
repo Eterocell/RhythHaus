@@ -239,9 +239,12 @@ internal fun mutatePlaylistAndRefresh(
     repository: PlaylistRepository,
     mutation: PlaylistRepository.() -> Unit,
 ): PlaylistSnapshot {
-    repository.smartPlaylists()
+    // Decode before committing so the projection reports the rules that were
+    // authoritative when the mutation ran, and re-reading them afterwards does
+    // not silently drop a rule the mutation itself changed.
+    val smartPlaylists = repository.smartPlaylists()
     repository.mutation()
-    return loadPlaylistSnapshot(repository)
+    return loadPlaylistSnapshot(repository, smartPlaylists)
 }
 
 /**
@@ -303,38 +306,40 @@ public class PlaylistStateOwner(
 
     internal suspend fun importPlaylists(
         playlists: List<PlaylistImportMutation>,
+        onCommitted: () -> Unit,
     ): PlaylistImportOwnerResult = mutex.withLock {
         val revision = ++publicationRevision
-        try {
-            PlaylistImportOwnerResult.Success(
-                snapshot =
-                    withContext(dispatcher) {
-                        // Decode before committing static rows. Smart mutations
-                        // share this owner's mutex, so this projection remains
-                        // authoritative through the import publication.
-                        val smartPlaylists = repository.smartPlaylists()
-                        repository.importPlaylists(playlists)
-                        loadPlaylistSnapshot(repository, smartPlaylists).also {
-                            snapshotState.value = it
-                        }
-                    },
-                revision = revision,
-            )
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (failure: Throwable) {
-            PlaylistImportOwnerResult.Failure(failure)
+        withContext(dispatcher) {
+            val smartPlaylists = try {
+                // Decode before committing; an invalid smart rule must not
+                // leave hidden static imports behind.
+                repository.smartPlaylists().also {
+                    repository.importPlaylists(playlists)
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                return@withContext PlaylistImportOwnerResult.Failure(failure)
+            }
+            onCommitted()
+            val snapshot = try {
+                loadPlaylistSnapshot(repository, smartPlaylists)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (snapshot != null) snapshotState.value = snapshot
+            PlaylistImportOwnerResult.Committed(snapshot, revision)
         }
     }
 }
 
 internal sealed interface PlaylistImportOwnerResult {
-    data class Success(
-        val snapshot: PlaylistSnapshot,
+    data class Committed(
+        val snapshot: PlaylistSnapshot?,
         val revision: Long,
     ) : PlaylistImportOwnerResult
-
-    data object Stale : PlaylistImportOwnerResult
 
     data class Failure(val cause: Throwable) : PlaylistImportOwnerResult
 }

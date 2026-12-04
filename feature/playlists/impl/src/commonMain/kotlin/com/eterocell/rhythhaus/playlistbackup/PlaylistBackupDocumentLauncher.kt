@@ -51,11 +51,12 @@ public sealed interface PlaylistBackupDocumentSaveResult {
 }
 
 /**
- * Immutable terminal open-panel outcome.
+ * Terminal open-panel outcome.
  *
  * Its variants represent exactly one terminal callback from the platform panel;
- * [Success] retains the selected bytes and value-bearing variants use value
- * equality.
+ * [Success] retains the selected mutable byte array, whose equality is
+ * referential. Diagnostic messages in value-bearing failure variants use
+ * value equality.
  */
 public sealed interface PlaylistBackupDocumentOpenResult {
     /** The selected document was read as [bytes]. */
@@ -140,18 +141,6 @@ public fun createPlaylistBackupController(
 ): PlaylistBackupController =
     PlaylistBackupController(owner, dispatcher, launcher, revisionGuard)
 
-internal fun playlistBackupFileName(suggestedFileName: String): String {
-    val safe =
-        suggestedFileName
-            .substringAfterLast('/')
-            .substringAfterLast('\\')
-            .trim()
-            .takeUnless { it.isBlank() || it == "." || it == ".." }
-            ?: "rhythhaus-playlists"
-    return if (safe.endsWith(PlaylistBackupFileExtension, true)) safe
-    else safe + PlaylistBackupFileExtension
-}
-
 internal fun playlistDocumentFileName(
     suggestedFileName: String,
     format: PlaylistDocumentFormat,
@@ -168,13 +157,14 @@ internal fun playlistDocumentFileName(
 }
 
 internal class PlaylistBackupDocumentOperationGate {
-    private var active = false
-    val isActive
-        get() = active
+    private val active = kotlinx.coroutines.flow.MutableStateFlow(false)
 
-    fun tryStart() = (!active).also { if (it) active = true }
+    val isActive: Boolean
+        get() = active.value
+
+    fun tryStart(): Boolean = active.compareAndSet(expect = false, update = true)
 
     fun finish() {
-        active = false
+        active.value = false
     }
 }

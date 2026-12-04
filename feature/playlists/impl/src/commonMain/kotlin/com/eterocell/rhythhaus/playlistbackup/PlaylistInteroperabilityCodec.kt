@@ -535,6 +535,9 @@ internal object PlaylistInteroperabilityCodec {
 
     private fun parseDuration(value: String): Int {
         val duration = parsePlainInteger(value)
+        // -1 is the de-facto "unknown duration" marker in both M3U (#EXTINF:-1)
+        // and PLS (Length<n>=-1); third-party files are the primary input here.
+        if (duration == -1L) return 0
         if (duration !in
             0L..PlaylistBackupLimits.MAX_DURATION_SECONDS.toLong()) {
             fail(PlaylistInteroperabilityValidationError.INVALID_DURATION)

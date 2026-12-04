@@ -78,7 +78,8 @@ internal data class SmartDraft(
     val name: String = "",
     val rule: SmartPlaylistRule = SmartPlaylistRule.Favorites,
     val pending: Boolean = false,
-    val failed: Boolean = false
+    val failed: Boolean = false,
+    val validationFailed: Boolean = false
 )
 
 @Composable
@@ -101,22 +102,33 @@ internal fun SmartRuleEditor(
                     SmartPlaylistRule.Artist(
                         libraryTracks
                             .mapNotNull { it.artist }
+                            .filter { it.isNotBlank() }
                             .distinct()
                             .sorted()
                             .firstOrNull()
                             .orEmpty()),
                 stringResource(Res.string.smart_album) to
                     libraryTracks
-                        .firstOrNull()
+                        .firstOrNull { it.artist.isNotBlank() && it.album.isNotBlank() }
                         ?.let { SmartPlaylistRule.Album(it.artist, it.album) }
                         .let { it ?: SmartPlaylistRule.Album("", "") },
                 stringResource(Res.string.smart_saved) to
                     SmartPlaylistRule.SavedPlaylist(
-                        snapshot.playlists.firstOrNull()?.id.orEmpty()),
+                        snapshot.playlists.firstOrNull { it.id.isNotBlank() }?.id.orEmpty()),
             )
+            .filter { (_, candidate) ->
+                candidate::class == rule::class ||
+                    when (candidate) {
+                        is SmartPlaylistRule.Artist -> candidate.artist.isNotBlank()
+                        is SmartPlaylistRule.Album ->
+                            candidate.artist.isNotBlank() && candidate.album.isNotBlank()
+                        is SmartPlaylistRule.SavedPlaylist -> candidate.playlistId.isNotBlank()
+                        else -> true
+                    }
+            }
             .forEach { (label, candidate) ->
                 SmartChoice(label, rule::class == candidate::class) {
-                    onRule(candidate)
+                    onRule(if (rule::class == candidate::class) rule else candidate)
                 }
             }
         when (rule) {
@@ -206,15 +218,14 @@ internal fun validSmartDraft(
         is SmartPlaylistRule.RecentlyPlayed -> rule.count in setOf(10, 25, 50)
         is SmartPlaylistRule.RecentlyAdded -> rule.count in setOf(10, 25, 50)
         is SmartPlaylistRule.Artist ->
-            (originalRule == rule && rule.artist.isNotBlank()) ||
-                libraryTracks.any { it.artist == rule.artist }
+            rule.artist.isNotBlank() &&
+                (originalRule == rule || libraryTracks.any { it.artist == rule.artist })
         is SmartPlaylistRule.Album ->
-            (originalRule == rule &&
-                rule.artist.isNotBlank() &&
-                rule.album.isNotBlank()) ||
+            rule.artist.isNotBlank() && rule.album.isNotBlank() &&
+                (originalRule == rule ||
                 libraryTracks.any {
                     it.artist == rule.artist && it.album == rule.album
-                }
+                })
         is SmartPlaylistRule.SavedPlaylist ->
             (originalRule == rule && rule.playlistId.isNotBlank()) ||
                 snapshot.playlist(rule.playlistId) != null
@@ -228,7 +239,8 @@ internal fun SmartRuleDialog(
     title: String,
     onChange: (SmartDraft) -> Unit,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit
+    onConfirm: () -> Unit,
+    originalRule: SmartPlaylistRule? = null,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         HausDialog(
@@ -247,7 +259,7 @@ internal fun SmartRuleDialog(
                         TextField(
                             value = draft.name,
                             onValueChange = {
-                                onChange(draft.copy(name = it, failed = false))
+                                onChange(draft.copy(name = it, failed = false, validationFailed = false))
                             },
                             modifier =
                                 Modifier.fillMaxWidth()
@@ -257,10 +269,17 @@ internal fun SmartRuleDialog(
                                     },
                             label = nameLabel,
                             useLabelAsPlaceholder = true,
+                            enabled = !draft.pending,
                             singleLine = true)
                         SmartRuleEditor(draft.rule, libraryTracks, snapshot) {
-                            onChange(draft.copy(rule = it, failed = false))
+                            onChange(draft.copy(rule = it, failed = false, validationFailed = false))
                         }
+                        if (draft.validationFailed)
+                            Text(
+                                stringResource(
+                                    if (draft.name.isBlank()) Res.string.smart_name_required
+                                    else Res.string.smart_choose_option),
+                                color = HausColors.current.error)
                         if (draft.failed)
                             Text(
                                 stringResource(
@@ -280,7 +299,11 @@ internal fun SmartRuleDialog(
                             stringResource(Res.string.smart_save),
                             Modifier.weight(1f),
                             enabled = !draft.pending,
-                            onClick = onConfirm)
+                            onClick = {
+                                if (validSmartDraft(draft, snapshot, libraryTracks, originalRule))
+                                    onConfirm()
+                                else onChange(draft.copy(failed = false, validationFailed = true))
+                            })
                     }
             })
     }
@@ -367,8 +390,18 @@ public fun SmartPlaylistDetailScreen(
                         .height(48.dp)
                         .testTag("smart-playlist-row-${row.id}")
                         .semantics {
-                            contentDescription =
-                                "${row.track.title}, ${row.track.artist.orEmpty()}, ${row.track.album.orEmpty()}"
+                            contentDescription = buildString {
+                                append(row.track.title)
+                                if (row.track.artist.isNotBlank()) {
+                                    if (isNotEmpty()) append(", ")
+                                    append(row.track.artist)
+                                }
+                                val album = row.track.album
+                                if (!album.isNullOrBlank()) {
+                                    if (isNotEmpty()) append(", ")
+                                    append(album)
+                                }
+                            }
                         }) {
                         onPlayEntry(
                             SavedPlaylistPlaybackRequest(visible, row.id))
@@ -416,7 +449,8 @@ public fun SmartPlaylistDetailScreen(
                         }
                     }
                 }
-            })
+            },
+            playlist.rule)
     }
     deleting?.let { current ->
         HausDialog(
@@ -444,6 +478,7 @@ public fun SmartPlaylistDetailScreen(
                         onClick = {
                             if (deleting == current && !deletePending) {
                                 deletePending = true
+                                deleteFailed = false
                                 onDelete { outcome ->
                                     if (deleting == current) {
                                         deletePending = false
