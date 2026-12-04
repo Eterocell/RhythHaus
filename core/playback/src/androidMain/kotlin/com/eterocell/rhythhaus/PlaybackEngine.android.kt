@@ -111,7 +111,7 @@ public fun setRhythHausAndroidContext(context: Context) {
 }
 
 /** Creates the Android platform playback engine. */
-public fun createAndroidPlaybackEngine(): PlatformPlaybackEngine =
+public fun createAndroidPlaybackEngine(): CrossfadePlaybackEngine =
     AndroidPlaybackEngine()
 
 /**
@@ -168,7 +168,7 @@ internal class AndroidPlaybackEngine(
         AndroidControllerOperations(controllerExecutor)
     private val controllerLifecycle =
         AndroidControllerLifecycle(controllerOperations)
-    private var activeGeneration: Long = 0L
+    @Volatile private var activeGeneration: Long = 0L
     private val playbackGain = AndroidPlaybackGainState()
 
     private class Voice(
@@ -547,22 +547,49 @@ internal class AndroidPlaybackEngine(
             throw failure
         }
 
-    override fun startIncoming(playbackRunId: Long) {
-        startIncomingInternal(playbackRunId, gapless = false)
+    override fun startIncoming(
+        playbackRunId: Long,
+        incomingGeneration: Long,
+    ) {
+        startIncomingInternal(
+            playbackRunId, incomingGeneration, gapless = false)
     }
 
-    override fun startIncomingGapless(playbackRunId: Long) {
-        startIncomingInternal(playbackRunId, gapless = true)
+    override fun startIncomingGapless(
+        playbackRunId: Long,
+        incomingGeneration: Long,
+    ) {
+        startIncomingInternal(
+            playbackRunId, incomingGeneration, gapless = true)
     }
 
-    private fun startIncomingInternal(playbackRunId: Long, gapless: Boolean) {
+    private fun startIncomingInternal(
+        playbackRunId: Long,
+        incomingGeneration: Long,
+        gapless: Boolean,
+    ) {
         controllerLifecycle.dispatchControllerWork {
-            val incoming =
-                requireNotNull(preparedIncoming) {
-                    "No Android incoming voice is prepared"
-                }
-            check(incoming.preparation.isCompleted && !incoming.terminal) {
-                "Android incoming voice is not ready"
+            val incoming = preparedIncoming
+            if (incoming == null) {
+                reportIncomingPromotionFailure(
+                    incomingGeneration,
+                    "No Android incoming voice is prepared",
+                )
+                return@dispatchControllerWork
+            }
+            if (incoming.token.generation != incomingGeneration) {
+                reportIncomingPromotionFailure(
+                    incomingGeneration,
+                    "Android incoming voice generation does not match promotion",
+                )
+                return@dispatchControllerWork
+            }
+            if (!incoming.preparation.isCompleted || incoming.terminal) {
+                reportIncomingPromotionFailure(
+                    incomingGeneration,
+                    "Android incoming voice is not ready",
+                )
+                return@dispatchControllerWork
             }
             incoming.playbackRunId = playbackRunId
             retiring = current
@@ -577,6 +604,16 @@ internal class AndroidPlaybackEngine(
                         response.failure?.let { failVoice(incoming, it) }
                 }
         }
+    }
+
+    private fun reportIncomingPromotionFailure(
+        incomingGeneration: Long,
+        cause: String,
+    ) {
+        listener?.onPlaybackError(
+            incomingGeneration,
+            PlaybackError("Android could not start incoming playback.", cause),
+        )
     }
 
     override fun setCrossfadeGains(outgoingGain: Float, incomingGain: Float) {
@@ -747,23 +784,33 @@ internal class AndroidPlaybackEngine(
             playbackGain.reset()
             pendingCommands.clear()
             val connected = controller
-            if (sendServiceCommand != null) {
-                sendServiceCommand.invoke(AndroidServiceEngineCommand.Release)
-            } else if (connected != null) {
-                val result =
-                    connected.sendCustomCommand(
-                        androidEngineSessionCommand(),
-                        AndroidServiceEngineCommand.Release.toAndroidBundle())
-                result.addListener(
-                    { connected.release() },
-                    { runnable ->
-                        controllerOperations.dispatch { runnable.run() }
-                    })
-            } else {
-                controllerFuture?.let(MediaController::releaseFuture)
-            }
+            val pending = controllerFuture
             controller = null
             controllerFuture = null
+            var releaseLocally = true
+            try {
+                if (sendServiceCommand != null) {
+                    sendServiceCommand.invoke(AndroidServiceEngineCommand.Release)
+                } else if (connected != null) {
+                    val result =
+                        connected.sendCustomCommand(
+                            androidEngineSessionCommand(),
+                            AndroidServiceEngineCommand.Release.toAndroidBundle())
+                    result.addListener(
+                        { connected.release() },
+                        { runnable ->
+                            controllerOperations.dispatch { runnable.run() }
+                        })
+                    releaseLocally = false
+                }
+            } catch (failure: RuntimeException) {
+                playbackLog.e { "Could not release Android playback service: ${failure.stackTraceToString()}" }
+            } finally {
+                if (releaseLocally) {
+                    if (connected != null) connected.release()
+                    else pending?.let(MediaController::releaseFuture)
+                }
+            }
         }
     }
 }

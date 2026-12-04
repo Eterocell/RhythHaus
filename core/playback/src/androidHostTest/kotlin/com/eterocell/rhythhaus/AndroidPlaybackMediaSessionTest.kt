@@ -6,6 +6,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
@@ -30,11 +31,160 @@ class AndroidPlaybackMediaSessionTest {
 
     @Test
     fun productionAndroidFactorySupportsCrossfadeWithoutAnotherEngine() {
-        val engine = createAndroidPlaybackEngine()
+        val engine: PlatformPlaybackEngine = createAndroidPlaybackEngine()
         try {
             assertTrue(engine is CrossfadePlaybackEngine)
         } finally {
             engine.release()
+        }
+    }
+
+    @Test
+    fun incomingPromotionPreconditionFailureIsReportedForIncomingGeneration() {
+        val fixture = ServicePlaybackFixture()
+        val executor = RecordingAndroidControllerExecutor()
+        val engine = fixture.engine(executor = executor)
+        val listener = RecordingAndroidPlaybackListener()
+        engine.listener = listener
+
+        try {
+            engine.startIncoming(941L, incomingGeneration = 94L)
+            val escapedFailure =
+                runCatching { executor.runAll() }.exceptionOrNull()
+
+            assertNull(escapedFailure, escapedFailure?.stackTraceToString())
+            assertEquals(
+                listOf(
+                    94L to
+                        PlaybackError(
+                            "Android could not start incoming playback.",
+                            "No Android incoming voice is prepared",
+                        ),
+                ),
+                listener.failures,
+            )
+        } finally {
+            engine.release()
+            executor.runAll()
+            fixture.playback.release()
+        }
+    }
+
+    @Test
+    fun incomingPromotionBeforePreparationCompletesDoesNotEscapeControllerWork() =
+        runBlocking {
+            val fixture = ServicePlaybackFixture()
+            val executor = RecordingAndroidControllerExecutor()
+            val prepareResponse =
+                SettableFuture.create<AndroidServiceEngineResult>()
+            val engine =
+                fixture.engine(
+                    executor = executor,
+                    sender = { command ->
+                        if (command is
+                            AndroidServiceEngineCommand.PrepareIncoming)
+                            prepareResponse
+                        else fixture.command(command)
+                    },
+                )
+            val listener = RecordingAndroidPlaybackListener()
+            engine.listener = listener
+            val outgoingLoad =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    engine.loadPaused(serviceTrack("Outgoing"), 94L)
+                }
+            val preparation =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    engine.prepareIncoming(serviceTrack("Pending"), 95L)
+                }
+
+            try {
+                executor.runAll()
+                val outgoing = fixture.players.first()
+                outgoing.ready(12_000L)
+                executor.runAll()
+                assertEquals(LoadedPlayback(94L, 12_000L), outgoingLoad.await())
+                engine.play(941L)
+                executor.runAll()
+                engine.startIncoming(951L, incomingGeneration = 95L)
+                val escapedFailure =
+                    runCatching { executor.runAll() }.exceptionOrNull()
+
+                assertNull(escapedFailure)
+                assertEquals(
+                    listOf(
+                        95L to
+                            PlaybackError(
+                                "Android could not start incoming playback.",
+                                "Android incoming voice is not ready",
+                            ),
+                    ),
+                    listener.failures,
+                )
+            } finally {
+                preparation.cancel()
+                prepareResponse.cancel(true)
+                executor.runAll()
+                engine.release()
+                executor.runAll()
+                fixture.playback.release()
+            }
+        }
+
+    @Test
+    fun failedReleaseCommandStillCancelsPendingLoad() = runBlocking {
+        val fixture = ServicePlaybackFixture()
+        var releaseAttempts = 0
+        val engine = fixture.engine(sender = { command ->
+            if (command == AndroidServiceEngineCommand.Release) {
+                releaseAttempts++
+                error("service connection lost")
+            }
+            fixture.command(command)
+        })
+        try {
+            val pending = async(start = CoroutineStart.UNDISPATCHED) {
+                engine.loadPaused(serviceTrack("Pending"), 2L)
+            }
+            assertFalse(pending.isCompleted)
+            engine.release()
+            assertFailsWith<CancellationException> { pending.await() }
+            engine.release()
+            assertEquals(1, releaseAttempts)
+        } finally {
+            fixture.playback.release()
+        }
+    }
+
+    @Test
+    fun transientSystemPauseRetainsFocusButOtherSystemPausesAbandonIt() {
+        val fixture = ServicePlaybackFixture()
+        try {
+            fixture.load(3L, "Current")
+            fixture.command(AndroidServiceEngineCommand.Play(31L))
+            fixture.focusAbandons = 0
+
+            fixture.playback.pauseForSystem(retainFocusRequest = true)
+            assertEquals(0, fixture.focusAbandons)
+            fixture.command(AndroidServiceEngineCommand.Play(32L))
+            fixture.playback.pauseForSystem()
+            assertEquals(1, fixture.focusAbandons)
+        } finally {
+            fixture.playback.release()
+        }
+    }
+
+    @Test
+    fun focusResumeIdentityChangesWhenSameSourceIsReloaded() {
+        val fixture = ServicePlaybackFixture()
+        try {
+            fixture.load(3L, "Current")
+            val before = assertNotNull(fixture.playback.currentItemIdentity())
+            fixture.load(4L, "Current")
+            val after = assertNotNull(fixture.playback.currentItemIdentity())
+            assertTrue(before != after)
+        } finally {
+            fixture.playback.release()
         }
     }
 
@@ -468,7 +618,7 @@ class AndroidPlaybackMediaSessionTest {
             incoming.ready(8_000L)
             assertEquals(LoadedPlayback(91L, 8_000L), staged.await())
             engine.setCrossfadeGains(0.21f, 0f)
-            engine.startIncoming(911L)
+            engine.startIncoming(911L, incomingGeneration = 91L)
             engine.setCrossfadeGains(0.21f, 0.3f)
 
             assertEquals(0.21f, outgoing.volume)
@@ -489,7 +639,7 @@ class AndroidPlaybackMediaSessionTest {
             val accepted = fixture.players.last()
             accepted.ready(8_000L)
             next.await()
-            engine.startIncoming(921L)
+            engine.startIncoming(921L, incomingGeneration = 92L)
             engine.setCrossfadeGains(0.1f, 0.4f)
             engine.finishCrossfade()
             engine.cancelPreparedIncoming()
@@ -586,7 +736,7 @@ class AndroidPlaybackMediaSessionTest {
                 incoming.confirmPlaying = false
                 engine.setCrossfadeGains(0.21f, 0f)
                 listener.events.clear()
-                engine.startIncoming(1211L)
+                engine.startIncoming(1211L, incomingGeneration = 121L)
 
                 outgoingCallback.onPlayerError(
                     HostPlaybackException("outgoing decoder failed"))
@@ -656,7 +806,7 @@ class AndroidPlaybackMediaSessionTest {
                 val incoming = fixture.players.last()
                 incoming.ready(8_000L)
                 staged.await()
-                engine.startIncoming(1231L)
+                engine.startIncoming(1231L, incomingGeneration = 123L)
                 engine.setCrossfadeGains(0.2f, 0.4f)
                 assertTrue(listener.events.contains("status:123:Playing"))
                 listener.events.clear()
@@ -719,7 +869,7 @@ class AndroidPlaybackMediaSessionTest {
                 val incoming = fixture.players.last()
                 incoming.ready(8_000L)
                 staged.await()
-                engine.startIncoming(1251L)
+                engine.startIncoming(1251L, incomingGeneration = 125L)
                 listener.events.clear()
 
                 obsoleteCallback.onPlayerError(
@@ -770,7 +920,7 @@ class AndroidPlaybackMediaSessionTest {
                 val incoming = fixture.players.last()
                 incoming.ready(8_000L)
                 staged.await()
-                engine.startIncoming(1271L)
+                engine.startIncoming(1271L, incomingGeneration = 127L)
                 listener.events.clear()
                 val queuedEvents = mutableListOf<AndroidServicePlaybackEvent>()
                 fixture.forwardEvent = { queuedEvents += it }
@@ -825,7 +975,7 @@ class AndroidPlaybackMediaSessionTest {
                 val incoming = fixture.players.last()
                 incoming.ready(8_000L)
                 staged.await()
-                engine.startIncoming(1291L)
+                engine.startIncoming(1291L, incomingGeneration = 129L)
                 listener.events.clear()
                 listener.progress.clear()
 
@@ -879,7 +1029,7 @@ class AndroidPlaybackMediaSessionTest {
                 val incoming = fixture.players.last()
                 incoming.ready(8_000L)
                 staged.await()
-                engine.startIncoming(1311L)
+                engine.startIncoming(1311L, incomingGeneration = 131L)
                 listener.events.clear()
                 listener.progress.clear()
 
@@ -929,7 +1079,7 @@ class AndroidPlaybackMediaSessionTest {
                 val incoming = fixture.players.last()
                 incoming.ready(8_000L)
                 staged.await()
-                engine.startIncoming(1331L)
+                engine.startIncoming(1331L, incomingGeneration = 133L)
                 listener.events.clear()
                 listener.progress.clear()
 
@@ -1024,7 +1174,7 @@ class AndroidPlaybackMediaSessionTest {
             val incoming = fixture.players.last()
             incoming.ready(8_000L)
             staged.await()
-            engine.startIncoming(981L)
+            engine.startIncoming(981L, incomingGeneration = 98L)
             val incomingToken =
                 Media3RequestToken.decode(incoming.item!!.mediaId)!!
             engine.serviceEvent(
@@ -1048,7 +1198,7 @@ class AndroidPlaybackMediaSessionTest {
             val accepted = fixture.players.last()
             accepted.ready(8_000L)
             acceptedLoad.await()
-            engine.startIncoming(991L)
+            engine.startIncoming(991L, incomingGeneration = 99L)
             engine.finishCrossfade()
             val acceptedToken =
                 Media3RequestToken.decode(accepted.item!!.mediaId)!!
@@ -1094,7 +1244,7 @@ class AndroidPlaybackMediaSessionTest {
         assertTrue(obsolete.released)
         assertFalse(winner.released)
         assertEquals(LoadedPlayback(96L, 8_000L), replacement.await())
-        engine.startIncoming(961L)
+        engine.startIncoming(961L, incomingGeneration = 96L)
         assertTrue(winner.playWhenReady)
         engine.finishCrossfade()
         engine.release()
@@ -1367,6 +1517,23 @@ class AndroidPlaybackMediaSessionTest {
         }
 
     @Test
+    fun terminalVoiceRejectsSeekWithoutNativeMutationOrProgress() =
+        runBlocking {
+            withPlayingEngine(90L, 901L) { fixture, _, _ ->
+                val native = fixture.players.last()
+                native.listeners.single().onPlayerError(
+                    HostPlaybackException("decoder failed"))
+                assertTrue(fixture.events.any { it.failure != null })
+                fixture.events.clear()
+
+                fixture.playback.seekTo(2_000L)
+
+                assertEquals(0L, native.position)
+                assertTrue(fixture.events.isEmpty())
+            }
+        }
+
+    @Test
     fun mediaItemCarriesTrackMetadataForAndroidSystemControls() {
         val artwork = byteArrayOf(1, 2, 3)
         val track =
@@ -1541,6 +1708,33 @@ class AndroidPlaybackMediaSessionTest {
             LoadedPlayback(31L, 2_000L), withTimeout(1_000) { second.await() })
         engine.release()
     }
+
+    @Test
+    fun playerInitializationFailureReleasesPlayerAndAllowsReplacement() =
+        runBlocking {
+            val fixture = ServicePlaybackFixture()
+            val engine = fixture.engine()
+            fixture.failNextSetMediaItem = true
+
+            assertFailsWith<PlaybackFailureException> {
+                engine.loadPaused(serviceTrack("Failed setup"), 30L)
+            }
+            val failedPlayer = fixture.players.last()
+            assertTrue(failedPlayer.released)
+
+            val replacement =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    engine.loadPaused(serviceTrack("Replacement"), 31L)
+                }
+            val replacementPlayer = fixture.players.last()
+            replacementPlayer.ready(2_000L)
+
+            assertEquals(
+                LoadedPlayback(31L, 2_000L),
+                withTimeout(1_000) { replacement.await() })
+            assertFalse(replacementPlayer.released)
+            engine.release()
+        }
 
     @Test
     fun matchingTokenPlayerErrorSettlesLoadAndLaterLoadCanBecomeReady() =
@@ -1842,7 +2036,8 @@ class AndroidPlaybackMediaSessionTest {
                 releaseQueued.countDown()
             }
         assertTrue(releaseQueued.await(1, TimeUnit.SECONDS))
-        releaseThread.join()
+        releaseThread.join(1_000L)
+        assertFalse(releaseThread.isAlive)
         lifecycle.dispatchControllerWork { calls += "queued-after-release" }
 
         assertEquals(emptyList(), calls)
@@ -2021,21 +2216,27 @@ class AndroidPlaybackMediaSessionTest {
         val events = mutableListOf<AndroidServicePlaybackEvent>()
         var facade: SkipRoutingPlayer? = null
         var failNextPrepare = false
+        var failNextSetMediaItem = false
+        var focusAbandons = 0
         var forwardEvent: ((AndroidServicePlaybackEvent) -> Unit)? = null
         private val scheduledProgress = ArrayDeque<Runnable>()
         private val progressPublisher: AndroidServiceProgressPublisher
         val playback =
             AndroidServicePlayback(
                 createPlayer = {
-                    ServiceNativePlayer(failNextPrepare)
+                    ServiceNativePlayer(
+                        failPrepare = failNextPrepare,
+                        failSetMediaItem = failNextSetMediaItem)
                         .also {
                             failNextPrepare = false
+                            failNextSetMediaItem = false
                             players += it
                         }
                         .player
                 },
                 onCurrentPlayerChanged = ::currentPlayerChanged,
                 onEvent = ::publishEvent,
+                abandonFocus = { focusAbandons++ },
             )
         val router = AndroidServiceCommandRouter(playback, serviceUid = 42)
 
@@ -2122,7 +2323,10 @@ class AndroidPlaybackMediaSessionTest {
      * Only the native decoder is replaced; admission, voice lifecycle and
      * facade are production code.
      */
-    private class ServiceNativePlayer(private val failPrepare: Boolean) {
+    private class ServiceNativePlayer(
+        private val failPrepare: Boolean,
+        private val failSetMediaItem: Boolean,
+    ) {
         val listeners = mutableListOf<Player.Listener>()
         val gainsAtPlay = mutableListOf<Float>()
         var volume = 1f
@@ -2149,6 +2353,8 @@ class AndroidPlaybackMediaSessionTest {
                             null
                         }
                         "setMediaItem" -> {
+                            if (failSetMediaItem)
+                                error("media item setup failed")
                             item = arguments!!.first() as MediaItem
                             null
                         }

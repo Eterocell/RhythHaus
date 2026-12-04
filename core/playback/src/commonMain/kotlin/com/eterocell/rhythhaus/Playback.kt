@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Represents the current lifecycle state of a playback request. */
 public enum class PlaybackStatus {
@@ -434,6 +435,7 @@ public interface PlatformPlaybackEngine {
 }
 
 internal expect val playbackEngineDispatcher: CoroutineDispatcher
+internal expect val artworkIoDispatcher: CoroutineDispatcher
 
 /** Coordinates queue state with one explicitly supplied playback engine. */
 public class PlaybackController
@@ -442,6 +444,7 @@ internal constructor(
     private val shuffleOrderFactory: (List<String>, String?) -> List<String>,
     private val artworkLoader: (String) -> ByteArray?,
     private val sleepTimerRuntime: SleepTimerRuntime,
+    private val artworkLoaderDispatcher: CoroutineDispatcher = artworkIoDispatcher,
 ) : PlaybackEngineListener, PlaybackSessionController {
     /** Creates a controller with process-monotonic sleep-timer time. */
     public constructor(
@@ -541,6 +544,14 @@ internal constructor(
     private val checkpointTransportMutex = Mutex()
     private var checkpointCollectorActive = false
     private var checkpointTransportFailure: Throwable? = null
+    // Newest progress position still waiting for the consumer. Progress can run
+    // far ahead of a slow or not-yet-started consumer, but each position is a
+    // complete, monotonic absolute sample that carries no queue snapshot, so
+    // only the newest pending one must survive. A queued [PositionSlot]
+    // envelope always precedes any later Fence or structural Immediate, so
+    // conflation never reorders a progress sample across a barrier.
+    private val pendingCheckpointPosition =
+        MutableStateFlow<PlaybackCheckpoint.Position?>(null)
     /** Emits ordered persistence checkpoints to the session owner. */
     public override val checkpoints: Flow<PlaybackCheckpoint> = flow {
         checkpointTransportMutex.withLock {
@@ -553,6 +564,8 @@ internal constructor(
                 when (envelope) {
                     is CheckpointEnvelope.Checkpoint -> emit(envelope.value)
                     is CheckpointEnvelope.Fence -> envelope.reply.complete(Unit)
+                    CheckpointEnvelope.PositionSlot ->
+                        drainPendingCheckpointPosition()?.let { emit(it) }
                 }
             }
         } finally {
@@ -562,6 +575,7 @@ internal constructor(
                 checkpointCollectorActive = false
                 checkpointTransportFailure = failure
                 checkpointChannel.close(failure)
+                pendingCheckpointPosition.value = null
                 while (true) {
                     val queued =
                         checkpointChannel.tryReceive().getOrNull() ?: break
@@ -1104,7 +1118,10 @@ internal constructor(
         // Both values are written before native play, even when normalization
         // is Off; a staged voice must never start at unity.
         crossfadeEngine?.setCrossfadeGains(outgoingGain, 0f)
-        crossfadeEngine?.startIncoming(transition.incomingRunId)
+        crossfadeEngine?.startIncoming(
+            transition.incomingRunId,
+            transition.incomingGeneration,
+        )
     }
 
     private fun startCrossfadeTicksLocked(transition: CrossfadeTransition) {
@@ -1401,11 +1418,17 @@ internal constructor(
                         _state.value.status == PlaybackStatus.Stopped
                 }
             } ?: return
-        engine.stop()
-        resetStoppedPlaybackGainWhileEngineLocked(generation, force = true)
-        selectionGate.withLock {
-            if (timerStopClaim == claim) {
-                timerStopClaim = null
+        try {
+            engine.stop()
+            resetStoppedPlaybackGainWhileEngineLocked(generation, force = true)
+        } finally {
+            // Clear the claim even when the native stop throws; otherwise
+            // beginPlaybackRun keeps rejecting every play attempt while
+            // status == Stopped, wedging playback with no recovery path.
+            selectionGate.withLock {
+                if (timerStopClaim == claim) {
+                    timerStopClaim = null
+                }
             }
         }
     }
@@ -1601,6 +1624,8 @@ internal constructor(
             val generation = nextGeneration()
             resetProgressCheckpointKey()
             val published = selectionGate.withLock {
+                if (released || !commandsEnabled.value) return@withLock null
+                cancelGaplessLocked()
                 cancelCrossfadeLocked()
                 val cleared = publishState { previous ->
                     PlaybackState(
@@ -1620,7 +1645,7 @@ internal constructor(
                 desiredPlaybackGainGeneration = generation
                 playbackGainVersion++
                 cleared
-            }
+            } ?: return
             emitImmediateCheckpoint(
                 published.toSessionSnapshot(), published.checkpointRevision)
             launchEngineAction(generation) {
@@ -2335,8 +2360,10 @@ internal constructor(
 
     /** Releases controller resources and stops checkpoint delivery. */
     public fun release() {
-        selectionGate.withLock {
+        val firstRelease = selectionGate.withLock {
+            if (released) return@withLock false
             released = true
+            commandsEnabled.value = false
             cancelGaplessLocked()
             cancelCrossfadeLocked()
             activeSleepTimer = null
@@ -2347,9 +2374,11 @@ internal constructor(
             sleepAttenuation = 1f
             desiredPlaybackGain = 1f
             playbackGainVersion++
+            true
         }
-        scope.cancel()
+        if (!firstRelease) return
         engine.listener = null
+        scope.cancel()
         engine.stop()
         engine.setPlaybackGain(1f)
         engine.release()
@@ -2360,7 +2389,12 @@ internal constructor(
 
     /** Enables or disables externally issued playback commands. */
     public override fun setCommandsEnabled(enabled: Boolean) {
-        commandsEnabled.value = enabled
+        val admitted = selectionGate.withLock {
+            if (released) return@withLock false
+            commandsEnabled.value = enabled
+            true
+        }
+        if (!admitted) return
         engine.setUserTransportEnabled(enabled)
     }
 
@@ -2375,6 +2409,12 @@ internal constructor(
             checkpointTransportFailure?.let { throw it }
             check(checkpointCollectorActive) {
                 "Playback checkpoint collector is not active"
+            }
+            // Emit any progress sample still conflated behind the consumer
+            // before the fence so the barrier observes every prior sample,
+            // even though intermediate samples were coalesced away.
+            drainPendingCheckpointPosition()?.let { pending ->
+                checkpointChannel.trySend(CheckpointEnvelope.Checkpoint(pending))
             }
             check(
                 checkpointChannel
@@ -2744,6 +2784,7 @@ internal constructor(
         requireCommandsEnabled: Boolean = false,
         requiredPlaybackRunId: Long? = null,
     ): Boolean = selectionGate.withLock {
+        if (released) return@withLock false
         if (requireCommandsEnabled && !commandsEnabled.value) {
             return@withLock false
         }
@@ -3157,14 +3198,61 @@ internal constructor(
         snapshot: PlaybackSessionSnapshot,
         revision: Long? = null
     ) {
-        check(
-            checkpointChannel
-                .trySend(
-                    CheckpointEnvelope.Checkpoint(
-                        PlaybackCheckpoint.Immediate(snapshot, revision)),
-                )
-                .isSuccess,
-        )
+        // Flush any conflated progress sample as a concrete checkpoint before
+        // this structural snapshot. Draining here (rather than clearing) keeps
+        // delivery order exact: every position captured before the snapshot is
+        // emitted ahead of it, and any position captured after it queues a
+        // fresh slot behind it. An already-queued [PositionSlot] later sees a
+        // null pending value and emits nothing, so nothing is duplicated.
+        drainPendingCheckpointPosition()?.let { pending ->
+            checkpointChannel.trySend(CheckpointEnvelope.Checkpoint(pending))
+        }
+        val result =
+            checkpointChannel.trySend(
+                CheckpointEnvelope.Checkpoint(
+                    PlaybackCheckpoint.Immediate(snapshot, revision)),
+            )
+        if (result.isFailure) {
+            // After release a late platform callback no longer owns delivery.
+            // During the controller lifetime, retain the transport failure
+            // rather than silently dropping a persistence checkpoint.
+            check(selectionGate.withLock { released }) {
+                "Playback checkpoint transport is closed"
+            }
+        }
+    }
+
+    /**
+     * Replaces the newest pending progress sample with [position] and ensures a
+     * single [CheckpointEnvelope.PositionSlot] is queued behind any earlier
+     * barriers. Consecutive positions collapse here instead of occupying the
+     * unbounded channel, but the slot keeps FIFO order with the immediately
+     * preceding structural or barrier envelopes so a fence still observes the
+     * latest sample.
+     */
+    private fun emitPositionCheckpoint(position: PlaybackCheckpoint.Position) {
+        while (true) {
+            val previous = pendingCheckpointPosition.value
+            if (!pendingCheckpointPosition.compareAndSet(previous, position)) {
+                continue
+            }
+            // Only the first sample of a run needs a slot; later samples
+            // replace this value in place and are drained by the same slot.
+            if (previous == null) {
+                checkpointChannel.trySend(CheckpointEnvelope.PositionSlot)
+            }
+            return
+        }
+    }
+
+    /** Returns and clears the newest pending progress sample, if any. */
+    private fun drainPendingCheckpointPosition(): PlaybackCheckpoint.Position? {
+        while (true) {
+            val previous = pendingCheckpointPosition.value ?: return null
+            if (pendingCheckpointPosition.compareAndSet(previous, null)) {
+                return previous
+            }
+        }
     }
 
     private fun resetProgressCheckpointKey() {
@@ -3214,9 +3302,11 @@ internal constructor(
         return owned
     }
 
-    private fun PlayableTrack.withLazyArtwork(): PlayableTrack {
+    private suspend fun PlayableTrack.withLazyArtwork(): PlayableTrack {
         if (artworkBytes != null) return this
-        val loadedArtwork = artworkLoader(id) ?: return this
+        val loadedArtwork =
+            withContext(artworkLoaderDispatcher) { artworkLoader(id) }
+                ?: return this
         return copy(artworkBytes = loadedArtwork)
     }
 
@@ -3679,20 +3769,13 @@ internal constructor(
                     generation, currentId, max(0L, positionMillis) / 1_000L)
             if (lastProgressCheckpointKey.value == key) return@withLock
             lastProgressCheckpointKey.value = key
-            check(
-                checkpointChannel
-                    .trySend(
-                        CheckpointEnvelope.Checkpoint(
-                            PlaybackCheckpoint.Position(
-                                generation = key.generation,
-                                currentOccurrenceId = key.currentOccurrenceId,
-                                positionMillis =
-                                    max(0L, settled.positionMillis),
-                                revision = settled.checkpointRevision,
-                            ),
-                        ),
-                    )
-                    .isSuccess,
+            emitPositionCheckpoint(
+                PlaybackCheckpoint.Position(
+                    generation = key.generation,
+                    currentOccurrenceId = key.currentOccurrenceId,
+                    positionMillis = max(0L, settled.positionMillis),
+                    revision = settled.checkpointRevision,
+                ),
             )
         }
         gainRequest?.let(::launchPlaybackGain)
@@ -3854,7 +3937,9 @@ internal constructor(
                                     gains.first.coerceIn(0f, 1f),
                                     gains.second.coerceIn(0f, 1f))
                                 crossfadeEngine?.startIncomingGapless(
-                                    gapless.incomingRunId)
+                                    gapless.incomingRunId,
+                                    gapless.incomingGeneration,
+                                )
                             } catch (failure: Throwable) {
                                 if (failure is CancellationException)
                                     throw failure
@@ -4096,7 +4181,7 @@ internal constructor(
         activePlaybackRunGeneration = null
         activePlaybackRunId = null
         val previous = _state.value
-        _state.value =
+        val published =
             previous.copy(
                 currentOccurrenceId = transition.incoming.id,
                 engineGeneration = transition.incomingGeneration,
@@ -4107,6 +4192,10 @@ internal constructor(
                 errorGeneration = transition.incomingGeneration,
                 checkpointRevision = reserveCheckpointRevision(),
             )
+        _state.value = published
+        resetProgressCheckpointKey()
+        emitImmediateCheckpoint(
+            published.toSessionSnapshot(), published.checkpointRevision)
         launchNonFatalEngineAction { crossfadeEngine?.cancelPreparedIncoming() }
     }
 
@@ -4213,6 +4302,15 @@ private sealed interface CheckpointEnvelope {
     data class Checkpoint(val value: PlaybackCheckpoint) : CheckpointEnvelope
 
     data class Fence(val reply: CompletableDeferred<Unit>) : CheckpointEnvelope
+
+    /**
+     * Signals that a conflated progress sample is pending in
+     * `pendingCheckpointPosition`. The newest sample is emitted when the
+     * collector reaches this marker, so contiguous progress does not occupy
+     * one channel slot per sample while fences and structural checkpoints stay
+     * strictly ordered around it.
+     */
+    data object PositionSlot : CheckpointEnvelope
 }
 
 private fun defaultShuffleOrder(

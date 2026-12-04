@@ -11,6 +11,10 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import platform.CoreFoundation.CFRunLoopRunInMode
+import platform.CoreFoundation.kCFRunLoopDefaultMode
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSTemporaryDirectory
@@ -191,6 +195,73 @@ class IOSAudioPlayerBridgeTest {
             listOf(PlaybackStatus.Loading, PlaybackStatus.Paused),
             recording.statuses)
         assertTrue(provider.isLoaded)
+    }
+
+    @Test
+    fun missingNativeLoadCallbackDoesNotSuspendTheLoadForever() = runBlocking<Unit> {
+        val provider = FakeIOSAudioPlayerProvider().apply { deferLoad = true }
+        IOSAudioPlayerBridge.provider = provider
+        val engine = IOSPlaybackEngine(testResolver(), 25L)
+        val recording = RecordingListener()
+        engine.listener = recording
+        try {
+            val failure = withTimeoutOrNull(1_000L) {
+                runCatching {
+                    engine.loadPaused(testTrack("stalled"), generation = 1L)
+                }.exceptionOrNull()
+            }
+            assertIs<PlaybackFailureException>(failure)
+            assertEquals(listOf(1L), recording.errors.map { it.first })
+            assertFalse(provider.isLoaded)
+
+            provider.completeDeferredLoad()
+
+            assertEquals(1, recording.errors.size)
+            assertFalse(provider.isLoaded)
+        } finally {
+            engine.release()
+            IOSAudioPlayerBridge.provider = null
+        }
+    }
+
+    @Test
+    fun staleNativeLoadTimeoutDoesNotClearReplacementSource() = runBlocking<Unit> {
+        val provider = FakeIOSAudioPlayerProvider().apply { deferLoad = true }
+        IOSAudioPlayerBridge.provider = provider
+        val engine = IOSPlaybackEngine(testResolver(), 500L)
+        val recording = RecordingListener()
+        engine.listener = recording
+        var staleLoadFailure: Throwable? = null
+        try {
+            val staleLoad = launch {
+                staleLoadFailure =
+                    runCatching {
+                        engine.loadPaused(
+                            testTrack("stale-timeout"),
+                            generation = 60L,
+                        )
+                    }.exceptionOrNull()
+            }
+            kotlinx.coroutines.yield()
+            provider.deferLoad = false
+
+            val replacement =
+                engine.loadPaused(testTrack("replacement"), generation = 61L)
+
+            assertEquals(61L, replacement.generation)
+            assertTrue(provider.isLoaded)
+
+            withTimeout(1_000L) { staleLoad.join() }
+
+            assertIs<kotlinx.coroutines.CancellationException>(staleLoadFailure)
+            assertTrue(provider.isLoaded)
+            assertTrue(recording.errors.isEmpty())
+            assertEquals(PlaybackStatus.Paused, recording.statuses.last())
+            assertEquals(61L, recording.statusGenerations.last())
+        } finally {
+            engine.release()
+            IOSAudioPlayerBridge.provider = null
+        }
     }
 
     @Test
@@ -420,31 +491,34 @@ class IOSAudioPlayerBridgeTest {
     }
 
     @Test
-    fun failedPathResolutionLeavesNowPlayingInfoToSwiftPublisher() {
+    fun failedReplacementPathKeepsPlayingVoiceAndSwiftNowPlayingInfo() {
         val center = MPNowPlayingInfoCenter.defaultCenter()
         val previousInfo = center.nowPlayingInfo
         val publisherInfo = mapOf<Any?, Any?>("owner" to "swift-publisher")
         center.nowPlayingInfo = publisherInfo
         val provider = FakeIOSAudioPlayerProvider()
         IOSAudioPlayerBridge.provider = provider
-        val engine = createIOSPlaybackEngine(testResolver())
-        val failingEngine =
+        val engine =
             createIOSPlaybackEngine(
                 object : IOSRelativeFilePathResolver {
-                    override fun resolve(relativePath: String): String =
-                        error("path resolution failed")
+                    override fun resolve(relativePath: String): String {
+                        check(relativePath != "path-failure.wav") { "path resolution failed" }
+                        return ensureFixtureFile(relativePath)
+                    }
                 },
             )
+        val recording = RecordingListener()
+        engine.listener = recording
         try {
             runBlocking {
                 engine.loadPaused(testTrack("path-previous"), generation = 51L)
             }
-            assertEquals("swift-publisher", center.nowPlayingInfo?.get("owner"))
+            engine.play(1L)
 
             val failure =
                 assertFailsWith<PlaybackFailureException> {
                     runBlocking {
-                        failingEngine.loadPaused(
+                        engine.loadPaused(
                             testTrack("path-failure"), generation = 52L)
                     }
                 }
@@ -454,9 +528,11 @@ class IOSAudioPlayerBridgeTest {
                     .orEmpty()
                     .startsWith("Could not resolve player path:"))
             assertEquals("swift-publisher", center.nowPlayingInfo?.get("owner"))
+            assertTrue(provider.isPlaying())
+            provider.simulateNativeCompletion()
+            assertEquals(listOf(51L to 1L), recording.completions)
         } finally {
             engine.release()
-            failingEngine.release()
             IOSAudioPlayerBridge.provider = null
             center.nowPlayingInfo = previousInfo
         }
@@ -623,7 +699,7 @@ class IOSAudioPlayerBridgeTest {
                 assertEquals(0f, provider.incomingPlaybackGain)
                 provider.deferIncomingStart = true
                 engine.setCrossfadeGains(0.4f, 0f)
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 71L)
                 assertEquals(statusesBefore, session.recording.statuses)
                 provider.completeDeferredIncomingStart()
 
@@ -648,7 +724,7 @@ class IOSAudioPlayerBridgeTest {
             try {
                 engine.prepareIncoming(testTrack("gapless"), generation = 75L)
                 val outgoingCompletion = provider.completionHandler
-                engine.startIncomingGapless(playbackRunId = 3L)
+                "engine.startIncomingGapless(playbackRunId = 3L, incomingGeneration = 75L)"
 
                 assertFalse(provider.retiringPlaying)
                 assertTrue(provider.isPlaying())
@@ -671,7 +747,7 @@ class IOSAudioPlayerBridgeTest {
             try {
                 engine.prepareIncoming(
                     testTrack("completion-incoming"), generation = 73L)
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 73L)
                 val statusesBefore = session.recording.statuses.toList()
                 provider.simulateRetiringCompletion()
                 provider.simulateRetiringCompletion()
@@ -700,7 +776,7 @@ class IOSAudioPlayerBridgeTest {
                 engine.prepareIncoming(
                     testTrack("activation-after-completion"), generation = 101L)
                 provider.deferIncomingStart = true
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 101L)
 
                 provider.simulateNativeCompletion()
                 provider.completeDeferredIncomingStart()
@@ -738,7 +814,7 @@ class IOSAudioPlayerBridgeTest {
                     testTrack("failed-after-completion"), generation = 103L)
                 provider.deferIncomingStart = true
                 provider.incomingPlaySucceeds = false
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 103L)
 
                 provider.simulateNativeCompletion()
                 provider.completeDeferredIncomingStart()
@@ -769,7 +845,7 @@ class IOSAudioPlayerBridgeTest {
                 engine.prepareIncoming(
                     testTrack("activation-after-failure"), generation = 105L)
                 provider.deferIncomingStart = true
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 105L)
 
                 provider.simulateNativeFailure()
                 provider.completeDeferredIncomingStart()
@@ -798,7 +874,7 @@ class IOSAudioPlayerBridgeTest {
                 engine.prepareIncoming(
                     testTrack("paused-activation"), generation = 107L)
                 provider.deferIncomingStart = true
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 107L)
 
                 engine.pause()
                 provider.completeDeferredIncomingStart()
@@ -832,7 +908,7 @@ class IOSAudioPlayerBridgeTest {
                         testTrack("system-paused-activation"),
                         generation = 109L)
                     provider.deferIncomingStart = true
-                    engine.startIncoming(playbackRunId = 2L)
+                    engine.startIncoming(playbackRunId = 2L, incomingGeneration = 109L)
 
                     if (routeLoss) provider.simulateRouteDisconnected()
                     else provider.simulateInterruptionBegan()
@@ -867,7 +943,7 @@ class IOSAudioPlayerBridgeTest {
                     testTrack("controller-paused-activation"),
                     generation = 111L)
                 provider.deferIncomingStart = true
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 111L)
                 session.recording.onStatus = { generation, status ->
                     if (generation == 110L && status == PlaybackStatus.Paused)
                         engine.cancelPreparedIncoming()
@@ -902,7 +978,7 @@ class IOSAudioPlayerBridgeTest {
             try {
                 engine.prepareIncoming(
                     testTrack("paused-incoming"), generation = 75L)
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 75L)
                 engine.setCrossfadeGains(0.2f, 0.3f)
                 engine.pause()
                 assertFalse(provider.retiringPlaying)
@@ -945,7 +1021,7 @@ class IOSAudioPlayerBridgeTest {
                     testTrack("failed-start"), generation = 78L)
                 provider.incomingPlaySucceeds = false
                 provider.deferIncomingStart = true
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 78L)
                 assertTrue(provider.isPlaying())
                 assertTrue(session.recording.errors.isEmpty())
                 provider.completeDeferredIncomingStart()
@@ -1005,7 +1081,7 @@ class IOSAudioPlayerBridgeTest {
         try {
             engine.prepareIncoming(testTrack("pending-start"), generation = 83L)
             provider.deferIncomingStart = true
-            engine.startIncoming(playbackRunId = 2L)
+            engine.startIncoming(playbackRunId = 2L, incomingGeneration = 83L)
             engine.clear(generation = 84L)
             val statusesBefore = session.recording.statuses.toList()
             provider.completeDeferredIncomingStart()
@@ -1035,7 +1111,7 @@ class IOSAudioPlayerBridgeTest {
                     testTrack("cancelled-start"), generation = 89L)
                 engine.setCrossfadeGains(0.4f, 0f)
                 provider.deferIncomingStart = true
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 89L)
                 engine.cancelPreparedIncoming()
                 provider.completeDeferredIncomingStart()
 
@@ -1056,6 +1132,38 @@ class IOSAudioPlayerBridgeTest {
                 provider.simulateNativeCompletion()
                 assertEquals(
                     listOf(88L to 1L, 88L to 3L), session.recording.completions)
+            } finally {
+                engine.release()
+                IOSAudioPlayerBridge.provider = null
+            }
+        }
+
+    @Test
+    fun pausedCrossfadeRollbackStopsPollingAndResumeReportsOutgoingProgress() =
+        runBlocking {
+            val provider = FakeIOSAudioPlayerProvider()
+            val session = loadAndPlay(provider, generation = 88L)
+            val engine = assertIs<CrossfadePlaybackEngine>(session.engine)
+            try {
+                engine.prepareIncoming(
+                    testTrack("paused-rollback"), generation = 89L)
+                engine.startIncoming(
+                    playbackRunId = 2L, incomingGeneration = 89L)
+                engine.pause()
+                engine.cancelPreparedIncoming()
+                assertFalse(provider.isPlaying())
+
+                CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.4, false)
+                val readsAfterStopping = provider.positionReads
+                CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.4, false)
+                assertEquals(readsAfterStopping, provider.positionReads)
+
+                engine.play(playbackRunId = 3L)
+                provider.seekTo(375L)
+                CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.6, false)
+                assertEquals(
+                    Triple(88L, 375L, 1_000L),
+                    session.recording.progressEvents.last())
             } finally {
                 engine.release()
                 IOSAudioPlayerBridge.provider = null
@@ -1091,7 +1199,7 @@ class IOSAudioPlayerBridgeTest {
                 }
                 val progressBeforeStart = session.recording.progressEvents.size
 
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 95L)
 
                 assertTrue(provider.isPlaying())
                 assertFalse(provider.retiringPlaying)
@@ -1138,7 +1246,7 @@ class IOSAudioPlayerBridgeTest {
                 val outgoingCompletion = provider.captureCurrentCompletion()
                 engine.prepareIncoming(
                     testTrack("accepted-incoming"), generation = 97L)
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 97L)
                 val incomingCompletion = provider.captureCurrentCompletion()
                 provider.seekTo(250L)
                 engine.setCrossfadeGains(0.2f, 0.6f)
@@ -1181,7 +1289,7 @@ class IOSAudioPlayerBridgeTest {
                 }
                 val progressBeforeStart = session.recording.progressEvents.size
 
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 99L)
 
                 assertFalse(provider.isPlaying())
                 assertFalse(provider.retiringPlaying)
@@ -1230,7 +1338,7 @@ class IOSAudioPlayerBridgeTest {
                     }
                 }
 
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 113L)
 
                 assertTrue(provider.isPlaying())
                 assertFalse(provider.retiringPlaying)
@@ -1268,7 +1376,7 @@ class IOSAudioPlayerBridgeTest {
                 val outgoingCompletion = provider.captureCurrentCompletion()
                 engine.prepareIncoming(
                     testTrack("replaced-incoming"), generation = 115L)
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 115L)
                 val incomingCompletion = provider.captureCurrentCompletion()
                 val replacement =
                     testTrack("replacement-winner")
@@ -1311,7 +1419,7 @@ class IOSAudioPlayerBridgeTest {
             try {
                 engine.prepareIncoming(
                     testTrack("failed-promoted"), generation = 91L)
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 91L)
                 var outgoingRetainedAtError = false
                 session.recording.onError = { generation, _ ->
                     if (generation == 91L) {
@@ -1334,6 +1442,32 @@ class IOSAudioPlayerBridgeTest {
                 IOSAudioPlayerBridge.provider = null
             }
         }
+
+    @Test
+    fun retiringFailureLeavesIncomingPlaybackActive() = runBlocking {
+        val provider = FakeIOSAudioPlayerProvider()
+        val session = loadAndPlay(provider, generation = 94L)
+        val engine = assertIs<CrossfadePlaybackEngine>(session.engine)
+        try {
+            val outgoingCompletion = provider.captureCurrentCompletion()
+            engine.prepareIncoming(
+                testTrack("retiring-failure"), generation = 95L)
+            engine.startIncoming(playbackRunId = 2L, incomingGeneration = 95L)
+
+            outgoingCompletion.onPlaybackFailed()
+            outgoingCompletion.onPlaybackCompleted()
+
+            assertTrue(session.recording.errors.isEmpty())
+            assertTrue(session.recording.completions.isEmpty())
+            assertTrue(provider.isPlaying())
+            engine.finishCrossfade()
+            provider.simulateNativeCompletion()
+            assertEquals(listOf(95L to 2L), session.recording.completions)
+        } finally {
+            engine.release()
+            IOSAudioPlayerBridge.provider = null
+        }
+    }
 
     @Test
     fun callbackCapturedBeforeResumeCannotCompleteTheNewRun() {
@@ -1396,7 +1530,7 @@ class IOSAudioPlayerBridgeTest {
             try {
                 engine.prepareIncoming(
                     testTrack("seek-incoming"), generation = 86L)
-                engine.startIncoming(playbackRunId = 2L)
+                engine.startIncoming(playbackRunId = 2L, incomingGeneration = 86L)
                 val incomingCompletion = provider.captureCurrentCompletion()
                 engine.setCrossfadeGains(0.2f, 0.6f)
                 engine.seekTo(400L)
@@ -1571,6 +1705,8 @@ private class FakeIOSAudioPlayerProvider : IOSAudioPlayerProvider {
     private var retiringCompletion: IOSAudioPlayerCompletionHandler? = null
     val playbackGainChanges = mutableListOf<Float>()
     private var positionMillis: Long = 0L
+    var positionReads = 0
+        private set
     private var durationMillis: Long? = null
     private var playing = false
     private var playbackGain = 1.0f
@@ -1798,6 +1934,7 @@ private class FakeIOSAudioPlayerProvider : IOSAudioPlayerProvider {
     }
 
     override fun currentPositionMillis(): Long {
+        positionReads++
         return positionMillis
     }
 

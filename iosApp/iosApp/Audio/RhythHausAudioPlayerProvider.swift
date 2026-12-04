@@ -21,6 +21,13 @@ final class RhythHausAudioPlayerProvider: NSObject, IOSAudioPlayerProvider {
         )
     }
 
+    /// Audio-session activation flag. Only touched from `audioQueue`, the same
+    /// serialization that guards `sessionConfigured` and every
+    /// `setActive` call, so activation/deactivation cannot interleave.
+    private final class SessionActivation {
+        var isActive = false
+    }
+
     private final class Voice {
         let player: AVAudioPlayer
         let filePath: String
@@ -54,6 +61,7 @@ final class RhythHausAudioPlayerProvider: NSObject, IOSAudioPlayerProvider {
     private let audioQueue = DispatchQueue(label: "com.eterocell.rhythhaus.audio", qos: .userInitiated)
     // Accessed only on audioQueue, including first configuration before a stopped voice reloads.
     private var sessionConfigured = false
+    private let sessionActivation = SessionActivation()
     private var notificationTokens: [NSObjectProtocol] = []
 
 #if DEBUG
@@ -109,7 +117,9 @@ final class RhythHausAudioPlayerProvider: NSObject, IOSAudioPlayerProvider {
     }
 
     deinit {
-        Self.assertMainThread()
+        // No main-thread assertion here: an in-flight `audioQueue` block can be
+        // the last owner, so teardown may run off-main. Observer removal and
+        // AVAudioPlayer disposal do not require main affinity.
         let center = NotificationCenter.default
         notificationTokens.forEach(center.removeObserver)
         dispose(current)
@@ -215,6 +225,7 @@ final class RhythHausAudioPlayerProvider: NSObject, IOSAudioPlayerProvider {
                     reloaded = nil
                 }
                 try self.audioSession.setActive(true)
+                self.sessionActivation.isActive = true
                 DispatchQueue.main.async {
                     guard self.playRequestToken == requestToken,
                           self.current === voice,
@@ -283,6 +294,7 @@ final class RhythHausAudioPlayerProvider: NSObject, IOSAudioPlayerProvider {
             do {
                 try self.configureSessionIfNeeded()
                 try self.audioSession.setActive(true)
+                self.sessionActivation.isActive = true
                 DispatchQueue.main.async {
                     guard self.playRequestToken == requestToken,
                           self.incomingRequestToken == incomingToken,
@@ -392,6 +404,23 @@ final class RhythHausAudioPlayerProvider: NSObject, IOSAudioPlayerProvider {
     func stop() {
         Self.assertMainThread()
         disposeAll(resetGain: true, forgetMedia: false)
+        deactivateSessionWhenIdle()
+    }
+
+    /// Releases the shared audio session after playback teardown so the app
+    /// does not keep other apps ducked for the rest of the process lifetime.
+    ///
+    /// The activation flag lives on `SessionActivation` and is only
+    /// touched from `audioQueue`, which also serializes it against the
+    /// activations performed in `playAsync`/`startIncomingAsync`.
+    private func deactivateSessionWhenIdle() {
+        let session = audioSession
+        let activation = sessionActivation
+        audioQueue.async {
+            guard activation.isActive else { return }
+            activation.isActive = false
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     func setPlaybackGain(gain: Float) {
@@ -437,12 +466,26 @@ final class RhythHausAudioPlayerProvider: NSObject, IOSAudioPlayerProvider {
         Self.assertMainThread()
         Self.requireGain(silentVolume)
         let hadAudibleVoice = current?.playing == true || retiring?.playing == true
+        let fading = [current, retiring].compactMap { $0 }
         current?.playing = false
         retiring?.playing = false
         current?.player.setVolume(silentVolume, fadeDuration: fadeDurationSeconds)
         retiring?.player.setVolume(silentVolume, fadeDuration: fadeDurationSeconds)
-        if hadAudibleVoice { Thread.sleep(forTimeInterval: fadeDurationSeconds) }
-        disposeAll(resetGain: false, forgetMedia: true)
+        // Reset every observable state immediately (queries issued right after
+        // this call must see no active voices), but stop the fading players
+        // only once the asynchronous volume ramp finished. Blocking the main
+        // thread for the fade stalled UIKit and cut the fade short anyway.
+        disposeAll(resetGain: false, forgetMedia: true, stopPlayers: false)
+        guard hadAudibleVoice, !fading.isEmpty else {
+            fading.forEach { $0.player.stop() }
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, fadeDurationSeconds)) {
+            for voice in fading {
+                voice.player.delegate = nil
+                voice.player.stop()
+            }
+        }
     }
 
     private func installCompletion(on voice: Voice, run: Int, handler: IOSAudioPlayerCompletionHandler?) {
@@ -461,22 +504,22 @@ final class RhythHausAudioPlayerProvider: NSObject, IOSAudioPlayerProvider {
         voice.player.delegate = delegate
     }
 
-    private func dispose(_ voice: Voice?) {
+    private func dispose(_ voice: Voice?, stopPlayer: Bool = true) {
         voice?.completionRun += 1
         voice?.playing = false
         voice?.player.delegate = nil
-        voice?.player.stop()
+        if stopPlayer { voice?.player.stop() }
         voice?.completionDelegate = nil
         voice?.completionHandler = nil
     }
 
-    private func disposeAll(resetGain: Bool, forgetMedia: Bool) {
+    private func disposeAll(resetGain: Bool, forgetMedia: Bool, stopPlayers: Bool = true) {
         loadRequestToken += 1
         playRequestToken += 1
         incomingRequestToken += 1
-        dispose(current)
-        dispose(preparedIncoming)
-        dispose(retiring)
+        dispose(current, stopPlayer: stopPlayers)
+        dispose(preparedIncoming, stopPlayer: stopPlayers)
+        dispose(retiring, stopPlayer: stopPlayers)
         current = nil
         preparedIncoming = nil
         retiring = nil

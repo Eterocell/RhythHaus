@@ -81,11 +81,11 @@ public class RhythHausPlaybackService : MediaSessionService() {
         /** Updates the service policy before or after service creation. */
         public fun setAutomaticResumePolicyEnabled(enabled: Boolean) {
             automaticResumePolicyEnabled = enabled
-            activeService?.serviceHandler?.post {
-                activeService?.automaticResumeAllowed = enabled
+            val service = activeService
+            service?.serviceHandler?.post {
                 if (!enabled) {
-                    activeService?.wasPlayingBeforeTransientFocusLoss = false
-                    activeService?.focusLossItemId = null
+                    service.wasPlayingBeforeTransientFocusLoss = false
+                    service.focusLossItemId = null
                 }
             }
         }
@@ -97,11 +97,9 @@ public class RhythHausPlaybackService : MediaSessionService() {
     private lateinit var audioManager: AudioManager
     private lateinit var audioFocusRequest: AudioFocusRequest
     private var hasAudioFocus = false
-    private var automaticResumeAllowed = true
     private var wasPlayingBeforeTransientFocusLoss = false
     private var explicitTransportVersion = 0L
     private var focusLossVersion = 0L
-    private var activePlaybackItemId: String? = null
     private var focusLossItemId: String? = null
     private var noisyReceiverRegistered = false
     private val serviceHandler = Handler(Looper.getMainLooper())
@@ -125,7 +123,6 @@ public class RhythHausPlaybackService : MediaSessionService() {
         super.onCreate()
         activeService = this
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        automaticResumeAllowed = automaticResumePolicyEnabled
         audioFocusRequest =
             AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(
@@ -141,11 +138,13 @@ public class RhythHausPlaybackService : MediaSessionService() {
                             AudioManager.AUDIOFOCUS_GAIN -> {
                                 hasAudioFocus = true
                                 val resume =
-                                    automaticResumeAllowed &&
+                                    automaticResumePolicyEnabled &&
                                         wasPlayingBeforeTransientFocusLoss &&
                                         focusLossVersion ==
                                             explicitTransportVersion &&
-                                        focusLossItemId == activePlaybackItemId
+                                        focusLossItemId != null &&
+                                        focusLossItemId ==
+                                            playback.currentItemIdentity()
                                 wasPlayingBeforeTransientFocusLoss = false
                                 focusLossItemId = null
                                 if (resume) playback.play()
@@ -157,7 +156,7 @@ public class RhythHausPlaybackService : MediaSessionService() {
                                     playback.isPlaying()
                                 focusLossVersion = explicitTransportVersion
                                 focusLossItemId = playback.currentItemIdentity()
-                                playback.pauseForSystem()
+                                playback.pauseForSystem(retainFocusRequest = true)
                             }
                             AudioManager.AUDIOFOCUS_LOSS -> {
                                 hasAudioFocus = false
@@ -192,7 +191,6 @@ public class RhythHausPlaybackService : MediaSessionService() {
                         event.status == PlaybackStatus.Stopped ||
                         event.completed ||
                         event.failure != null) {
-                        activePlaybackItemId = playback.currentItemIdentity()
                         invalidateAutomaticResume()
                     }
                     publishEngineEvent(event)
@@ -308,23 +306,35 @@ public class RhythHausPlaybackService : MediaSessionService() {
                             val command =
                                 try {
                                     androidServiceEngineCommand(args)
-                                } catch (_: IllegalArgumentException) {
-                                    return Futures.immediateFuture(
-                                        SessionResult(
-                                            SessionResult
-                                                .RESULT_ERROR_BAD_VALUE))
-                                } catch (_: IllegalStateException) {
+                                } catch (_: RuntimeException) {
                                     return Futures.immediateFuture(
                                         SessionResult(
                                             SessionResult
                                                 .RESULT_ERROR_BAD_VALUE))
                                 }
+                            // A user-initiated transport mutation must invalidate
+                            // any pending automatic-resume fence: the pause it
+                            // produces is indistinguishable from a system pause
+                            // in the emitted status stream.
+                            when (command) {
+                                is AndroidServiceEngineCommand.Play,
+                                is AndroidServiceEngineCommand.Seek,
+                                AndroidServiceEngineCommand.Pause,
+                                AndroidServiceEngineCommand.Stop,
+                                AndroidServiceEngineCommand.Clear ->
+                                    invalidateAutomaticResume()
+                                else -> Unit
+                            }
                             val result =
                                 commandRouter.dispatch(
                                     controller.uid, true, command)
                             return Futures.transform(
                                 result,
-                                { it!!.toAndroidSessionResult() },
+                                {
+                                    it?.toAndroidSessionResult()
+                                        ?: SessionResult(
+                                            SessionResult.RESULT_ERROR_UNKNOWN)
+                                },
                                 MoreExecutors.directExecutor())
                         }
 

@@ -51,6 +51,7 @@ final class RhythHausSystemMediaPublisherTests: XCTestCase {
         XCTAssertEqual(info[MPMediaItemPropertyPlaybackDuration] as? Double, 181.0)
         XCTAssertEqual(info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double, 42.5)
         XCTAssertEqual(info[MPNowPlayingInfoPropertyPlaybackRate] as? Double, 1.0)
+        XCTAssertNil(info[MPNowPlayingInfoPropertyIsLiveStream])
     }
 
     func testNewTrackRemovesMetadataFieldsAbsentFromItsProjection() throws {
@@ -96,6 +97,7 @@ final class RhythHausSystemMediaPublisherTests: XCTestCase {
         XCTAssertEqual(info[MPMediaItemPropertyTitle] as? String, "Second")
         XCTAssertNil(info[MPMediaItemPropertyAlbumTitle])
         XCTAssertNil(info[MPMediaItemPropertyPlaybackDuration])
+        XCTAssertEqual(info[MPNowPlayingInfoPropertyPlaybackRate] as? Double, 0.0)
     }
 
     func testUnknownDurationPublishesLiveStreamTimelineMarker() throws {

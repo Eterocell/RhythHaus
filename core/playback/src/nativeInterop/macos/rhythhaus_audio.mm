@@ -963,6 +963,16 @@ static RhythHausAudioPlayer *playerFromHandle(jlong handle) {
     return (__bridge RhythHausAudioPlayer *)(void *)handle;
 }
 
+static NSString *stringFromJava(JNIEnv *env, jstring value) {
+    const jchar *characters = env->GetStringChars(value, nullptr);
+    if (characters == nullptr) return nil;
+    NSString *result = [[NSString alloc]
+        initWithCharacters:reinterpret_cast<const unichar *>(characters)
+                    length:static_cast<NSUInteger>(env->GetStringLength(value))];
+    env->ReleaseStringChars(value, characters);
+    return result;
+}
+
 static void releaseNativePlayer(RhythHausAudioPlayer *player) {
     if (player != nil) {
         [player removeRemoteBridge];
@@ -987,12 +997,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_eterocell_rhythhaus_MacAudioPlaye
         if (player == nil || path == NULL) {
             return JNI_FALSE;
         }
-        const char *utfPath = env->GetStringUTFChars(path, NULL);
-        if (utfPath == NULL) {
-            return JNI_FALSE;
-        }
-        NSString *nsPath = [NSString stringWithUTF8String:utfPath];
-        env->ReleaseStringUTFChars(path, utfPath);
+        NSString *nsPath = stringFromJava(env, path);
+        if (nsPath == nil) return JNI_FALSE;
         return [player loadPath:nsPath generation:generation] ? JNI_TRUE : JNI_FALSE;
     }
 }
@@ -1016,10 +1022,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_eterocell_rhythhaus_MacAudioPlaye
     @autoreleasepool {
         RhythHausAudioPlayer *player = playerFromHandle(handle);
         if (player == nil || path == NULL) return JNI_FALSE;
-        const char *utfPath = env->GetStringUTFChars(path, NULL);
-        if (utfPath == NULL) return JNI_FALSE;
-        NSString *nsPath = [NSString stringWithUTF8String:utfPath];
-        env->ReleaseStringUTFChars(path, utfPath);
+        NSString *nsPath = stringFromJava(env, path);
+        if (nsPath == nil) return JNI_FALSE;
         return [player prepareIncomingPath:nsPath generation:generation] ? JNI_TRUE : JNI_FALSE;
     }
 }
@@ -1097,34 +1101,29 @@ extern "C" JNIEXPORT void JNICALL Java_com_eterocell_rhythhaus_MacAudioPlayerBri
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_eterocell_rhythhaus_MacAudioPlayerBridge_nativeUpdateNowPlayingInfo(JNIEnv *env, jobject, jlong handle, jstring title, jstring artist, jstring album, jlong durationMillis, jlong positionMillis) {
-    RhythHausAudioPlayer *player = playerFromHandle(handle);
-    if (player == nil) {
-        return;
-    }
-    const char *utfTitle = title == NULL ? NULL : env->GetStringUTFChars(title, NULL);
-    const char *utfArtist = artist == NULL ? NULL : env->GetStringUTFChars(artist, NULL);
-    const char *utfAlbum = album == NULL ? NULL : env->GetStringUTFChars(album, NULL);
-    NSString *nsTitle = utfTitle == NULL ? @"" : [NSString stringWithUTF8String:utfTitle];
-    NSString *nsArtist = utfArtist == NULL ? @"" : [NSString stringWithUTF8String:utfArtist];
-    NSString *nsAlbum = utfAlbum == NULL ? nil : [NSString stringWithUTF8String:utfAlbum];
-    [player updateNowPlayingTitle:nsTitle artist:nsArtist album:nsAlbum durationMillis:durationMillis positionMillis:positionMillis];
-    if (utfTitle != NULL) {
-        env->ReleaseStringUTFChars(title, utfTitle);
-    }
-    if (utfArtist != NULL) {
-        env->ReleaseStringUTFChars(artist, utfArtist);
-    }
-    if (utfAlbum != NULL) {
-        env->ReleaseStringUTFChars(album, utfAlbum);
+    @autoreleasepool {
+        RhythHausAudioPlayer *player = playerFromHandle(handle);
+        if (player == nil) return;
+        NSString *nsTitle = title == NULL ? @"" : stringFromJava(env, title);
+        if (nsTitle == nil) return;
+        NSString *nsArtist = artist == NULL ? @"" : stringFromJava(env, artist);
+        if (nsArtist == nil) return;
+        NSString *nsAlbum = album == NULL ? nil : stringFromJava(env, album);
+        if (album != NULL && nsAlbum == nil) return;
+        [player updateNowPlayingTitle:nsTitle artist:nsArtist album:nsAlbum durationMillis:durationMillis positionMillis:positionMillis];
     }
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_eterocell_rhythhaus_MacAudioPlayerBridge_nativeUpdateNowPlayingPosition(JNIEnv *, jobject, jlong handle, jlong positionMillis, jlong durationMillis) {
-    [playerFromHandle(handle) updateNowPlayingPositionMillis:positionMillis durationMillis:durationMillis];
+    @autoreleasepool {
+        [playerFromHandle(handle) updateNowPlayingPositionMillis:positionMillis durationMillis:durationMillis];
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_eterocell_rhythhaus_MacAudioPlayerBridge_nativeUpdateNowPlayingPlaybackState(JNIEnv *, jobject, jlong handle, jint playbackStateCode) {
-    [playerFromHandle(handle) updateNowPlayingPlaybackStateCode:playbackStateCode];
+    @autoreleasepool {
+        [playerFromHandle(handle) updateNowPlayingPlaybackStateCode:playbackStateCode];
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_eterocell_rhythhaus_MacAudioPlayerBridge_nativeRegisterNowPlayingRemoteCommands(JNIEnv *, jobject, jlong handle) {
@@ -1150,30 +1149,30 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_eterocell_rhythhaus_MacAudioPlayer
     if (AudioObjectGetPropertyData(defaultDevice, &nameAddress, 0, nullptr, &size, &name) != noErr || name == nullptr)
         return nullptr;
     char buffer[512];
-    if (!CFStringGetCString(name, buffer, sizeof(buffer), kCFStringEncodingUTF8)) return nullptr;
+    const Boolean converted = CFStringGetCString(name, buffer, sizeof(buffer), kCFStringEncodingUTF8);
+    CFRelease(name);
+    if (!converted) return nullptr;
     return env->NewStringUTF(buffer);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_eterocell_rhythhaus_MacAudioPlayerBridge_nativeSetArtwork(JNIEnv *env, jobject, jlong handle, jbyteArray artworkBytes) {
-    RhythHausAudioPlayer *player = playerFromHandle(handle);
-    if (player == nil) {
-        return;
+    @autoreleasepool {
+        RhythHausAudioPlayer *player = playerFromHandle(handle);
+        if (player == nil) return;
+        if (artworkBytes == NULL) {
+            [player setArtworkFromBytes:NULL length:0];
+            return;
+        }
+        jsize length = env->GetArrayLength(artworkBytes);
+        if (length <= 0) {
+            [player setArtworkFromBytes:NULL length:0];
+            return;
+        }
+        jbyte *bytes = env->GetByteArrayElements(artworkBytes, NULL);
+        if (bytes == NULL) return;
+        [player setArtworkFromBytes:(const unsigned char *)bytes length:(NSUInteger)length];
+        env->ReleaseByteArrayElements(artworkBytes, bytes, JNI_ABORT);
     }
-    if (artworkBytes == NULL) {
-        [player setArtworkFromBytes:NULL length:0];
-        return;
-    }
-    jsize length = env->GetArrayLength(artworkBytes);
-    if (length <= 0) {
-        [player setArtworkFromBytes:NULL length:0];
-        return;
-    }
-    jbyte *bytes = env->GetByteArrayElements(artworkBytes, NULL);
-    if (bytes == NULL) {
-        return;
-    }
-    [player setArtworkFromBytes:(const unsigned char *)bytes length:(NSUInteger)length];
-    env->ReleaseByteArrayElements(artworkBytes, bytes, JNI_ABORT);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_eterocell_rhythhaus_MacAudioPlayerBridge_nativeSetTransportEnabled(JNIEnv *, jobject, jlong handle, jboolean enabled) {

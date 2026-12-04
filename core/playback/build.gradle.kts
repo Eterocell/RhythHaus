@@ -1,4 +1,7 @@
+import java.nio.file.Files
 import org.gradle.api.tasks.Exec
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 val nativeAudioResourceRoot =
@@ -20,13 +23,28 @@ val macosAudioHelperSourceFile =
     layout.projectDirectory
         .file("src/nativeInterop/macos/rhythhaus_audio.mm")
         .asFile
-val javaHomePath = providers.systemProperty("java.home").get()
+val macosJniIncludeDirectory =
+    providers.systemProperty("java.home").map { File(it, "include") }
 val buildMacosAudioHelper =
     tasks.register("buildMacosAudioHelper", Exec::class) {
+        val jniIncludeDirectory = macosJniIncludeDirectory
+        val outputDirectory = macosAudioHelperOutputFile.parentFile
         inputs.file(macosAudioHelperSourceFile)
+        inputs
+            .dir(jniIncludeDirectory)
+            .withPropertyName("jniIncludeDirectory")
+            .withPathSensitivity(PathSensitivity.RELATIVE)
         outputs.file(macosAudioHelperOutputFile)
-        macosAudioHelperOutputFile.parentFile.mkdirs()
         executable = "clang++"
+        argumentProviders.add(
+            CommandLineArgumentProvider {
+                val include = jniIncludeDirectory.get()
+                listOf(
+                    "-I${include.absolutePath}",
+                    "-I${include.resolve("darwin").absolutePath}",
+                )
+            },
+        )
         args(
             "-dynamiclib",
             "-std=c++17",
@@ -41,11 +59,10 @@ val buildMacosAudioHelper =
             "AppKit",
             "-framework",
             "CoreAudio",
-            "-I$javaHomePath/include",
-            "-I$javaHomePath/include/darwin",
             macosAudioHelperSourceFile.absolutePath,
             "-o",
             macosAudioHelperOutputFile.absolutePath)
+        doFirst { Files.createDirectories(outputDirectory.toPath()) }
     }
 
 plugins {
@@ -65,7 +82,9 @@ kotlin {
         withHostTest {}
     }
     sourceSets {
-        jvmMain { resources.srcDir(nativeAudioResourceRoot) }
+        jvmMain {
+            resources.srcDir(files(nativeAudioResourceRoot).builtBy(buildMacosAudioHelper))
+        }
         commonMain.dependencies {
             api(projects.core.model)
             api(libs.kotlinx.coroutinesCore)
@@ -80,10 +99,9 @@ kotlin {
     }
 }
 
-tasks
-    .matching {
-        it.name in setOf("jvmProcessResources", "processJvmMainResources")
-    }
-    .configureEach {
-        dependsOn(buildMacosAudioHelper)
-    }
+// The JVM bridge releases its native player through java.lang.ref.Cleaner
+// rather than finalization (JEP 421). Disable finalization for the JVM tests
+// so a regression back to finalize-based cleanup fails here.
+tasks.withType<Test>().configureEach {
+    jvmArgs("--finalization=disabled")
+}

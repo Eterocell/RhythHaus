@@ -9,6 +9,8 @@ import platform.Foundation.NSThread
 internal actual val playbackEngineDispatcher: CoroutineDispatcher =
     Dispatchers.Default
 
+internal actual val artworkIoDispatcher: CoroutineDispatcher = Dispatchers.Default
+
 /**
  * Runs an iOS playback operation on the single owner of native playback state.
  */

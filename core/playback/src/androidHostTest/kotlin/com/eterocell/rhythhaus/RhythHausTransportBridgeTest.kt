@@ -17,6 +17,7 @@ class RhythHausTransportBridgeTest {
         RhythHausTransportBridge.onPause = null
         RhythHausTransportBridge.onStop = null
         RhythHausTransportBridge.onSeek = null
+        RhythHausTransportBridge.onExplicitTransport = null
         RhythHausTransportBridge.setTransportEnabled(true)
     }
 

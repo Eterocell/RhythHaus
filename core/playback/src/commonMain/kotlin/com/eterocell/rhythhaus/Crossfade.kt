@@ -34,16 +34,19 @@ public interface CrossfadePlaybackEngine : PlatformPlaybackEngine {
         generation: Long
     ): LoadedPlayback
 
-    /**
-     * Starts the prepared voice with [playbackRunId] and makes it logical
-     * current.
-     */
-    public fun startIncoming(playbackRunId: Long)
+    /** Starts the prepared voice and reports asynchronous failure ownership. */
+    public fun startIncoming(
+        playbackRunId: Long,
+        incomingGeneration: Long,
+    )
 
     /**
      * Promotes a staged voice without retaining an overlapping outgoing voice.
      */
-    public fun startIncomingGapless(playbackRunId: Long)
+    public fun startIncomingGapless(
+        playbackRunId: Long,
+        incomingGeneration: Long,
+    )
 
     /**
      * Sets finite, unit-range [outgoingGain] and [incomingGain] independently.

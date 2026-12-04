@@ -37,6 +37,7 @@ public interface IOSAudioInterruptionHandler {
 
 /** Read-only snapshot of the platform's active output route. */
 public data class IOSAudioOutputSnapshot(
+    /** Display names of the active outputs, in platform order. */
     public val names: List<String>,
 )
 
@@ -61,7 +62,12 @@ public interface IOSAudioPlayerLoadHandler {
     public fun onAudioLoadFailed()
 }
 
-/** Swift-owned operations exposed to the Kotlin playback engine. */
+/**
+ * Swift-owned operations exposed to the Kotlin playback engine.
+ * Each load or start request delivers exactly one terminal handler call on
+ * the iOS main thread. A provider may report failure before returning, and a
+ * request invalidated by a later operation completes with failure.
+ */
 public interface IOSAudioPlayerProvider {
     /**
      * Captured by the logical current voice at the next [playAsync] request.
@@ -161,8 +167,9 @@ public interface IOSAudioPlayerProvider {
 
 /** Holds the Swift-provided audio backend. */
 public object IOSAudioPlayerBridge {
-    /** Swift-owned audio backend used by the engine. */
     private var confinedProvider: IOSAudioPlayerProvider? = null
+
+    /** Swift-owned audio backend accessed on the iOS main thread. */
     public var provider: IOSAudioPlayerProvider?
         get() = withIOSPlaybackMainThread { confinedProvider }
         set(value) = withIOSPlaybackMainThread { confinedProvider = value }

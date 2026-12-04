@@ -4,6 +4,7 @@ import com.eterocell.rhythhaus.session.PlaybackCheckpoint
 import com.eterocell.rhythhaus.session.PlaybackSessionCodec
 import com.eterocell.rhythhaus.session.PlaybackSessionSnapshot
 import com.eterocell.rhythhaus.session.SessionQueueEntry
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -14,14 +15,17 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -197,7 +201,7 @@ class PlaybackControllerTest {
     @Test
     fun sameIdReconciliationRecomputesGainAndMetadataRefreshStillReachesLoadedTrack() =
         runBlocking {
-            val engine = RecordingPlaybackEngine()
+            val engine = RecordingPlaybackEngine(recordMetadata = true)
             val controller = timerController(engine)
             val track = normalizedTrack(1, peak = 2.0)
             controller.setReplayGainMode(ReplayGainMode.Track)
@@ -475,7 +479,7 @@ class PlaybackControllerTest {
     @Test
     fun metadataRefreshUpdatesEveryMatchingOccurrenceWithoutChangingPlaybackIdentity() =
         runBlocking {
-            val engine = RecordingPlaybackEngine()
+            val engine = RecordingPlaybackEngine(recordMetadata = true)
             val controller = PlaybackController(engine)
             val track = testTracks(1).single()
             controller.setOccurrenceQueue(
@@ -819,6 +823,91 @@ class PlaybackControllerTest {
         assertEquals(engine.activeGeneration, checkpoint.generation)
         collection.cancelAndJoin()
     }
+
+    @Test
+    fun consecutiveProgressBeforeCollectorCoalescesToNewestAndSpansFence() =
+        runBlocking {
+            val engine = RecordingPlaybackEngine()
+            val controller = PlaybackController(engine)
+            val occurrence = QueueOccurrence("entry-1", testTracks(1).single())
+            // No collector yet: the transport queues envelopes exactly like an
+            // absent consumer. The fence below also fails until a collector is
+            // active, so the assertions run after the collector starts.
+            controller.setOccurrenceQueue(listOf(occurrence), occurrence.id)
+            engine.awaitLoad()
+            // Wait for the load to settle to Paused before driving Playing;
+            // otherwise the settle overwrites the test's status.
+            withTimeout(5_000) {
+                controller.state.first {
+                    it.currentOccurrenceId == occurrence.id &&
+                        it.status == PlaybackStatus.Paused
+                }
+            }
+            engine.listener?.onPlaybackStatus(
+                engine.activeGeneration, PlaybackStatus.Playing)
+            assertEquals(PlaybackStatus.Playing, controller.state.value.status)
+
+            // Four distinct progress seconds while the consumer is absent. Only
+            // the newest survives; without coalescing the transport would queue
+            // one Position per second.
+            engine.listener?.onPlaybackProgress(
+                engine.activeGeneration, 1_000L, 10_000L)
+            engine.listener?.onPlaybackProgress(
+                engine.activeGeneration, 2_000L, 10_000L)
+            engine.listener?.onPlaybackProgress(
+                engine.activeGeneration, 3_000L, 10_000L)
+            engine.listener?.onPlaybackProgress(
+                engine.activeGeneration, 4_000L, 10_000L)
+
+            val sink = Channel<PlaybackCheckpoint>(Channel.UNLIMITED)
+            val collection =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    controller.checkpoints.collect(sink::send)
+                }
+            // The structural load Immediate is still queued first; drain it.
+            assertTrue(
+                withTimeout(5_000) { sink.receive() }
+                    is PlaybackCheckpoint.Immediate)
+
+            // Exactly one conflated Position survives, and it is the newest —
+            // no intermediate sample, no per-second burst.
+            val pending =
+                assertNotNull(
+                    withTimeout(5_000) { sink.receive() }
+                        as? PlaybackCheckpoint.Position)
+            assertEquals(4_000L, pending.positionMillis)
+            assertEquals("entry-1", pending.currentOccurrenceId)
+            assertNull(sink.tryReceive().getOrNull())
+
+            // A fence now drains nothing extra: the surviving sample already
+            // crossed, so the barrier completes without replaying coalesced
+            // samples.
+            controller.awaitCheckpointFence()
+            assertNull(sink.tryReceive().getOrNull())
+
+            // A new progress run is coalesced to its newest sample, and a
+            // structural change emitted after it must not overtake that
+            // sample: the pending position captured before the structural
+            // snapshot is delivered first, then the Immediate.
+            engine.listener?.onPlaybackProgress(
+                engine.activeGeneration, 5_000L, 10_000L)
+            engine.listener?.onPlaybackProgress(
+                engine.activeGeneration, 6_000L, 10_000L)
+            controller.setRepeatMode(RepeatMode.RepeatOne)
+            val later =
+                assertNotNull(
+                    withTimeout(5_000) { sink.receive() }
+                        as? PlaybackCheckpoint.Position)
+            assertEquals(6_000L, later.positionMillis)
+            assertTrue(later.revision >= pending.revision)
+            val structural =
+                assertNotNull(
+                    withTimeout(5_000) { sink.receive() }
+                        as? PlaybackCheckpoint.Immediate)
+            assertEquals(RepeatMode.RepeatOne, structural.snapshot.repeatMode)
+            assertTrue(structural.revision!! >= later.revision)
+            collection.cancelAndJoin()
+        }
 
     @Test
     fun restoreAndReconcilePreserveDuplicateOccurrencesAndSurvivingCurrentWithoutReload() =
@@ -1202,6 +1291,31 @@ class PlaybackControllerTest {
         assertEquals(
             EngineEvent.Stop, engine.awaitEvent { it == EngineEvent.Stop })
         assertEquals(SleepTimerState(), controller.sleepTimerState.value)
+    }
+
+    @Test
+    fun failedSleepTimerStopSurfacesErrorAndAllowsPlaybackRecovery() = runBlocking {
+        val engine = RecordingPlaybackEngine(failFirstStop = true)
+        val controller = timerController(engine)
+        try {
+            controller.setQueue(testTracks(1))
+            engine.awaitLoad()
+            controller.play()
+            awaitState { controller.state.value.status == PlaybackStatus.Playing }
+            controller.armSleepTimerAfterCompletions(1, fadeEnabled = false)
+            engine.clearEvents()
+
+            engine.listener?.onPlaybackCompleted(
+                engine.activeGeneration, engine.activePlaybackRunId)
+            awaitState { controller.state.value.status == PlaybackStatus.Error }
+            assertEquals(SleepTimerState(), controller.sleepTimerState.value)
+
+            controller.play()
+            engine.awaitEvent { it == EngineEvent.Play }
+            awaitState { controller.state.value.status == PlaybackStatus.Playing }
+        } finally {
+            controller.release()
+        }
     }
 
     @Test
@@ -1733,12 +1847,29 @@ class PlaybackControllerTest {
     fun playbackLoadsLazyArtworkBeforeHandingTrackToEngine() = runBlocking {
         val engine = RecordingPlaybackEngine()
         val lazyArtwork = byteArrayOf(9, 8, 7, 6)
+        val artworkDispatcherEntered = CompletableDeferred<Unit>()
+        val loaderObservedDispatcher = CompletableDeferred<Boolean>()
+        val artworkDispatcher =
+            object : CoroutineDispatcher() {
+                override fun dispatch(
+                    context: CoroutineContext,
+                    block: Runnable,
+                ) {
+                    artworkDispatcherEntered.complete(Unit)
+                    Dispatchers.Default.dispatch(context, block)
+                }
+            }
         val controller =
             PlaybackController(
                 engine = engine,
+                shuffleOrderFactory = { ids, _ -> ids },
                 artworkLoader = { trackId ->
+                    loaderObservedDispatcher.complete(
+                        artworkDispatcherEntered.isCompleted)
                     if (trackId == "track-1") lazyArtwork else null
                 },
+                sleepTimerRuntime = MonotonicSleepTimerRuntime,
+                artworkLoaderDispatcher = artworkDispatcher,
             )
         val track = testTracks(1).single()
 
@@ -1746,6 +1877,10 @@ class PlaybackControllerTest {
 
         engine.awaitLoad()
 
+        assertTrue(
+            loaderObservedDispatcher.await(),
+            "artworkLoader must run on its blocking-I/O dispatcher",
+        )
         assertEquals("track-1", engine.loadedTracks.single().id)
         assertContentEquals(
             lazyArtwork, engine.loadedTracks.single().artworkBytes)
@@ -1946,8 +2081,25 @@ class PlaybackControllerTest {
             assertEquals(PlaybackStatus.Paused, controller.state.value.status)
             assertNull(controller.state.value.error)
             assertTrue(engine.firstCancelled)
+            engine.completeFirst()
             assertFalse(engine.oldCompletionWasPublished)
+            assertEquals("track-2", controller.state.value.currentTrack?.id)
+            assertEquals(PlaybackStatus.Paused, controller.state.value.status)
         }
+
+    @Test
+    fun releasedControllerRejectsCommandsAndCannotBeReenabled() {
+        val controller = PlaybackController(RecordingPlaybackEngine())
+        controller.release()
+        val releasedState = controller.state.value
+
+        controller.setQueue(testTracks(1))
+        controller.setRepeatMode(RepeatMode.RepeatOne)
+        controller.setCommandsEnabled(true)
+        controller.setQueue(emptyList())
+
+        assertEquals(releasedState, controller.state.value)
+    }
 
     @Test
     fun disabledCommandsPropagateToTransportAndEveryPublicUserCommandIsNoOp() =
@@ -4300,7 +4452,7 @@ class PlaybackControllerTest {
 
         suspend fun advanceTo(nextNowMillis: Long) {
             check(nextNowMillis >= nowMillis)
-            val request = requests.receive()
+            val request = withTimeout(5_000) { requests.receive() }
             nowMillis = nextNowMillis
             request.gate.complete(Unit)
         }
@@ -4330,12 +4482,12 @@ class PlaybackControllerTest {
 
         suspend fun awaitDelayRequest() {
             check(queuedRequest == null)
-            queuedRequest = requests.receive()
+            queuedRequest = withTimeout(5_000) { requests.receive() }
         }
 
         suspend fun advanceQueuedDelayTo(nextNowMillis: Long) {
             check(nextNowMillis >= nowMillis)
-            val request = queuedRequest ?: requests.receive()
+            val request = queuedRequest ?: withTimeout(5_000) { requests.receive() }
             queuedRequest = null
             nowMillis = nextNowMillis
             request.gate.complete(Unit)
@@ -4435,6 +4587,8 @@ class PlaybackControllerTest {
         private val holdGate: CompletableDeferred<Unit>? = null,
         private val loadedDurationMillis: Long? = null,
         private val loadFailure: Throwable? = null,
+        failFirstStop: Boolean = false,
+        private val recordMetadata: Boolean = false,
     ) : PlatformPlaybackEngine {
         override var listener: PlaybackEngineListener? = null
         val loadedTracks = mutableListOf<PlayableTrack>()
@@ -4447,6 +4601,7 @@ class PlaybackControllerTest {
             private set
 
         var nextLoadFailure: Throwable? = null
+        private var shouldFailStop = failFirstStop
         private val events = Channel<EngineEvent>(Channel.UNLIMITED)
         private val playedGains = Channel<Float>(Channel.UNLIMITED)
         private var playbackGain = 1f
@@ -4473,7 +4628,7 @@ class PlaybackControllerTest {
                 holdEntered.complete(Unit)
                 // Non-cancellable: keeps the engine mutex held so a racing
                 // removal stays blocked until the test releases the hold.
-                runBlocking { it.await() }
+                withContext(NonCancellable) { it.await() }
             }
             loadFailure?.let { throw it }
             nextLoadFailure?.also { nextLoadFailure = null }?.let { throw it }
@@ -4564,7 +4719,7 @@ class PlaybackControllerTest {
             generation: Long
         ): Boolean {
             if (generation != activeGeneration) return false
-            record(EngineEvent.Metadata(track.title))
+            if (recordMetadata) record(EngineEvent.Metadata(track.title))
             return true
         }
 
@@ -4575,6 +4730,10 @@ class PlaybackControllerTest {
 
         override fun stop() {
             record(EngineEvent.Stop)
+            if (shouldFailStop) {
+                shouldFailStop = false
+                error("Native stop failed")
+            }
         }
 
         override fun seekTo(positionMillis: Long) {

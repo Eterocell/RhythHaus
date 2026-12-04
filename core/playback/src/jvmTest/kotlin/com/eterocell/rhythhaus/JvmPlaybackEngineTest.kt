@@ -1,5 +1,8 @@
 package com.eterocell.rhythhaus
 
+import java.io.IOException
+import java.io.InputStream
+import java.lang.ref.WeakReference
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
@@ -27,6 +30,63 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 
 class JvmPlaybackEngineTest {
+    @Test
+    fun nativeHelperTempCreationFailureClosesResource() {
+        var closed = false
+        val resource = object : InputStream() {
+            override fun read(): Int = -1
+            override fun close() { closed = true }
+        }
+        assertFailsWith<IOException> {
+            extractMacAudioNativeLibrary(resource) { throw IOException("creation failed") }
+        }
+        assertTrue(closed)
+    }
+
+    @Test
+    fun nativeHelperCopyFailureRemovesPartialFileAndClosesResource() {
+        val path = Files.createTempFile("rhythhaus-copy-test", ".dylib")
+        var closed = false
+        val resource = object : InputStream() {
+            override fun read(): Int = throw IOException("copy failed")
+            override fun close() { closed = true }
+        }
+        try {
+            assertFailsWith<IOException> {
+                extractMacAudioNativeLibrary(resource) { path }
+            }
+            assertFalse(Files.exists(path))
+            assertTrue(closed)
+        } finally {
+            Files.deleteIfExists(path)
+        }
+    }
+
+    @Test
+    fun macOSLoadsAndStagesFilesWithSupplementaryUnicodeNames() = runBlocking {
+        val firstTemp = createSilentWavFile(durationMillis = 1_000)
+        val secondTemp = createSilentWavFile(durationMillis = 1_000)
+        val first = firstTemp.resolveSibling(firstTemp.fileName.toString() + "\uD834\uDD1E.wav")
+        val second = secondTemp.resolveSibling(secondTemp.fileName.toString() + "\uD834\uDD1E.wav")
+        val engine = MacOSNativePlaybackEngine()
+        try {
+            Files.move(firstTemp, first)
+            Files.move(secondTemp, second)
+            val loaded = engine.loadPaused(macWavTrack("first", first), 10L)
+            val staged = engine.prepareIncoming(macWavTrack("second", second), 11L)
+            assertEquals(10L, loaded.generation)
+            assertEquals(11L, staged.generation)
+            assertTrue((loaded.durationMillis ?: 0L) > 0L)
+            assertTrue((staged.durationMillis ?: 0L) > 0L)
+        } finally {
+            engine.release()
+            first.deleteIfExists()
+            second.deleteIfExists()
+            firstTemp.deleteIfExists()
+            secondTemp.deleteIfExists()
+        }
+    }
+
     @Test
     fun macOSNativeStartRejectionReportsPlaybackFailureWithoutPublishingPlaying() =
         runBlocking {
@@ -58,6 +118,39 @@ class JvmPlaybackEngineTest {
         }
 
     @Test
+    fun macOSPlayingListenerCanWaitForPauseOnAnotherThread() = runBlocking {
+        val file = createSilentWavFile(durationMillis = 5_000)
+        val bridge = MacAudioPlayerBridge()
+        val engine = MacOSNativePlaybackEngine(bridge)
+        val executor = Executors.newSingleThreadExecutor()
+        val listener =
+            object : RecordingMacPlaybackListener() {
+                override fun onPlaybackStatus(generation: Long, status: PlaybackStatus) {
+                    super.onPlaybackStatus(generation, status)
+                    if (status == PlaybackStatus.Playing) {
+                        executor.submit { engine.pause() }.get(5, TimeUnit.SECONDS)
+                    }
+                }
+            }
+        engine.listener = listener
+        try {
+            engine.loadPaused(macWavTrack("playing-listener", file), 10L)
+
+            engine.play(100L)
+
+            assertEquals(
+                listOf(10L to PlaybackStatus.Playing, 10L to PlaybackStatus.Paused),
+                listener.statuses.takeLast(2),
+            )
+            assertFalse(bridge.isPlayingForTest())
+        } finally {
+            executor.shutdownNow()
+            engine.release()
+            file.deleteIfExists()
+        }
+    }
+
+    @Test
     fun macOSCrossfadeAdvancesBothVoicesAndPreservesHalfFadeOnResume() =
         runBlocking {
             val outgoingFile = createSilentWavFile(durationMillis = 5_000)
@@ -79,7 +172,7 @@ class JvmPlaybackEngineTest {
                 assertEquals(listOf(1f, 0f), crossfadeVolumes(bridge).toList())
                 assertEquals(0L, crossfadeSnapshot(bridge)[2])
 
-                engine.startIncoming(102L)
+                engine.startIncoming(102L, 12L)
                 assertEquals(listOf(0f, 1f), crossfadeVolumes(bridge).toList())
                 val initial = crossfadeSnapshot(bridge)
                 val advancing =
@@ -287,7 +380,7 @@ class JvmPlaybackEngineTest {
                     nativeInvalidatePreparedPlayerForTest(nativeHandle(bridge))
                 }
                 assertFailsWith<PlaybackFailureException> {
-                    engine.startIncoming(261L)
+                    engine.startIncoming(261L, 26L)
                 }
                 engine.cancelPreparedIncoming()
                 engine.publishProgressForTest()
@@ -327,7 +420,7 @@ class JvmPlaybackEngineTest {
                     macWavTrack("incoming", incomingFile), 28L)
                 val outgoingPosition = bridge.currentPositionMillis()
                 val handle = bridge.currentHandleIdentityForTest()
-                engine.startIncoming(281L)
+                engine.startIncoming(281L, 28L)
                 assertTrue(
                     listener.statuses.contains(28L to PlaybackStatus.Playing))
                 engine.cancelPreparedIncoming()
@@ -387,7 +480,7 @@ class JvmPlaybackEngineTest {
                 engine.prepareIncoming(
                     macWavTrack("incoming", incomingFile), 28L)
                 val outgoingPosition = bridge.currentPositionMillis()
-                engine.startIncoming(281L)
+                engine.startIncoming(281L, 28L)
                 assertTrue(
                     listener.statuses.contains(28L to PlaybackStatus.Playing))
                 assertEquals(1L, crossfadeSnapshot(bridge)[5])
@@ -468,7 +561,7 @@ class JvmPlaybackEngineTest {
                 engine.play(4011L)
                 engine.prepareIncoming(
                     macWavTrack("incoming", incomingFile), 402L)
-                engine.startIncomingGapless(4021L)
+                engine.startIncomingGapless(4021L, 402L)
                 val snapshot = crossfadeSnapshot(bridge)
                 assertEquals(1L, snapshot[5])
                 assertEquals(-1L, snapshot[1])
@@ -507,7 +600,7 @@ class JvmPlaybackEngineTest {
                 capturedCallback = captureMacTerminalCallback(bridge)
                 engine.prepareIncoming(
                     macWavTrack("incoming", incomingFile), 32L)
-                engine.startIncoming(302L)
+                engine.startIncoming(302L, 32L)
                 engine.pauseProgressUpdatesForTest()
                 engine.setCrossfadeGains(0.2f, 0.42f)
                 awaitCrossfadeSnapshot(bridge) { it[4] == 0L && it[0] >= 450L }
@@ -563,7 +656,7 @@ class JvmPlaybackEngineTest {
                 outgoingCallback = captureMacTerminalCallback(bridge)
                 engine.prepareIncoming(
                     macWavTrack("incoming", incomingFile), 36L)
-                engine.startIncoming(361L)
+                engine.startIncoming(361L, 36L)
                 oldIncomingCallback = captureMacTerminalCallback(bridge)
                 engine.pause()
                 engine.play(362L)
@@ -609,7 +702,7 @@ class JvmPlaybackEngineTest {
                 completedCallback = captureMacTerminalCallback(bridge)
                 engine.prepareIncoming(
                     macWavTrack("incoming", incomingFile), 42L)
-                engine.startIncoming(402L)
+                engine.startIncoming(402L, 42L)
                 failedCallback = captureMacTerminalCallback(bridge)
                 engine.loadPaused(macWavTrack("replacement", outgoingFile), 43L)
                 engine.play(403L)
@@ -654,7 +747,7 @@ class JvmPlaybackEngineTest {
                 engine.play(501L)
                 engine.prepareIncoming(
                     macWavTrack("incoming", incomingFile), 52L)
-                engine.startIncoming(502L)
+                engine.startIncoming(502L, 52L)
                 engine.pauseProgressUpdatesForTest()
                 failedCallback = captureMacTerminalCallback(bridge)
                 nativeDeliverCapturedTerminalCallbackForTest(
@@ -717,7 +810,7 @@ class JvmPlaybackEngineTest {
                 engine.play(601L)
                 engine.prepareIncoming(
                     macWavTrack("incoming", incomingFile), 62L)
-                engine.startIncoming(602L)
+                engine.startIncoming(602L, 62L)
                 engine.setCrossfadeGains(0.5f, 0.5f)
                 engine.setUserTransportEnabled(false)
                 assertFalse(bridge.invokeRemotePauseForTest())
@@ -763,7 +856,7 @@ class JvmPlaybackEngineTest {
                 engine.play(701L)
                 engine.prepareIncoming(
                     macWavTrack("incoming", incomingFile), 72L)
-                engine.startIncoming(702L)
+                engine.startIncoming(702L, 72L)
                 engine.pauseProgressUpdatesForTest()
                 engine.setCrossfadeGains(0.5f, 0.5f)
                 bridge.simulateRouteSnapshotForTest(longArrayOf(20L), 20L)
@@ -801,7 +894,7 @@ class JvmPlaybackEngineTest {
                 engine.play(801L)
                 engine.prepareIncoming(
                     macWavTrack("incoming", incomingFile), 82L)
-                engine.startIncoming(802L)
+                engine.startIncoming(802L, 82L)
                 engine.setCrossfadeGains(0.25f, 0.4f)
                 engine.stop()
                 assertEquals(0L, crossfadeSnapshot(bridge)[5])
@@ -837,7 +930,7 @@ class JvmPlaybackEngineTest {
                 engine.play(904L)
                 engine.prepareIncoming(
                     macWavTrack("incoming", incomingFile), 95L)
-                engine.startIncoming(905L)
+                engine.startIncoming(905L, 95L)
                 assertEquals(2L, crossfadeSnapshot(bridge)[5])
             } finally {
                 engine.release()
@@ -860,7 +953,7 @@ class JvmPlaybackEngineTest {
                 engine.loadPaused(macWavTrack("outgoing", outgoingFile), 101L)
                 engine.prepareIncoming(
                     macWavTrack("incoming", incomingFile), 102L)
-                engine.startIncoming(1_002L)
+                engine.startIncoming(1_002L, 102L)
                 engine.setCrossfadeGains(0.4f, 0.3f)
                 for (invalid in
                     listOf(Float.NaN, Float.POSITIVE_INFINITY, -0.1f, 1.1f)) {
@@ -969,6 +1062,75 @@ class JvmPlaybackEngineTest {
                 file.deleteIfExists()
             }
         }
+
+    @Test
+    fun endSeekSuppressionDoesNotBlockLaterRunCompletion() = runBlocking {
+        val file = createSilentWavFile(durationMillis = 2_000)
+        val bridge = MacAudioPlayerBridge()
+        val engine = MacOSNativePlaybackEngine(bridge)
+        val listener = RecordingMacPlaybackListener()
+        engine.listener = listener
+        try {
+            engine.loadPaused(macWavTrack("end-seek-run", file), 40L)
+            engine.play(400L)
+            engine.pauseProgressUpdatesForTest()
+            engine.seekTo(2_000L)
+            engine.publishProgressForTest()
+            assertTrue(
+                listener.completions.isEmpty(),
+                "An endpoint seek must not report completion")
+
+            // A later run starts playback again; its end is natural even
+            // though the previous seek parked the position at the duration.
+            engine.play(401L)
+            engine.pauseProgressUpdatesForTest()
+            nativeDeliverCapturedTerminalCallbackForTest(
+                captureMacTerminalCallback(bridge), true)
+            engine.publishProgressForTest()
+            assertEquals(listOf(40L to 401L), listener.completions.toList())
+        } finally {
+            engine.release()
+            file.deleteIfExists()
+        }
+    }
+
+    @Test
+    fun abandonedEngineReleasesNativePlayerThroughCleaner() {
+        val file = createSilentWavFile(durationMillis = 2_000)
+        try {
+            val (bridgeRef, engineRef) =
+                abandonLoadedEngine(macWavTrack("abandoned", file), 41L)
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while ((nativeLiveAudioVoiceCountForTest() != 0L ||
+                engineRef.get() != null ||
+                bridgeRef.get() != null) && System.nanoTime() < deadline) {
+                System.gc()
+                Thread.sleep(20)
+            }
+            assertTrue(
+                engineRef.get() == null,
+                "The abandoned engine stayed reachable")
+            assertEquals(0L, nativeLiveAudioVoiceCountForTest())
+            assertTrue(
+                bridgeRef.get() == null,
+                "The abandoned bridge stayed reachable")
+        } finally {
+            file.deleteIfExists()
+        }
+    }
+
+    private fun abandonLoadedEngine(
+        track: PlayableTrack,
+        generation: Long,
+    ): Pair<
+        WeakReference<MacAudioPlayerBridge>,
+        WeakReference<MacOSNativePlaybackEngine>> = runBlocking {
+        val bridge = MacAudioPlayerBridge()
+        val engine = MacOSNativePlaybackEngine(bridge)
+        engine.loadPaused(track, generation)
+        assertEquals(1L, nativeLiveAudioVoiceCountForTest())
+        WeakReference(bridge) to WeakReference(engine)
+    }
 
     @Test
     fun macOSNowPlayingInfoUpdateAcceptsTrackMetadata() {
@@ -1540,10 +1702,10 @@ class JvmPlaybackEngineTest {
             release.get(1, TimeUnit.SECONDS)
 
             assertEquals(0L, bridge.currentHandleIdentityForTest())
-            assertFailsWith<IllegalArgumentException> {
+            assertFailsWith<IllegalStateException> {
                 bridge.currentPositionMillis()
             }
-            assertFailsWith<IllegalArgumentException> {
+            assertFailsWith<IllegalStateException> {
                 bridge.withLifetimeBoundaryForTest {}
             }
         } finally {
@@ -1561,7 +1723,7 @@ class JvmPlaybackEngineTest {
         bridge.releasePlayer()
         bridge.releasePlayer()
 
-        assertFailsWith<IllegalArgumentException> { bridge.resetPlayer() }
+        assertFailsWith<IllegalStateException> { bridge.resetPlayer() }
         assertEquals(0L, bridge.currentHandleIdentityForTest())
         assertEquals(0L, bridge.liveRemoteHandlerCountForTest())
     }

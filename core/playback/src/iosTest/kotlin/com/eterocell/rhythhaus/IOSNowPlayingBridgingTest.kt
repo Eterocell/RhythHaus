@@ -1,5 +1,7 @@
 package com.eterocell.rhythhaus
 
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -28,6 +30,20 @@ import platform.MediaPlayer.MPNowPlayingInfoPropertyPlaybackRate
  */
 @OptIn(ExperimentalForeignApi::class)
 class IOSNowPlayingBridgingTest {
+    private var restoreNowPlayingInfo: (() -> Unit)? = null
+
+    @BeforeTest
+    fun captureNowPlayingInfo() {
+        val center = MPNowPlayingInfoCenter.defaultCenter()
+        val previousInfo = center.nowPlayingInfo
+        restoreNowPlayingInfo = { center.nowPlayingInfo = previousInfo }
+    }
+
+    @AfterTest
+    fun restoreNowPlayingInfo() {
+        restoreNowPlayingInfo?.invoke()
+        restoreNowPlayingInfo = null
+    }
 
     @Test
     fun bridging_nowPlayingInfoDoubleValuesSurviveObjCRoundTrip() {

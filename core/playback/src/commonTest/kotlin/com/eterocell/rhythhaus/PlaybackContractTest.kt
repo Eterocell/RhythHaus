@@ -10,9 +10,12 @@ class PlaybackContractTest {
     fun controllerUsesTheExplicitEngineAndExposesTheSessionPort() {
         val engine = FakePlaybackEngine()
         val controller = PlaybackController(engine)
-
-        assertSame(controller, engine.listener)
-        assertSame(controller, controller as PlaybackSessionController)
-        assertEquals(PlaybackStatus.Idle, controller.state.value.status)
+        try {
+            assertSame(controller, engine.listener)
+            assertSame(controller, controller as PlaybackSessionController)
+            assertEquals(PlaybackStatus.Idle, controller.state.value.status)
+        } finally {
+            controller.release()
+        }
     }
 }

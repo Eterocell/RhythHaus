@@ -2,6 +2,7 @@ package com.eterocell.rhythhaus
 
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 
 internal actual val playbackEngineDispatcher: CoroutineDispatcher =
     object : CoroutineDispatcher() {
@@ -9,3 +10,5 @@ internal actual val playbackEngineDispatcher: CoroutineDispatcher =
             androidControllerExecutor.execute(block::run)
         }
     }
+
+internal actual val artworkIoDispatcher: CoroutineDispatcher = Dispatchers.IO

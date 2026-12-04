@@ -247,6 +247,9 @@ internal class AndroidServicePlayback(
         item: MediaItem?,
         result: SettableFuture<AndroidServiceEngineResult>? = null,
     ): Voice {
+        // Clear the slot first: if newVoice() throws, `current` must not keep
+        // pointing at the voice the caller already disposed.
+        current = null
         val voice = newVoice(item, intendedGain, result)
         current = voice
         onCurrentPlayerChanged(voice.player)
@@ -262,12 +265,21 @@ internal class AndroidServicePlayback(
             requireNotNull(Media3RequestToken.decode(it.mediaId))
         }
         val voice = Voice(createPlayer(), item, token, gain, result)
-        // Set gain before any source preparation or playback, including
-        // reconnect/resume.
-        voice.player.volume = gain
-        if (item != null) voice.player.setMediaItem(item)
-        installCallbacks(voice)
-        return voice
+        return try {
+            // Set gain before any source preparation or playback, including
+            // reconnect/resume.
+            voice.player.volume = gain
+            if (item != null) voice.player.setMediaItem(item)
+            installCallbacks(voice)
+            voice
+        } catch (failure: Throwable) {
+            try {
+                dispose(voice)
+            } catch (cleanupFailure: Throwable) {
+                failure.addSuppressed(cleanupFailure)
+            }
+            throw failure
+        }
     }
 
     private fun prepare(voice: Voice) {
@@ -354,27 +366,36 @@ internal class AndroidServicePlayback(
     }
 
     fun pause() {
+        pauseInternal(abandonFocusRequest = true)
+    }
+
+    /** Retains the focus request only for a transient focus loss. */
+    fun pauseForSystem(retainFocusRequest: Boolean = false) {
+        pauseInternal(abandonFocusRequest = !retainFocusRequest)
+    }
+
+    private fun pauseInternal(abandonFocusRequest: Boolean) {
         if (pausing || released) return
         pausing = true
         try {
-            current?.player?.pause()
+            val voice = current?.takeUnless { it.terminal }
+            voice?.player?.pause()
             retiring?.player?.pause()
-            abandonFocus()
-            current
-                ?.takeUnless { it.terminal }
-                ?.let { emitStatus(it, PlaybackStatus.Paused) }
+            if (abandonFocusRequest) abandonFocus()
+            // Emit the single Paused status here; the listener-driven emit is
+            // suppressed while `pausing` is set so consumers see it exactly
+            // once.
+            if (voice != null) emitStatus(voice, PlaybackStatus.Paused)
         } finally {
             pausing = false
         }
     }
 
-    fun pauseForSystem() = pause()
-
     fun isPlaying(): Boolean =
         current?.player?.isPlaying == true && current?.terminal == false
 
     fun currentItemIdentity(): String? =
-        current?.item?.localConfiguration?.uri?.toString()
+        current?.item?.mediaId
 
     /**
      * Only the native logical current source/run may change its progress
@@ -405,19 +426,24 @@ internal class AndroidServicePlayback(
     }
 
     fun seekTo(positionMillis: Long) {
+        val initialVoice = current ?: return
+        if (initialVoice.disposed || initialVoice.terminal) return
         finishCrossfade()
         cancelPreparedIncoming()
         val voice = current ?: return
+        if (voice.disposed || voice.terminal) return
         val duration = voice.player.duration.takeIf { it > 0L }
         if (duration != null && positionMillis >= duration) {
             voice.playbackRunId = null
             installCallbacks(voice)
         }
         voice.player.seekTo(positionMillis)
-        emitProgress(voice)
+        if (current === voice && !voice.disposed && !voice.terminal)
+            emitProgress(voice)
     }
 
     fun stop() {
+        if (released) return
         val item = current?.item
         val token = current?.token
         disposeOverlap()
@@ -438,6 +464,7 @@ internal class AndroidServicePlayback(
     }
 
     fun clear() {
+        if (released) return
         disposeOverlap()
         dispose(current)
         intendedGain = FULL_ANDROID_PLAYBACK_GAIN
@@ -584,9 +611,7 @@ internal class AndroidServicePlayback(
                             if (current === voice && run != null)
                                 emitStatus(voice, PlaybackStatus.Buffering, run)
                         Player.STATE_ENDED ->
-                            if (ownsRun() &&
-                                run != null &&
-                                voice.completedRunId != run) {
+                            if (run != null && voice.completedRunId != run) {
                                 voice.completedRunId = run
                                 if (token != null)
                                     onEvent(
@@ -597,6 +622,9 @@ internal class AndroidServicePlayback(
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    // Suppress the listener-driven status while pauseInternal
+                    // emits the authoritative Paused event exactly once.
+                    if (pausing) return
                     if (!ownsRun() ||
                         voice.terminal ||
                         current !== voice ||

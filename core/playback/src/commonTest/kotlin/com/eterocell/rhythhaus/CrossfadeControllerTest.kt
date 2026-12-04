@@ -135,6 +135,28 @@ class CrossfadeControllerTest {
     }
 
     @Test
+    fun replacingQueueWithEmptyCancelsPreparedGaplessSuccessor() = runBlocking {
+        val engine = TwoVoiceEngine()
+        val controller = controller(engine)
+        try {
+            controller.setGaplessEnabled(true)
+            controller.setOccurrenceQueue(queue(), autoPlay = true)
+            engine.awaitEvent("play")
+            engine.progress(18_000L)
+            engine.awaitEvent("prepared")
+            engine.awaitPreparationSettled()
+
+            controller.setOccurrenceQueue(emptyList())
+
+            engine.awaitEvents("cancel-prepared", "clear")
+            assertEquals(null, controller.state.value.currentOccurrenceId)
+            assertEquals(null, engine.pendingIncomingOrNull())
+        } finally {
+            controller.release()
+        }
+    }
+
+    @Test
     fun gaplessDuplicateSuccessorUsesOccurrenceIdentity() = runBlocking {
         val engine = TwoVoiceEngine()
         val controller = controller(engine)
@@ -208,21 +230,70 @@ class CrossfadeControllerTest {
     fun gaplessPromotionFailurePublishesErrorForSuccessor() = runBlocking {
         val engine = TwoVoiceEngine(failGaplessStart = true)
         val controller = controller(engine)
-        controller.setGaplessEnabled(true)
-        controller.setOccurrenceQueue(queue(), autoPlay = true)
-        engine.awaitEvent("play")
-        engine.progress(18_000L)
-        engine.awaitEvent("prepared")
-        val outgoingGeneration = controller.state.value.engineGeneration
-        engine.complete(engine.current())
-        awaitState { controller.state.value.status == PlaybackStatus.Error }
-        assertEquals("b", controller.state.value.currentOccurrenceId)
-        assertTrue(
-            outgoingGeneration != controller.state.value.engineGeneration)
-        assertEquals(
-            "Incoming start failed", controller.state.value.error?.message)
-        assertEquals(0, engine.incomingPlayCount)
-        controller.release()
+        val checkpoints = Channel<PlaybackCheckpoint>(Channel.UNLIMITED)
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            controller.checkpoints.collect(checkpoints::send)
+        }
+        try {
+            controller.setGaplessEnabled(true)
+            controller.setOccurrenceQueue(queue(), autoPlay = true)
+            engine.awaitEvent("play")
+            engine.progress(18_000L)
+            engine.awaitEvent("prepared")
+            val outgoingGeneration = controller.state.value.engineGeneration
+            engine.complete(engine.current())
+            awaitState { controller.state.value.status == PlaybackStatus.Error }
+            assertEquals("b", controller.state.value.currentOccurrenceId)
+            assertTrue(
+                outgoingGeneration != controller.state.value.engineGeneration)
+            assertEquals(
+                "Incoming start failed", controller.state.value.error?.message)
+            assertEquals(0, engine.incomingPlayCount)
+            val checkpoint = withTimeout(5_000) {
+                while (true) {
+                    val next = checkpoints.receive()
+                    if (next is PlaybackCheckpoint.Immediate &&
+                        next.snapshot.currentOccurrenceId == "b") {
+                        return@withTimeout next
+                    }
+                }
+                error("Unreachable checkpoint wait")
+            }
+            assertEquals(0L, checkpoint.snapshot.positionMillis)
+            assertEquals(controller.state.value.checkpointRevision, checkpoint.revision)
+
+            // Native rollback still refers to the outgoing voice. Neither a
+            // subsequent stop nor retry may republish that stale selection.
+            engine.awaitEvent("cancel-prepared")
+            controller.stop()
+            engine.awaitEvent("stop")
+            controller.play()
+            engine.awaitEvent("load:b")
+            engine.awaitEvent("play")
+            controller.stop()
+            engine.awaitEvent("stop")
+            controller.awaitCheckpointFence()
+            val later = buildList {
+                while (true) add(checkpoints.tryReceive().getOrNull() ?: break)
+            }
+            assertTrue(later.any { it is PlaybackCheckpoint.Immediate })
+            val revision = assertNotNull(checkpoint.revision)
+            later.forEach { next ->
+                when (next) {
+                    is PlaybackCheckpoint.Immediate -> {
+                        assertEquals("b", next.snapshot.currentOccurrenceId)
+                        assertTrue(assertNotNull(next.revision) >= revision)
+                    }
+                    is PlaybackCheckpoint.Position -> {
+                        assertEquals("b", next.currentOccurrenceId)
+                        assertTrue(next.revision >= revision)
+                    }
+                }
+            }
+        } finally {
+            controller.release()
+            collector.cancelAndJoin()
+        }
     }
 
     @Test
@@ -266,6 +337,28 @@ class CrossfadeControllerTest {
         assertEquals("b", controller.state.value.currentOccurrenceId)
         controller.release()
     }
+
+    @Test
+    fun gaplessCancellationDuringNonCancellablePreparationCleansLateVoice() =
+        runBlocking {
+            val preparation = CompletableDeferred<Unit>()
+            val engine = TwoVoiceEngine(prepareGate = preparation)
+            val controller = controller(engine)
+            controller.setGaplessEnabled(true)
+            controller.setOccurrenceQueue(queue(), autoPlay = true)
+            engine.awaitEvent("play")
+            engine.progress(18_000L)
+            engine.awaitEvent("prepare:b")
+
+            controller.setGaplessEnabled(false)
+            preparation.complete(Unit)
+
+            engine.awaitEvent("prepared")
+            engine.awaitEvent("cancel-prepared")
+            assertNull(engine.pendingIncomingOrNull())
+            assertEquals("a", controller.state.value.currentOccurrenceId)
+            controller.release()
+        }
 
     @Test
     fun disablingGaplessCancelsPreparationAndFencesLateIncomingStatus() =
@@ -1384,9 +1477,13 @@ class CrossfadeControllerTest {
             return LoadedPlayback(generation, track.durationMillis)
         }
 
-        override fun startIncoming(playbackRunId: Long) {
+        override fun startIncoming(
+            playbackRunId: Long,
+            incomingGeneration: Long,
+        ) {
             val incoming = gate.withLock {
                 val staged = checkNotNull(prepared)
+                check(staged.generation == incomingGeneration)
                 if (deferIncomingStart) {
                     prepared = staged.copy(run = playbackRunId)
                 } else {
@@ -1409,11 +1506,14 @@ class CrossfadeControllerTest {
             emit("incoming-play")
         }
 
-        override fun startIncomingGapless(playbackRunId: Long) {
+        override fun startIncomingGapless(
+            playbackRunId: Long,
+            incomingGeneration: Long,
+        ) {
             if (failGaplessStart)
                 throw PlaybackFailureException(
                     PlaybackError("Incoming start failed"))
-            startIncoming(playbackRunId)
+            startIncoming(playbackRunId, incomingGeneration)
         }
 
         override fun setCrossfadeGains(

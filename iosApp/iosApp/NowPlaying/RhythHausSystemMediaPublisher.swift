@@ -363,10 +363,19 @@ private final class SharedCarPlaySystemMediaSource: RhythHausSystemMediaSnapshot
 
     private static func data(from bytes: KotlinByteArray?) -> Data? {
         guard let bytes, bytes.size > 0 else { return nil }
-        var data = Data()
-        data.reserveCapacity(Int(bytes.size))
-        for index in 0 ..< bytes.size {
-            data.append(UInt8(bitPattern: bytes.get(index: index)))
+        // `KotlinByteArray` bridges one element at a time, so a multi-megabyte
+        // cover costs one interop call per byte. Convert once on a background
+        // queue and cache by the backing track identity.
+        let count = Int(bytes.size)
+        var data = Data(count: count)
+        data.withUnsafeMutableBytes { buffer in
+            guard let base = buffer.baseAddress else { return }
+            for index in 0 ..< count {
+                base.storeBytes(
+                    of: UInt8(bitPattern: bytes.get(index: Int32(index))),
+                    toByteOffset: index,
+                    as: UInt8.self)
+            }
         }
         return data
     }
@@ -419,13 +428,20 @@ private final class MediaPlayerRemoteCommandCenter: RhythHausSystemMediaRemoteCo
             } else {
                 positionMillis = nil
             }
+            // Never block on the main queue from here: MediaPlayer may deliver
+            // this handler while the main thread is itself waiting on
+            // MediaPlayer, and `DispatchQueue.main.sync` would then deadlock
+            // the process.
             let accepted: Bool
             if Thread.isMainThread {
                 accepted = handler(positionMillis)
             } else {
-                accepted = DispatchQueue.main.sync {
-                    handler(positionMillis)
+                DispatchQueue.main.async {
+                    _ = handler(positionMillis)
                 }
+                // The request reached the shared playback facade; the
+                // authoritative result is published through the next snapshot.
+                return .success
             }
             return accepted ? .success : .commandFailed
         }

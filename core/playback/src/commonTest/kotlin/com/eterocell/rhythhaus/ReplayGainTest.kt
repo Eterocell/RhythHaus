@@ -50,6 +50,11 @@ class ReplayGainTest {
         assertEquals(
             1f,
             replayGainFactor(
+                track.copy(replayGainAlbumGainDb = -6.0, replayGainAlbumPeak = 2.0),
+                ReplayGainMode.Track))
+        assertEquals(
+            1f,
+            replayGainFactor(
                 track.copy(replayGainTrackGainDb = -6.0), ReplayGainMode.Off))
     }
 

@@ -93,7 +93,10 @@ internal class ServiceTransportRouter {
         routeSessionTransport(
             internalController,
             { action(mediaItemIndex, positionMillis) },
+            explicit = true,
         ) {
+            // The external path has no multi-item session playlist, so only the
+            // position is meaningful to the shared controller.
             RhythHausTransportBridge.onSeek?.invoke(positionMillis)
         }
 

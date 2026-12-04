@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSURL
 import platform.MediaPlayer.MPMediaItemPropertyAlbumTitle
@@ -22,28 +23,30 @@ import platform.MediaPlayer.MPMediaItemPropertyTitle
 import platform.MediaPlayer.MPNowPlayingInfoPropertyElapsedPlaybackTime
 import platform.MediaPlayer.MPNowPlayingInfoPropertyIsLiveStream
 import platform.MediaPlayer.MPNowPlayingInfoPropertyPlaybackRate
-import platform.MediaPlayer.MPRemoteCommandCenter
-import platform.MediaPlayer.MPRemoteCommandHandlerStatusCommandFailed
-import platform.MediaPlayer.MPRemoteCommandHandlerStatusSuccess
 
 /** Creates the iOS platform playback engine. */
 public fun createIOSPlaybackEngine(
     resolver: IOSRelativeFilePathResolver,
-): PlatformPlaybackEngine = IOSPlaybackEngine(resolver)
+): IOSPlaybackEngine = IOSPlaybackEngine(resolver)
 
-internal enum class IOSTrackSwitchTeardown {
-    SoftFade,
-}
+private const val IOS_TRACK_SWITCH_FADE_SECONDS: Double = 0.05
+private const val IOS_TRACK_SWITCH_SILENT_VOLUME: Float = 0.0f
+private const val IOS_NATIVE_LOAD_TIMEOUT_MILLIS: Long = 30_000L
 
-internal val iosTrackSwitchTeardown: IOSTrackSwitchTeardown =
-    IOSTrackSwitchTeardown.SoftFade
-internal const val IOS_TRACK_SWITCH_FADE_SECONDS: Double = 0.05
-internal const val IOS_TRACK_SWITCH_SILENT_VOLUME: Float = 0.0f
-
+/** Controls the Swift-backed iOS playback engine and its prepared successor. */
 @OptIn(ExperimentalForeignApi::class)
 public class IOSPlaybackEngine(
     private val relativeFilePathResolver: IOSRelativeFilePathResolver,
 ) : CrossfadePlaybackEngine, PlaybackOutputStatusProvider {
+    internal constructor(
+        relativeFilePathResolver: IOSRelativeFilePathResolver,
+        nativeLoadTimeoutMillis: Long,
+    ) : this(relativeFilePathResolver) {
+        this.nativeLoadTimeoutMillis = nativeLoadTimeoutMillis
+    }
+
+    private var nativeLoadTimeoutMillis: Long = IOS_NATIVE_LOAD_TIMEOUT_MILLIS
+
     private val outputState =
         kotlinx.coroutines.flow.MutableStateFlow<PlaybackOutputStatus>(
             PlaybackOutputStatus.Unavailable)
@@ -173,16 +176,16 @@ public class IOSPlaybackEngine(
                     if (run.terminal) return@failed
                     if (activeRun !== run && retiringRun !== run) return@failed
                     run.terminal = true
-                    if (activeRun === run) {
-                        if (preparedIncoming?.startingRequest == null)
-                            pendingPlayRequest = null
-                        playbackActive = false
-                        wasPlayingBeforeInterruption = false
-                        progressJob?.cancel()
-                        if (outgoingSnapshot == null) {
-                            cancelPreparedIncomingSerialized()
-                            pendingGaplessPlayRequest = null
-                        }
+                    if (retiringRun === run) return@failed
+
+                    if (preparedIncoming?.startingRequest == null)
+                        pendingPlayRequest = null
+                    playbackActive = false
+                    wasPlayingBeforeInterruption = false
+                    progressJob?.cancel()
+                    if (outgoingSnapshot == null) {
+                        cancelPreparedIncomingSerialized()
+                        pendingGaplessPlayRequest = null
                     }
                     listener?.onPlaybackError(
                         run.generation,
@@ -303,7 +306,7 @@ public class IOSPlaybackEngine(
                         }
                     })
             }
-            if (!result.await()) {
+            if (withTimeoutOrNull(nativeLoadTimeoutMillis) { result.await() } != true) {
                 withIOSPlaybackMainContext {
                     if (!isCurrentSource(load.generation, load.version)) {
                         throw CancellationException(
@@ -423,20 +426,35 @@ public class IOSPlaybackEngine(
         }
     }
 
-    override fun startIncoming(playbackRunId: Long) {
-        startIncomingInternal(playbackRunId, gapless = false)
+    override fun startIncoming(
+        playbackRunId: Long,
+        incomingGeneration: Long,
+    ) {
+        startIncomingInternal(
+            playbackRunId, incomingGeneration, gapless = false)
     }
 
-    override fun startIncomingGapless(playbackRunId: Long) {
-        startIncomingInternal(playbackRunId, gapless = true)
+    override fun startIncomingGapless(
+        playbackRunId: Long,
+        incomingGeneration: Long,
+    ) {
+        startIncomingInternal(
+            playbackRunId, incomingGeneration, gapless = true)
     }
 
-    private fun startIncomingInternal(playbackRunId: Long, gapless: Boolean) {
+    private fun startIncomingInternal(
+        playbackRunId: Long,
+        incomingGeneration: Long,
+        gapless: Boolean,
+    ) {
         withIOSPlaybackMainThread {
             val incoming =
                 requireNotNull(preparedIncoming) {
                     "No incoming voice prepared"
                 }
+            check(incoming.generation == incomingGeneration) {
+                "Incoming voice generation does not match promotion"
+            }
             check(incoming.ready && ownsPendingIncoming(incoming)) {
                 "Incoming voice is not ready"
             }
@@ -600,14 +618,9 @@ public class IOSPlaybackEngine(
         track: PlayableTrack,
         generation: Long,
     ): PendingTrackLoad {
-        activeGeneration = generation
-        val version = ++sourceSequence
-        sourceVersion = version
-        releaseForTrackSwitch()
-        wasPlayingBeforeInterruption = false
-        playbackActive = false
-        playbackLog.d { "Loading track: ${track.title}" }
-        listener?.onPlaybackStatus(generation, PlaybackStatus.Loading)
+        // Validate the provider and resolved path BEFORE tearing down the
+        // currently playing voice, so a failed switch keeps the previous track
+        // audible instead of leaving the engine silent with no loaded media.
         val provider = IOSAudioPlayerBridge.provider
         if (provider == null) {
             val failure =
@@ -633,6 +646,14 @@ public class IOSPlaybackEngine(
                 listener?.onPlaybackError(generation, failure)
                 throw PlaybackFailureException(failure)
             }
+        activeGeneration = generation
+        val version = ++sourceSequence
+        sourceVersion = version
+        releaseForTrackSwitch()
+        wasPlayingBeforeInterruption = false
+        playbackActive = false
+        playbackLog.d { "Loading track: ${track.title}" }
+        listener?.onPlaybackStatus(generation, PlaybackStatus.Loading)
         playbackLog.d { "Player path: $path" }
         provider.completionHandler = null
         provider.interruptionHandler = interruptionHandler(generation, version)
@@ -690,10 +711,7 @@ public class IOSPlaybackEngine(
         }
     }
 
-    /**
-     * Transport availability is projected to the app-owned system-media
-     * publisher.
-     */
+    /** Swift routes system-media commands through CarPlayFacade for session admission. */
     override fun setUserTransportEnabled(enabled: Boolean): Unit = Unit
 
     override fun setPlaybackGain(gain: Float) {
@@ -817,7 +835,7 @@ public class IOSPlaybackEngine(
                         listener?.onPlaybackProgress(
                             generation, pos, durationMillis)
                     }
-                    true
+                    provider.isPlaying()
                 }
                 if (!current) break
             }
@@ -936,65 +954,6 @@ public class IOSPlaybackEngine(
 
     private fun isCurrentSource(generation: Long, version: Long): Boolean =
         generation == activeGeneration && version == sourceVersion
-}
-
-internal class IOSRemoteTransportGate {
-    private var enabled: Boolean = true
-
-    fun setEnabled(enabled: Boolean) {
-        this.enabled = enabled
-    }
-
-    fun play(action: () -> Unit): Long = perform(action)
-
-    fun seek(positionMillis: Long, action: (Long) -> Unit): Long = perform {
-        action(positionMillis)
-    }
-
-    fun perform(action: () -> Unit): Long {
-        if (!enabled) return MPRemoteCommandHandlerStatusCommandFailed
-        action()
-        return MPRemoteCommandHandlerStatusSuccess
-    }
-}
-
-/**
- * Configures which lock-screen / Control Center remote commands are enabled.
- *
- * iOS prefers the skip-interval commands (skip/seek forward/backward) over the
- * previous/next TRACK commands when the interval commands are left enabled.
- * Because this app has no notion of a fixed skip interval — only a track queue
- * — the interval commands must be explicitly disabled, otherwise the lock
- * screen renders them (greyed out, since nothing handles them) instead of the
- * working previous/next track buttons.
- */
-@OptIn(ExperimentalForeignApi::class)
-internal fun configureIOSRemoteCommandAvailability(
-    commandCenter: MPRemoteCommandCenter
-) {
-    commandCenter.playCommand.setEnabled(true)
-    commandCenter.pauseCommand.setEnabled(true)
-    commandCenter.togglePlayPauseCommand.setEnabled(true)
-    commandCenter.stopCommand.setEnabled(true)
-    commandCenter.changePlaybackPositionCommand.setEnabled(true)
-    commandCenter.previousTrackCommand.setEnabled(true)
-    commandCenter.nextTrackCommand.setEnabled(true)
-    commandCenter.skipForwardCommand.setEnabled(false)
-    commandCenter.skipBackwardCommand.setEnabled(false)
-    commandCenter.seekForwardCommand.setEnabled(false)
-    commandCenter.seekBackwardCommand.setEnabled(false)
-}
-
-internal fun buildIOSNowPlayingInfo(
-    track: PlayableTrack,
-    positionMillis: Long,
-    durationMillis: Long?,
-): Map<String, Any> = buildMap {
-    put("title", track.title)
-    put("artist", track.artist)
-    track.album?.let { put("albumTitle", it) }
-    durationMillis?.let { put("durationSeconds", it.toDouble() / 1_000.0) }
-    put("elapsedSeconds", positionMillis.coerceAtLeast(0L).toDouble() / 1_000.0)
 }
 
 @OptIn(ExperimentalForeignApi::class)

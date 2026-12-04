@@ -38,34 +38,34 @@ internal fun AndroidServiceEngineCommand.toAndroidBundle(): Bundle =
                     "item",
                     command.item.toBundleIncludeLocalConfiguration(
                         MediaLibraryInfo.INTERFACE_VERSION))
-                putString("token", command.outgoingToken?.encode())
+                command.outgoingToken?.let { putString("token", it.encode()) }
             }
             is AndroidServiceEngineCommand.Play -> {
                 putString("operation", "play")
                 putLong("run", command.playbackRunId)
-                putString("token", command.token?.encode())
+                command.token?.let { putString("token", it.encode()) }
             }
             is AndroidServiceEngineCommand.StartIncoming -> {
                 putString("operation", "startIncoming")
                 putLong("run", command.playbackRunId)
-                putString("token", command.token?.encode())
+                command.token?.let { putString("token", it.encode()) }
                 putBoolean("gapless", command.gapless)
             }
             is AndroidServiceEngineCommand.Gain -> {
                 putString("operation", "gain")
                 putFloat("gain", command.gain)
-                putString("token", command.token?.encode())
+                command.token?.let { putString("token", it.encode()) }
             }
             is AndroidServiceEngineCommand.CrossfadeGains -> {
                 putString("operation", "crossfadeGains")
                 putFloat("outgoing", command.outgoing)
                 putFloat("incoming", command.incoming)
-                putString("token", command.token?.encode())
+                command.token?.let { putString("token", it.encode()) }
             }
             is AndroidServiceEngineCommand.Seek -> {
                 putString("operation", "seek")
                 putLong("position", command.positionMillis)
-                putString("token", command.token?.encode())
+                command.token?.let { putString("token", it.encode()) }
             }
             is AndroidServiceEngineCommand.CancelLoad -> {
                 putString("operation", "cancelLoad")
@@ -87,6 +87,20 @@ internal fun AndroidServiceEngineCommand.toAndroidBundle(): Bundle =
         }
     }
 
+internal inline fun <reified T : Any> requiredAndroidServiceField(
+    field: String,
+    present: Boolean,
+    value: Any?,
+): T {
+    require(present) { "Missing required numeric field: $field" }
+    return value as? T
+        ?: throw IllegalArgumentException("Invalid required numeric field: $field")
+}
+
+@Suppress("DEPRECATION")
+private inline fun <reified T : Any> Bundle.requiredServiceField(field: String): T =
+    requiredAndroidServiceField(field, containsKey(field), get(field))
+
 internal fun androidServiceEngineCommand(
     args: Bundle
 ): AndroidServiceEngineCommand {
@@ -105,16 +119,25 @@ internal fun androidServiceEngineCommand(
                 args.takeIf { it.containsKey("gain") }?.getFloat("gain"))
         "prepareIncoming" ->
             AndroidServiceEngineCommand.PrepareIncoming(item(), token)
-        "play" -> AndroidServiceEngineCommand.Play(args.getLong("run"), token)
+        "play" ->
+            AndroidServiceEngineCommand.Play(
+                args.requiredServiceField<Long>("run"), token)
         "startIncoming" ->
             AndroidServiceEngineCommand.StartIncoming(
-                args.getLong("run"), token, args.getBoolean("gapless"))
-        "gain" -> AndroidServiceEngineCommand.Gain(args.getFloat("gain"), token)
+                args.requiredServiceField<Long>("run"),
+                token,
+                args.getBoolean("gapless"))
+        "gain" ->
+            AndroidServiceEngineCommand.Gain(
+                args.requiredServiceField<Float>("gain"), token)
         "crossfadeGains" ->
             AndroidServiceEngineCommand.CrossfadeGains(
-                args.getFloat("outgoing"), args.getFloat("incoming"), token)
+                args.requiredServiceField<Float>("outgoing"),
+                args.requiredServiceField<Float>("incoming"),
+                token)
         "seek" ->
-            AndroidServiceEngineCommand.Seek(args.getLong("position"), token)
+            AndroidServiceEngineCommand.Seek(
+                args.requiredServiceField<Long>("position"), token)
         "cancelLoad" ->
             AndroidServiceEngineCommand.CancelLoad(requireNotNull(token))
         "cancelIncoming" ->
@@ -149,7 +172,9 @@ internal fun SessionResult.toAndroidEngineResult(): AndroidServiceEngineResult =
             extras.takeIf { it.containsKey("duration") }?.getLong("duration"),
         failure =
             extras.androidPlaybackFailure()
-                ?: if (resultCode != SessionResult.RESULT_SUCCESS) {
+                ?: if (resultCode != SessionResult.RESULT_SUCCESS &&
+                    resultCode !=
+                        SessionResult.RESULT_ERROR_PERMISSION_DENIED) {
                     PlaybackError(
                         "Android could not complete the playback operation.",
                         "Media3 session result: $resultCode")
@@ -199,12 +224,13 @@ private fun Bundle.putAndroidPlaybackFailure(failure: PlaybackError) {
 
 private fun Bundle.androidPlaybackFailure(): PlaybackError? {
     val message = getString("failureMessage") ?: return null
+    val kindName = getString("failureKind")
     return PlaybackError(
         message,
         cause = getString("failureCause"),
         kind =
             PlaybackFailureKind.entries.find {
-                it.name == getString("failureKind")
+                it.name == kindName
             } ?: PlaybackFailureKind.Unknown,
     )
 }

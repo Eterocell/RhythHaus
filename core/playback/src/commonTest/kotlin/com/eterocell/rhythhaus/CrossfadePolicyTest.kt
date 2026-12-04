@@ -12,6 +12,10 @@ class CrossfadePolicyTest {
         assertEquals(
             1000L, effectiveCrossfadeWindowMillis(5000, 20000, 4000, 1000))
         assertEquals(
+            750L, effectiveCrossfadeWindowMillis(750, 20000, 4000, 5000))
+        assertEquals(
+            500L, effectiveCrossfadeWindowMillis(5000, 1000, 4000, 5000))
+        assertEquals(
             250L, effectiveCrossfadeWindowMillis(5000, 20000, 4000, 250))
         assertNull(effectiveCrossfadeWindowMillis(5000, 20000, 4000, 249))
     }
