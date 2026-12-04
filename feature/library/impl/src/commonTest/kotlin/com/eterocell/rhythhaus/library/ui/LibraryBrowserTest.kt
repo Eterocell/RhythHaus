@@ -145,6 +145,24 @@ class LibraryBrowserTest {
     }
 
     @Test
+    fun blankAlbumArtistFallsBackToTrackArtist() {
+        val groups =
+            groupByAlbum(
+                listOf(
+                    libraryTrack(
+                        id = "one",
+                        title = "First",
+                        artist = "Singer",
+                        album = "Album",
+                        albumArtist = "   ",
+                    ),
+                ),
+            )
+
+        assertEquals("Singer", groups.single().albumArtist)
+    }
+
+    @Test
     fun albumGroupsOrderByTitleThenAlbumArtistAndKeepDiscTrackOrder() {
         val groups =
             groupByAlbum(
@@ -205,7 +223,9 @@ class LibraryBrowserTest {
         assertEquals(4, albumGridColumnsForWidth(700f, compact = false))
         assertEquals(4, albumGridColumnsForWidth(879f, compact = false))
         assertEquals(5, albumGridColumnsForWidth(880f, compact = false))
+        assertEquals(5, albumGridColumnsForWidth(719f))
         assertEquals(4, albumGridColumnsForWidth(720f))
+        assertEquals(4, albumGridColumnsForWidth(721f))
     }
 
     @Test
@@ -230,7 +250,7 @@ class LibraryBrowserTest {
 
     @Test
     fun nonFavoritesModesKeepTheAuthoritativeTrackSequence() {
-        val tracks = listOf(testTrack("one", "One"))
+        val tracks = listOf(testTrack("two", "Two"), testTrack("one", "One"))
         assertEquals(
             tracks,
             visibleTracksForBrowseMode(tracks, BrowseMode.Songs, emptySet()),

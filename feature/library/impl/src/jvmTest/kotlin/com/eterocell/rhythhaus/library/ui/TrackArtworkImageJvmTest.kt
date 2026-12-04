@@ -2,6 +2,7 @@ package com.eterocell.rhythhaus.library.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -19,7 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CompletableDeferred
 
 class TrackArtworkImageJvmTest {
     @Test
@@ -47,12 +48,13 @@ class TrackArtworkImageJvmTest {
         runComposeUiTest {
             val states = mutableListOf<State<TrackArtworkLoadState>>()
             setContent {
-                states +=
+                val state =
                     rememberLazyTrackArtworkState(
                         trackId = "t-1",
                         eagerArtworkBytes = null,
                         artworkLoader = { id -> bytesFor(id) },
                     )
+                SideEffect { states += state }
             }
             waitForIdle()
             val state = states.last()
@@ -69,26 +71,27 @@ class TrackArtworkImageJvmTest {
     @Test
     fun staleLoadIsRejectedWhenTrackIdentityChanges() = runComposeUiTest {
         val trackId = mutableStateOf<String?>("t-1")
+        val pendingArtwork = CompletableDeferred<ByteArray?>()
         val states = mutableListOf<State<TrackArtworkLoadState>>()
         setContent {
-            states +=
+            val state =
                 rememberLazyTrackArtworkState(
                     trackId = trackId.value,
                     eagerArtworkBytes = null,
                     artworkLoader = { id ->
                         if (id == "t-1") {
-                            delay(10_000)
-                            bytesFor("t-1")
+                            pendingArtwork.await()
                         } else {
                             bytesFor("t-2")
                         }
                     },
                 )
+            SideEffect { states += state }
         }
         waitForIdle()
         assertTrue(states.last().value is TrackArtworkLoadState.Loading)
 
-        trackId.value = "t-2"
+        runOnIdle { trackId.value = "t-2" }
         waitForIdle()
         val state = states.last()
         waitUntil(timeoutMillis = 5_000) {

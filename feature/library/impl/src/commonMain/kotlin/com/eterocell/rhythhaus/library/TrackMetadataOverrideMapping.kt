@@ -3,12 +3,12 @@ package com.eterocell.rhythhaus.library
 /** Validate a complete replacement before changing any persisted field. */
 internal fun TrackMetadataOverride.normalizedForStorage():
     TrackMetadataOverride {
-    val normalizedTrackNumber = trackNumber
-    val normalizedDiscNumber = discNumber
-    require(normalizedTrackNumber == null || normalizedTrackNumber > 0) {
+    val trackNumberValue = trackNumber
+    val discNumberValue = discNumber
+    require(trackNumberValue == null || trackNumberValue > 0) {
         "Track number must be positive"
     }
-    require(normalizedDiscNumber == null || normalizedDiscNumber > 0) {
+    require(discNumberValue == null || discNumberValue > 0) {
         "Disc number must be positive"
     }
     return copy(
@@ -18,12 +18,17 @@ internal fun TrackMetadataOverride.normalizedForStorage():
     )
 }
 
-/** Applies display corrections without replacing scanned audio facts. */
+/**
+ * Applies display corrections without replacing scanned audio facts.
+ *
+ * Values are normalized on read as well so unnormalized persisted rows cannot
+ * blank the effective metadata.
+ */
 internal fun TrackMetadataOverride.applyTo(track: LibraryTrack): LibraryTrack =
     track.copy(
-        title = title ?: track.title,
-        artist = artist ?: track.artist,
-        album = album ?: track.album,
-        trackNumber = trackNumber ?: track.trackNumber,
-        discNumber = discNumber ?: track.discNumber,
+        title = title?.trim()?.ifEmpty { null } ?: track.title,
+        artist = artist?.trim()?.ifEmpty { null } ?: track.artist,
+        album = album?.trim()?.ifEmpty { null } ?: track.album,
+        trackNumber = trackNumber?.takeIf { it > 0 } ?: track.trackNumber,
+        discNumber = discNumber?.takeIf { it > 0 } ?: track.discNumber,
     )

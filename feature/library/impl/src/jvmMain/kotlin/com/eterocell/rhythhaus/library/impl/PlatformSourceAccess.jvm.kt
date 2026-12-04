@@ -10,6 +10,8 @@ import com.eterocell.rhythhaus.library.isJvmDroppedFilesSource
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.util.TreeMap
 
 /**
  * JVM filesystem [PlatformSourceAccess] for folders and dropped audio files.
@@ -72,17 +74,17 @@ fun scanJvmFolderSource(source: LibrarySource): Sequence<PlatformScanEvent> =
         require(root.isDirectory && root.canRead()) {
             "Cannot read folder: ${source.handle}"
         }
-        yieldAll(scanFolder(source, root, root))
+        yieldAll(scanFolder(source, root, root, mutableSetOf()))
     }
 
 /** Scans the fixed original file paths of a desktop dropped-files source. */
 fun scanJvmDroppedFilesSource(
     source: LibrarySource,
 ): Sequence<PlatformScanEvent> = sequence {
-    droppedFilesFromSource(source).forEach { originalFile ->
-        val file = originalFile
+    val sidecarsByFolder = mutableMapOf<File, Map<String, File>>()
+    droppedFilesFromSource(source).forEach { file ->
         if (!file.isFile || !file.canRead()) {
-            val path = originalFile.path
+            val path = file.path
             yield(
                 PlatformScanEvent.Skipped(
                     sourceLocalKey = path.normalizedSourceLocalKey(),
@@ -105,7 +107,14 @@ fun scanJvmDroppedFilesSource(
                     sizeBytes = file.length(),
                     modifiedAtEpochMillis =
                         file.lastModified().takeIf { it > 0L },
-                    sidecarLyrics = file.readAdjacentLrc(),
+                    sidecarLyrics = file.readAdjacentLrc(
+                        file.parentFile?.let { parent ->
+                            sidecarsByFolder.getOrPut(parent) {
+                                runCatching {
+                                    parent.listFiles()?.sidecarsByStem().orEmpty()
+                                }.getOrDefault(emptyMap())
+                            }
+                        }.orEmpty()),
                 ),
             )
         }
@@ -116,27 +125,44 @@ private fun scanFolder(
     source: LibrarySource,
     root: File,
     folder: File,
+    ancestors: MutableSet<Path>,
 ): Sequence<PlatformScanEvent> = sequence {
-    yield(
-        PlatformScanEvent.FolderVisited(
-            folder.displayPath(root, source.displayName)))
-    folder
-        .listFiles()
-        ?.sortedWith(
-            compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
-        ?.forEach { child ->
-            when {
-                child.isDirectory -> yieldAll(scanFolder(source, root, child))
-                child.isFile &&
-                    child.extension.equals("lrc", ignoreCase = true) -> Unit
-                child.isFile -> yield(child.toScanEvent(source, root))
-            }
+    val realPath = folder.toPath().toRealPath()
+    check(ancestors.add(realPath)) { "Directory cycle: ${folder.path}" }
+    try {
+        yield(
+            PlatformScanEvent.FolderVisited(
+                folder.displayPath(root, source.displayName)))
+        val children = folder.listFiles()
+        if (children == null) {
+            // An unlistable folder must not look empty: its tracks would be
+            // treated as missing and deleted by the caller.
+            throw IllegalStateException("Cannot read folder: ${folder.path}")
         }
+        val sidecars by lazy {
+            runCatching { children.sidecarsByStem() }.getOrDefault(emptyMap())
+        }
+        children
+            .sortedWith(
+                compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+            .forEach { child ->
+                when {
+                    child.isDirectory ->
+                        yieldAll(scanFolder(source, root, child, ancestors))
+                    child.isFile &&
+                        child.extension.equals("lrc", ignoreCase = true) -> Unit
+                    child.isFile -> yield(child.toScanEvent(source, root, sidecars))
+                }
+            }
+    } finally {
+        ancestors.remove(realPath)
+    }
 }
 
 private fun File.toScanEvent(
     source: LibrarySource,
-    root: File
+    root: File,
+    sidecars: Map<String, File>,
 ): PlatformScanEvent {
     val key = relativeTo(root).invariantSeparatorsPath
     return audioCandidateForSourceFile(
@@ -147,22 +173,23 @@ private fun File.toScanEvent(
         audioSource = AudioSource.FilePath(absolutePath),
         sizeBytes = length(),
         modifiedAtEpochMillis = lastModified().takeIf { it > 0L },
-        sidecarLyrics = readAdjacentLrc(),
+        sidecarLyrics = readAdjacentLrc(sidecars),
     )
 }
 
-private fun File.readAdjacentLrc(): String? = runCatching {
-    val expected = name.substringBeforeLast('.', name)
-    parentFile
-        ?.listFiles()
-        ?.firstOrNull {
-            it.isFile &&
-                it.name
-                    .substringBeforeLast('.', it.name)
-                    .equals(expected, ignoreCase = true) &&
-                it.extension.equals("lrc", ignoreCase = true) &&
-                it.length() <= MAX_LRC_BYTES
+private fun Array<File>.sidecarsByStem(): Map<String, File> {
+    val sidecars = TreeMap<String, File>(String.CASE_INSENSITIVE_ORDER)
+    for (file in this) {
+        if (file.extension.equals("lrc", ignoreCase = true) &&
+            file.isFile && file.length() <= MAX_LRC_BYTES) {
+            sidecars.putIfAbsent(file.name.substringBeforeLast('.', file.name), file)
         }
+    }
+    return sidecars
+}
+
+private fun File.readAdjacentLrc(sidecars: Map<String, File>): String? = runCatching {
+    sidecars[name.substringBeforeLast('.', name)]
         ?.inputStream()
         ?.use { input ->
             val bytes = input.readNBytes((MAX_LRC_BYTES + 1L).toInt())
@@ -175,7 +202,7 @@ private fun File.readAdjacentLrc(): String? = runCatching {
 private const val MAX_LRC_BYTES = 512 * 1024L
 
 private fun File.displayPath(root: File, fallback: String): String {
-    if (canonicalPath == root.canonicalPath) return fallback
+    if (this == root) return fallback
     return relativeTo(root).invariantSeparatorsPath.ifBlank { fallback }
 }
 

@@ -14,13 +14,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.eterocell.rhythhaus.AlbumIdentity
 import com.eterocell.rhythhaus.Track
 import com.eterocell.rhythhaus.library.PlatformFolderPickerLauncher
@@ -36,7 +40,6 @@ import rhythhaus.feature.library.generated.resources.favorites_empty
 import rhythhaus.feature.library.generated.resources.filtered_empty
 import rhythhaus.feature.library.generated.resources.recently_added_empty
 import rhythhaus.feature.library.generated.resources.recently_played_empty
-import rhythhaus.feature.library.generated.resources.track_count_format
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -141,6 +144,9 @@ public fun LibraryHomeContent(
 ) {
     // Keep projection at the presentation boundary so grouping, ordering, and
     // playback consume the same visible queue.
+    val latestScrollPositionChanged by rememberUpdatedState(onScrollPositionChanged)
+    val latestVisibleTrackIdsChanged by
+        rememberUpdatedState(onVisibleTrackIdsChanged)
     val visibleTracks =
         remember(
             tracks,
@@ -215,11 +221,7 @@ public fun LibraryHomeContent(
                     ) {
                         item {
                             Text(
-                                text =
-                                    stringResource(
-                                        Res.string.track_count_format,
-                                        tracks.size,
-                                    ),
+                                text = trackCountString(tracks.size),
                                 color = HausColors.current.textSecondary,
                                 style = HausTypography.secondary,
                                 modifier =
@@ -243,21 +245,24 @@ public fun LibraryHomeContent(
                                 )
                             }
                         }
+                        val activeScanProgress =
+                            scanProgress?.takeIf { it.isActive }
                         if (tracks.isEmpty() &&
-                            visibleTracks.isEmpty() &&
                             browseMode.showsLibraryActionsWhenEmpty() &&
-                            scanProgress?.isActive == true) {
-                            item {
-                                val sp = scanProgress
-                                val ss = sp.session!!
-                                ScanningCard(
-                                    foldersVisited = ss.foldersVisited,
-                                    filesVisited = ss.filesVisited,
-                                    tracksAdded = ss.tracksAdded,
-                                    latestItem = sp.latestItem,
-                                    labels = labels,
-                                    onCancel = onCancelScan,
-                                )
+                            activeScanProgress != null) {
+                            val ss = activeScanProgress.session
+                            if (ss != null) {
+                                item {
+                                    ScanningCard(
+                                        foldersVisited = ss.foldersVisited,
+                                        filesVisited = ss.filesVisited,
+                                        tracksAdded = ss.tracksAdded,
+                                        latestItem =
+                                            activeScanProgress.latestItem,
+                                        labels = labels,
+                                        onCancel = onCancelScan,
+                                    )
+                                }
                             }
                         }
                         item {
@@ -299,10 +304,13 @@ public fun LibraryHomeContent(
                         when (browseMode) {
                             BrowseMode.Albums -> {
                                 val rowCount =
-                                    albums.size / columns +
-                                        if (albums.size % columns == 0) 0 else 1
+                                    (albums.size + columns - 1) / columns
                                 items(
                                     count = rowCount,
+                                    key = { row ->
+                                        val album = albums[row * columns]
+                                        "${album.album}\u0000${album.albumArtist}"
+                                    },
                                     contentType = { "album-row" }) { row ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -395,15 +403,18 @@ public fun LibraryHomeContent(
                 }
         }
     }
-    LaunchedEffect(
-        homeListState.firstVisibleItemIndex,
-        homeListState.firstVisibleItemScrollOffset) {
-            onScrollPositionChanged(
-                homeListState.firstVisibleItemIndex,
-                homeListState.firstVisibleItemScrollOffset)
-        }
+    LaunchedEffect(homeListState) {
+        snapshotFlow {
+                homeListState.firstVisibleItemIndex to
+                    homeListState.firstVisibleItemScrollOffset
+            }
+            .distinctUntilChanged()
+            .collect { (index, offset) ->
+                latestScrollPositionChanged(index, offset)
+            }
+    }
     LaunchedEffect(visibleTracks) {
-        onVisibleTrackIdsChanged(visibleTracks.map { it.id })
+        latestVisibleTrackIdsChanged(visibleTracks.map { it.id })
     }
 }
 

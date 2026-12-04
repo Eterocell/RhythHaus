@@ -19,78 +19,82 @@ class PlatformSourceAccessJvmTest {
         assertIs<JvmFolderSourceAccess>(access)
 
         val folder = Files.createTempDirectory("rhythhaus-jvm-access").toFile()
-        folder.deleteOnExit()
-        assertEquals(
-            LibrarySourceAccessStatus.Available,
-            access.accessStatus(folderSource(folder.absolutePath)),
-        )
-        assertEquals(
-            LibrarySourceAccessStatus.LostAccess,
-            access.accessStatus(
-                folderSource("/nonexistent/rhythhaus-missing-folder")),
-        )
-        assertEquals(
-            LibrarySourceAccessStatus.LostAccess,
-            access.accessStatus(
-                LibrarySource(
-                    id = "saf",
-                    platformKind = LibraryPlatformKind.AndroidSafTree,
-                    displayName = "Saf",
-                    handle = "content://tree/root",
-                    createdAtEpochMillis = 1,
+        try {
+            assertEquals(
+                LibrarySourceAccessStatus.Available,
+                access.accessStatus(folderSource(folder.absolutePath)),
+            )
+            assertEquals(
+                LibrarySourceAccessStatus.LostAccess,
+                access.accessStatus(
+                    folderSource("/nonexistent/rhythhaus-missing-folder")),
+            )
+            assertEquals(
+                LibrarySourceAccessStatus.LostAccess,
+                access.accessStatus(
+                    LibrarySource(
+                        id = "saf",
+                        platformKind = LibraryPlatformKind.AndroidSafTree,
+                        displayName = "Saf",
+                        handle = "content://tree/root",
+                        createdAtEpochMillis = 1,
+                    ),
                 ),
-            ),
-        )
+            )
+        } finally {
+            folder.deleteRecursively()
+        }
     }
 
     @Test
     fun jvmScanYieldsVisitedFoldersCandidatesAndSkippedUnsupported() {
         val root = Files.createTempDirectory("rhythhaus-jvm-scan").toFile()
-        root.deleteOnExit()
-        val album =
-            Files.createDirectory(root.toPath().resolve("Album One")).toFile()
-        album.deleteOnExit()
-        Files.createFile(root.toPath().resolve("Album One/01 First.mp3"))
-        Files.createFile(root.toPath().resolve("Album One/cover.jpg"))
-        Files.createFile(root.toPath().resolve("readme.txt"))
+        try {
+            Files.createDirectory(root.toPath().resolve("Album One"))
+            Files.createFile(root.toPath().resolve("Album One/01 First.mp3"))
+            Files.createFile(root.toPath().resolve("Album One/cover.jpg"))
+            Files.createFile(root.toPath().resolve("readme.txt"))
 
-        val access = createPlatformSourceAccess()
-        val source = folderSource(root.absolutePath)
-        val events = access.scan(source).toList()
+            val access = createPlatformSourceAccess()
+            val source = folderSource(root.absolutePath)
+            val events = access.scan(source).toList()
 
-        val foldersVisited =
-            events.filterIsInstance<PlatformScanEvent.FolderVisited>().map {
-                it.displayPath
-            }
-        assertTrue(
-            source.displayName in foldersVisited,
-            "root folder must be reported with its display name: $foldersVisited")
-        assertTrue(
-            "Album One" in foldersVisited,
-            "nested folder must be reported: $foldersVisited")
+            val foldersVisited =
+                events.filterIsInstance<PlatformScanEvent.FolderVisited>().map {
+                    it.displayPath
+                }
+            assertTrue(
+                source.displayName in foldersVisited,
+                "root folder must be reported with its display name: $foldersVisited")
+            assertTrue(
+                "Album One" in foldersVisited,
+                "nested folder must be reported: $foldersVisited")
 
-        val candidates =
-            events.filterIsInstance<PlatformScanEvent.AudioCandidate>().map {
-                it.candidate
-            }
-        val first = candidates.single { it.displayName == "01 First.mp3" }
-        assertEquals("Album One/01 First.mp3", first.sourceLocalKey)
-        assertEquals("Album One/01 First.mp3", first.displayPath)
-        assertEquals(
-            AudioSource.FilePath("$root/${"Album One/01 First.mp3"}"),
-            first.audioSource,
-        )
+            val candidates =
+                events.filterIsInstance<PlatformScanEvent.AudioCandidate>().map {
+                    it.candidate
+                }
+            val first = candidates.single { it.displayName == "01 First.mp3" }
+            assertEquals("Album One/01 First.mp3", first.sourceLocalKey)
+            assertEquals("Album One/01 First.mp3", first.displayPath)
+            assertEquals(
+                AudioSource.FilePath("$root/${"Album One/01 First.mp3"}"),
+                first.audioSource,
+            )
 
-        val skipped =
-            events.filterIsInstance<PlatformScanEvent.Skipped>().map {
-                it.sourceLocalKey to it.reason
-            }
-        assertTrue(
-            ("Album One/cover.jpg" to "Unsupported audio type") in skipped,
-            "unsupported audio files must be skipped: $skipped")
-        assertTrue(
-            ("readme.txt" to "Unsupported audio type") in skipped,
-            "non-audio files must be skipped: $skipped")
+            val skipped =
+                events.filterIsInstance<PlatformScanEvent.Skipped>().map {
+                    it.sourceLocalKey to it.reason
+                }
+            assertTrue(
+                ("Album One/cover.jpg" to "Unsupported audio type") in skipped,
+                "unsupported audio files must be skipped: $skipped")
+            assertTrue(
+                ("readme.txt" to "Unsupported audio type") in skipped,
+                "non-audio files must be skipped: $skipped")
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test
@@ -150,6 +154,51 @@ class PlatformSourceAccessJvmTest {
                     ),
                 )
                 .toList()
+        }
+    }
+
+    @Test
+    fun jvmScanFailsClosedOnAncestorSymlinkCycle() {
+        val root = Files.createTempDirectory("rhythhaus-jvm-cycle").toFile()
+        try {
+            val album = Files.createDirectory(root.toPath().resolve("Album"))
+            Files.createSymbolicLink(album.resolve("loop"), root.toPath())
+            val events = createPlatformSourceAccess().scan(folderSource(root.path))
+            assertFails { events.take(20).toList() }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun jvmScanVisitsSiblingAliasesWithoutTreatingThemAsCycles() {
+        val root = Files.createTempDirectory("rhythhaus-jvm-aliases").toFile()
+        try {
+            val album = Files.createDirectory(root.toPath().resolve("Album"))
+            Files.createFile(album.resolve("Song.mp3"))
+            Files.createSymbolicLink(root.toPath().resolve("Alias"), album)
+            val keys = createPlatformSourceAccess().scan(folderSource(root.path))
+                .filterIsInstance<PlatformScanEvent.AudioCandidate>()
+                .map { it.candidate.sourceLocalKey }
+                .toSet()
+            assertEquals(setOf("Alias/Song.mp3", "Album/Song.mp3"), keys)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun jvmScanFailsClosedWhenVisitedFolderDisappears() {
+        val root = Files.createTempDirectory("rhythhaus-jvm-vanished").toFile()
+        try {
+            val album = Files.createDirectory(root.toPath().resolve("Album"))
+            val events = createPlatformSourceAccess().scan(folderSource(root.path)).iterator()
+            assertIs<PlatformScanEvent.FolderVisited>(events.next())
+            assertIs<PlatformScanEvent.FolderVisited>(events.next())
+            Files.delete(album)
+            assertFails { events.hasNext() }
+        } finally {
+            root.deleteRecursively()
         }
     }
 

@@ -1,11 +1,15 @@
 package com.eterocell.rhythhaus.library
 
 import com.eterocell.rhythhaus.AudioSource
+import com.eterocell.rhythhaus.library.impl.AudioMetadataReader
+import com.eterocell.rhythhaus.library.impl.AudioMetadataUriDescriptor
 import com.eterocell.rhythhaus.library.impl.PlatformScanEvent
 import com.eterocell.rhythhaus.library.impl.SafEntry
-import com.eterocell.rhythhaus.library.impl.SafFileDescriptor
 import com.eterocell.rhythhaus.library.impl.SafTreeReader
 import com.eterocell.rhythhaus.library.impl.safTreeScanEvents
+import com.eterocell.rhythhaus.taglib.TagLibReader
+import com.eterocell.rhythhaus.taglib.TagMetadata
+import com.eterocell.rhythhaus.taglib.TagReadResult
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -296,65 +300,77 @@ class SafTreeScanTest {
     }
 
     @Test
-    fun metadataDescriptorsAreOpenedOnlyForSupportedAudioAndClosed() {
+    fun abandoningEnumerationAfterFirstAudioCandidateDoesNotAcquireDescriptor() {
         val source = safSource()
         val root = directory("root", "Music")
         val reader =
             FakeSafTreeReader(
-                listings =
-                    mapOf(
-                        "root" to
-                            listOf(
-                                file("alpha", "alpha.mp3"),
-                                file("beta", "beta.flac"),
-                                file("gamma", "gamma.ogg"),
-                                file("delta", "delta.jpg"),
-                            ),
+                listings = mapOf(
+                    "root" to listOf(
+                        file("alpha", "alpha.mp3"), file("beta", "beta.flac"),
                     ),
-                descriptors =
-                    mapOf(
-                        "alpha" to 11,
-                        "beta" to 12,
-                        "delta" to 13,
-                    ),
+                ),
             )
 
-        val events =
-            safTreeScanEvents(source, reader, root, source.displayName).toList()
-        val candidates =
-            events
+        val candidate =
+            safTreeScanEvents(source, reader, root, source.displayName)
                 .filterIsInstance<PlatformScanEvent.AudioCandidate>()
-                .map { it.candidate }
-                .associateBy { it.displayName }
+                .first()
+                .candidate
 
-        assertEquals(listOf("alpha", "beta"), reader.openedDescriptorIds)
-        assertNull(
-            candidates["delta.jpg"],
-            "unsupported files are skipped instead of yielding candidates",
-        )
-        assertTrue(
-            events.filterIsInstance<PlatformScanEvent.Skipped>().any {
-                it.displayPath == "delta.jpg"
-            },
-        )
         assertEquals(
-            AudioSource.FileDescriptor(fd = 11, displayName = "alpha.mp3"),
-            candidates.getValue("alpha.mp3").metadataAudioSource,
+            AudioSource.Uri("content://fake/alpha"),
+            candidate.audioSource,
         )
-        assertEquals(
-            AudioSource.FileDescriptor(fd = 12, displayName = "beta.flac"),
-            candidates.getValue("beta.flac").metadataAudioSource,
-        )
-        assertEquals(
-            AudioSource.Uri("content://fake/gamma"),
-            candidates.getValue("gamma.ogg").metadataAudioSource,
-            "a closed or inaccessible descriptor falls back to playback",
-        )
-        assertNull(candidates.getValue("gamma.ogg").cleanupMetadataAudioSource)
+        assertEquals(candidate.audioSource, candidate.metadataAudioSource)
+        assertNull(candidate.cleanupMetadataAudioSource)
+    }
 
-        candidates.getValue("alpha.mp3").cleanupMetadataAudioSource?.invoke()
-        candidates.getValue("beta.flac").cleanupMetadataAudioSource?.invoke()
-        assertEquals(2, reader.closedDescriptorCount)
+    @Test
+    fun importingSafAudioReadsTagsAndClosesDescriptorWithoutReplacingPlaybackUri() {
+        val source = safSource()
+        val root = file("song", "song.flac")
+        val reader = FakeSafTreeReader(listings = emptyMap())
+        val repository = InMemoryLibraryRepository()
+        val uri = AudioSource.Uri(root.uri)
+        var closes = 0
+        val scanner =
+            LibraryScanner(
+                repository = repository,
+                platformScanner = { safTreeScanEvents(it, reader, root, root.name) },
+                metadataReader =
+                    AudioMetadataReader(
+                        tagLibReader = object : TagLibReader {
+                            override fun readPath(path: String): TagReadResult =
+                                error("SAF metadata must use its URI descriptor")
+
+                            override fun readFd(fd: Int, displayName: String): TagReadResult {
+                                assertEquals(42, fd)
+                                assertEquals(0, closes)
+                                return TagReadResult.Found(TagMetadata(title = "Tagged title"))
+                            }
+
+                            override fun readProperties(path: String): Map<String, String> =
+                                error("Tags already came from the descriptor")
+                        },
+                        platformMetadataReader = { null },
+                        uriDescriptorOpener = {
+                            assertEquals(uri, it)
+                            AudioMetadataUriDescriptor(
+                                AudioSource.FileDescriptor(42, root.name),
+                                close = { closes++ },
+                            )
+                        },
+                    ),
+                now = { 1L },
+                idFactory = { it },
+            )
+
+        assertEquals(ScanStatus.Completed, scanner.scan(source).status)
+        val track = repository.tracks().single()
+        assertEquals("Tagged title", track.title)
+        assertEquals(uri, track.audioSource)
+        assertEquals(1, closes)
     }
 }
 
@@ -388,24 +404,15 @@ private class FakeSafTreeReader(
     private val listings: Map<String, List<SafEntry>>,
     private val sidecarBytes: Map<String, ByteArray> = emptyMap(),
     private val sidecarFailures: Set<String> = emptySet(),
-    private val descriptors: Map<String, Int> = emptyMap(),
 ) : SafTreeReader {
     val childListingCounts = linkedMapOf<String, Int>()
     val sidecarReadIds = mutableListOf<String>()
-    val openedDescriptorIds = mutableListOf<String>()
-    var closedDescriptorCount = 0
 
     override fun children(directory: SafEntry): List<SafEntry> {
         childListingCounts[directory.documentId] =
             (childListingCounts[directory.documentId] ?: 0) + 1
         return listings[directory.documentId].orEmpty()
     }
-
-    override fun openMetadataDescriptor(entry: SafEntry): SafFileDescriptor? =
-        descriptors[entry.documentId]?.let { fd ->
-            openedDescriptorIds += entry.documentId
-            SafFileDescriptor(fd) { closedDescriptorCount++ }
-        }
 
     override fun readSidecar(entry: SafEntry, maxBytes: Long): ByteArray? {
         assertEquals(MAX_LRC_BYTES, maxBytes)

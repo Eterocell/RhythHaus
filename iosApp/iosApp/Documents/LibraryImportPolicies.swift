@@ -373,7 +373,19 @@ struct FileManagerLibraryImportFileOperations: LibraryImportFileOperations {
                 }
                 do { try collectEntries(directory: child, entries: &entries) }
                 catch { entries.append(.failed) }
-            } else { entries.append(.file(child)) }
+            } else {
+                // A symbolic link to a regular file (or a FIFO/device node)
+                // must not be admitted as an importable file: the link can
+                // point outside the selected subtree.
+                let values =
+                    try? child.resourceValues(
+                        forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+                if values?.isSymbolicLink == true ||
+                    values?.isRegularFile != true {
+                    continue
+                }
+                entries.append(.file(child))
+            }
         }
     }
 
@@ -395,6 +407,13 @@ struct FileManagerLibraryImportFileOperations: LibraryImportFileOperations {
                     try collect(directory: child, files: &files)
                 }
             } else {
+                let values =
+                    try? child.resourceValues(
+                        forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+                if values?.isSymbolicLink == true ||
+                    values?.isRegularFile != true {
+                    continue
+                }
                 files.append(child)
             }
         }
@@ -409,8 +428,9 @@ struct FileManagerLibraryImportFileOperations: LibraryImportFileOperations {
         let rightSize = try fileManager.attributesOfItem(atPath: rhs.path)[.size] as? NSNumber
         guard leftSize?.int64Value == rightSize?.int64Value else { return false }
         let left = try FileHandle(forReadingFrom: lhs)
+        defer { try? left.close() }
         let right = try FileHandle(forReadingFrom: rhs)
-        defer { try? left.close(); try? right.close() }
+        defer { try? right.close() }
         while true {
             let a = try left.read(upToCount: 64 * 1024) ?? Data()
             let b = try right.read(upToCount: 64 * 1024) ?? Data()

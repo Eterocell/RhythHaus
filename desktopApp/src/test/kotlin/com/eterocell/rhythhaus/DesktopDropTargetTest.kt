@@ -8,7 +8,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.channels.Channel
 
 class DesktopDropTargetTest {
     @Test
@@ -48,7 +47,7 @@ class DesktopDropTargetTest {
     fun admitsNativeFileTransferablesThroughTheExistingChannelOnlyWhenAvailable() {
         val file =
             Files.createTempFile("rhythhaus-desktop-drop", ".mp3").toFile()
-        val drops = Channel<List<String>>(capacity = 1)
+        val drops = desktopDropQueue()
         try {
             assertFalse(
                 desktopDropCanStart(
@@ -76,7 +75,11 @@ class DesktopDropTargetTest {
                     onFilesDropped = { drops.trySend(it).isSuccess },
                 ),
             )
+            val second = FileListTransferable(listOf(file.resolveSibling("second.mp3")))
+            assertFalse(admitDesktopDrop(second, true) { drops.trySend(it).isSuccess })
             assertEquals(listOf(file.path), drops.tryReceive().getOrThrow())
+            assertTrue(admitDesktopDrop(second, true) { drops.trySend(it).isSuccess })
+            assertEquals(listOf(file.resolveSibling("second.mp3").path), drops.tryReceive().getOrThrow())
             assertTrue(file.exists())
         } finally {
             drops.close()

@@ -29,6 +29,14 @@ class TrackRowColorPolicyJvmTest {
                 ),
             )
             assertEquals(
+                palette.textPrimary,
+                trackRowMetadataColor(
+                    palette = palette,
+                    isNowPlaying = true,
+                    isSelected = true,
+                ),
+            )
+            assertEquals(
                 palette.textSecondary,
                 trackRowMetadataColor(
                     palette = palette,

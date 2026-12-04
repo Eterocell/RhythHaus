@@ -4,6 +4,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.library.LibraryDatabaseContext
+import kotlin.coroutines.cancellation.CancellationException
 
 internal actual fun openPlatformAudioMetadataUri(
     source: AudioSource.Uri,
@@ -83,10 +84,14 @@ private fun readAndroidMediaMetadata(
                             MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)
                         .firstPositiveNumberOrNull(),
                 artworkBytes =
-                    retriever.embeddedPicture?.takeIf { it.isNotEmpty() },
+                    retriever.embeddedPicture?.takeIf {
+                        it.isNotEmpty() && it.size <= MAX_ARTWORK_BYTES
+                    },
             )
         metadata.takeIf { it.hasUsefulValues() }
-    } catch (_: Throwable) {
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
         null
     } finally {
         runCatching { retriever.release() }

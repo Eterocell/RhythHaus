@@ -86,6 +86,7 @@ internal fun albumGridColumnsForWidth(
     widthDp: Float,
     compact: Boolean,
 ): Int {
+    if (!widthDp.isFinite() || widthDp <= 0f) return 1
     val minimumCardWidthDp = if (compact) 128f else 160f
     val gapDp = albumGridGapDp(compact)
     return maxOf(1, ((widthDp + gapDp) / (minimumCardWidthDp + gapDp)).toInt())
@@ -246,8 +247,9 @@ public sealed interface LibraryDetailSummary {
 
 /**
  * Shared-owned localized wording consumed by [LibraryHomeContent] and
- * [DrillDownView]. Value equality makes unchanged labels stable across
- * recomposition; callers provide already-localized text and no generated
+ * [DrillDownView]. Equality includes the function properties, so callers should
+ * reuse their function instances when they need equal label values across
+ * recompositions. Callers provide already-localized text and no generated
  * resource handle crosses the boundary.
  *
  * @property addMusicFolder Label for the add-music-folder action.
@@ -300,7 +302,12 @@ internal fun LibraryTrack.toUiTrack(): Track =
         title = title,
         artist = artist,
         album = album,
-        durationSeconds = durationMillis?.div(1_000L)?.toInt() ?: 0,
+        durationSeconds =
+            durationMillis
+                ?.div(1_000L)
+                ?.coerceIn(0L, Int.MAX_VALUE.toLong())
+                ?.toInt()
+                ?: 0,
         accent = TrackAccent(start = 0xFF111018, end = 0xFF776F66),
         source = audioSource,
         trackNumber = trackNumber,

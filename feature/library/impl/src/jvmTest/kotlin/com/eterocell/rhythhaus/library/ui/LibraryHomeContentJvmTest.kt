@@ -62,6 +62,54 @@ import kotlin.test.assertTrue
 class LibraryHomeContentJvmTest {
     private var previousLocale: Locale? = null
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun unavailablePickerAnnouncesItsVisibleLabel() = runComposeUiTest {
+        setContent {
+            ImportAudioCard(
+                folderPickerLauncher = StubPicker,
+                importMessage = null,
+                hasImportedTracks = false,
+                mutationsEnabled = true,
+                labels = labels(),
+                onClearLibrary = {},
+            )
+        }
+
+        onNodeWithContentDescription("Folder picker unavailable").assertIsDisplayed()
+        onAllNodes(hasContentDescription("Add music folder")).assertCountEquals(0)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun hiddenTrackMenuDoesNotReopenAfterSelectionMode() = runComposeUiTest {
+        var selecting by mutableStateOf(false)
+        setContent {
+            TrackRow(
+                track = tracks().first(),
+                isNowPlaying = false,
+                selectionModeActive = selecting,
+                isSelected = false,
+                labels = labels(),
+                artworkLoader = { null },
+                onPlay = {},
+                onToggleSelection = {},
+                onStartSelection = {},
+                favorite = false,
+                onSetFavorite = {},
+                onEditMetadata = {},
+            )
+        }
+
+        onNodeWithTag("track-row-more-actions").performClick()
+        onNodeWithTag("track-row-select").assertIsDisplayed()
+        selecting = true
+        waitForIdle()
+        selecting = false
+        waitForIdle()
+        onNodeWithTag("track-row-select").assertDoesNotExist()
+    }
+
     @BeforeTest
     fun setEnglishLocale() {
         previousLocale = Locale.getDefault()
@@ -1059,7 +1107,7 @@ class LibraryHomeContentJvmTest {
         onAllNodes(hasText("Album B")).assertCountEquals(1)
         onAllNodes(hasText("album a")).assertCountEquals(1)
         onAllNodes(hasText("Artist · 3 tracks")).assertCountEquals(1)
-        onAllNodes(hasText("Soloist · 1 tracks")).assertCountEquals(1)
+        onAllNodes(hasText("Soloist · 1 track")).assertCountEquals(1)
         onNode(hasText("album a")).assertIsDisplayed()
         onNodeWithTag("library-track-count").assertIsDisplayed()
         onAllNodes(hasText("Library", substring = false)).assertCountEquals(0)
@@ -1208,8 +1256,8 @@ class LibraryHomeContentJvmTest {
 
         onAllNodes(hasContentDescription("Artist Artist")).assertCountEquals(1)
         onAllNodes(hasContentDescription("Artist Soloist")).assertCountEquals(1)
-        onAllNodes(hasText("1 albums · 3 tracks")).assertCountEquals(1)
-        onAllNodes(hasText("1 albums · 1 tracks")).assertCountEquals(1)
+        onAllNodes(hasText("1 album · 3 tracks")).assertCountEquals(1)
+        onAllNodes(hasText("1 album · 1 track")).assertCountEquals(1)
 
         onAllNodes(hasContentDescription("Artist Soloist"))[0].performClick()
         waitForIdle()
@@ -1297,6 +1345,15 @@ class LibraryHomeContentJvmTest {
             waitForIdle()
             assertEquals(mode, browseMode)
         }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun scanCountsUseSingularAndPluralForms() = runComposeUiTest {
+        setContent {
+            ScanningCard(1, 2, 1, null, labels(), {})
+        }
+        onNodeWithText("1 folder • 2 files • 1 track").assertExists()
     }
 
     @OptIn(ExperimentalTestApi::class)

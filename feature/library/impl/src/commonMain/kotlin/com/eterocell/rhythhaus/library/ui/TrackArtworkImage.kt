@@ -3,8 +3,10 @@ package com.eterocell.rhythhaus.library.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import com.eterocell.rhythhaus.library.TrackArtwork
@@ -52,17 +54,18 @@ internal fun rememberLazyTrackArtworkState(
     eagerArtworkBytes: ByteArray?,
     artworkLoader: suspend (String) -> ByteArray?,
 ): State<TrackArtworkLoadState> {
+    val currentLoader by rememberUpdatedState(artworkLoader)
     val state =
-        remember(trackId, eagerArtworkBytes, artworkLoader) {
+        remember(trackId, eagerArtworkBytes) {
             mutableStateOf(
                 initialTrackArtworkLoadState(trackId, eagerArtworkBytes))
         }
-    LaunchedEffect(trackId, eagerArtworkBytes, artworkLoader) {
+    LaunchedEffect(trackId, eagerArtworkBytes) {
         if (trackId != null && eagerArtworkBytes == null) {
             state.value =
                 withContext(Dispatchers.Default) {
                     loadTrackArtworkState(trackId) { id ->
-                        artworkLoader(id)?.let { bytes ->
+                        currentLoader(id)?.let { bytes ->
                             TrackArtwork(bytes = bytes, mimeType = null)
                         }
                     }

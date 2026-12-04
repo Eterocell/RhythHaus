@@ -108,7 +108,7 @@ internal constructor(
             } else {
                 null
             }
-        return tagMetadata.mergeMissing(fallbackMetadata) ?: fallbackMetadata
+        return tagMetadata.mergeMissing(fallbackMetadata)
     }
 
     private fun readUriTags(source: AudioSource.Uri): TagReadResult {
@@ -123,7 +123,7 @@ internal constructor(
                     descriptor.source.displayName,
                     tagLibReader)
             } finally {
-                descriptor.close()
+                runCatching { descriptor.close() }
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -150,16 +150,17 @@ internal expect fun openPlatformAudioMetadataUri(
     source: AudioSource.Uri,
 ): AudioMetadataUriDescriptor?
 
-private fun TagMetadata.toAudioMetadata(): AudioMetadata =
-    AudioMetadata(
+private fun TagMetadata.toAudioMetadata(): AudioMetadata {
+    val artworkBytes = artworkBytesOrNull()
+    return AudioMetadata(
         title = title.normalizedOrNull(),
         artist = artist.normalizedOrNull(),
         album = album.normalizedOrNull(),
         durationMillis = durationMillis?.takeIf { it > 0L },
         trackNumber = trackNumber?.takeIf { it > 0 },
         discNumber = discNumber?.takeIf { it > 0 },
-        artworkBytes = artwork?.bytes?.takeIf { it.isNotEmpty() },
-        artworkMimeType = artwork?.mimeType,
+        artworkBytes = artworkBytes,
+        artworkMimeType = artworkMimeTypeOrNull(artworkBytes),
         replayGainTrackGainDb = parseReplayGainDb(replayGainTrackGain),
         replayGainTrackPeak = parseReplayGainPeak(replayGainTrackPeak),
         replayGainAlbumGainDb = parseReplayGainDb(replayGainAlbumGain),
@@ -167,12 +168,26 @@ private fun TagMetadata.toAudioMetadata(): AudioMetadata =
         lyrics = lyrics.boundedLyricsOrNull(),
         albumArtist = albumArtist.normalizedOrNull(),
     )
+}
+
+private fun TagMetadata.artworkBytesOrNull(): ByteArray? =
+    artwork
+        ?.bytes
+        ?.takeIf { it.isNotEmpty() && it.size <= MAX_ARTWORK_BYTES }
+
+private fun TagMetadata.artworkMimeTypeOrNull(
+    artworkBytes: ByteArray?
+): String? = if (artworkBytes == null) null else artwork?.mimeType
 
 private fun AudioMetadata?.mergeMissing(
     fallback: AudioMetadata?
 ): AudioMetadata? {
     if (this == null) return fallback
     if (fallback == null) return this
+    val mergedArtworkBytes = artworkBytes ?: fallback.artworkBytes
+    val mergedArtworkMimeType =
+        if (artworkBytes == null) fallback.artworkMimeType
+        else artworkMimeType
     return copy(
         title = title ?: fallback.title,
         artist = artist ?: fallback.artist,
@@ -180,8 +195,16 @@ private fun AudioMetadata?.mergeMissing(
         durationMillis = durationMillis ?: fallback.durationMillis,
         trackNumber = trackNumber ?: fallback.trackNumber,
         discNumber = discNumber ?: fallback.discNumber,
-        artworkBytes = artworkBytes ?: fallback.artworkBytes,
-        artworkMimeType = artworkMimeType ?: fallback.artworkMimeType,
+        artworkBytes = mergedArtworkBytes,
+        artworkMimeType = mergedArtworkMimeType,
+        replayGainTrackGainDb =
+            replayGainTrackGainDb ?: fallback.replayGainTrackGainDb,
+        replayGainTrackPeak =
+            replayGainTrackPeak ?: fallback.replayGainTrackPeak,
+        replayGainAlbumGainDb =
+            replayGainAlbumGainDb ?: fallback.replayGainAlbumGainDb,
+        replayGainAlbumPeak =
+            replayGainAlbumPeak ?: fallback.replayGainAlbumPeak,
         lyrics = lyrics ?: fallback.lyrics,
         albumArtist = albumArtist ?: fallback.albumArtist,
     )
@@ -209,9 +232,13 @@ private fun String?.normalizedOrNull(): String? =
 
 private fun String?.boundedLyricsOrNull(): String? {
     val normalized = normalizedOrNull() ?: return null
+    if (normalized.length > MAX_EMBEDDED_LYRICS_BYTES) return null
     return normalized.takeIf {
         it.encodeToByteArray().size <= MAX_EMBEDDED_LYRICS_BYTES
     }
 }
 
 private const val MAX_EMBEDDED_LYRICS_BYTES = 512 * 1024
+
+/** Upper bound for one embedded artwork payload accepted or loaded. */
+internal const val MAX_ARTWORK_BYTES: Int = 16 * 1024 * 1024

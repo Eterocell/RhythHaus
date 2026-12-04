@@ -17,7 +17,6 @@ import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import com.eterocell.rhythhaus.di.startRhythHausKoin
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -28,48 +27,44 @@ fun main() {
             onCloseRequest = ::exitApplication,
             title = "RhythHaus",
         ) {
-            val drops = remember { Channel<List<String>>(capacity = 1) }
+            val drops = remember { desktopDropQueue() }
             val events = remember(drops) { drops.receiveAsFlow() }
             var dropActive by remember { mutableStateOf(false) }
             var desktopDropAvailable by remember { mutableStateOf(false) }
             val currentDesktopDropAvailable by
                 rememberUpdatedState(desktopDropAvailable)
+            val canAccept: (DragAndDropEvent) -> Boolean = { event ->
+                currentDesktopDropAvailable &&
+                    runCatching {
+                            desktopDropCanStart(
+                                transferable = event.awtTransferable,
+                                isAvailable = true,
+                            )
+                        }
+                        .getOrDefault(false)
+            }
             val dropTarget =
                 remember(drops) {
                     object : DragAndDropTarget {
                         override fun onDrop(event: DragAndDropEvent): Boolean =
                             try {
-                                if (!currentDesktopDropAvailable) {
-                                    false
-                                } else {
-                                    runCatching {
-                                            admitDesktopDrop(
-                                                transferable =
-                                                    event.awtTransferable,
-                                                isAvailable =
-                                                    currentDesktopDropAvailable,
-                                                onFilesDropped = {
-                                                    drops.trySend(it).isSuccess
-                                                },
-                                            )
-                                        }
-                                        .getOrDefault(false)
-                                }
+                                runCatching {
+                                        admitDesktopDrop(
+                                            transferable = event.awtTransferable,
+                                            isAvailable =
+                                                currentDesktopDropAvailable,
+                                            onFilesDropped = {
+                                                drops.trySend(it).isSuccess
+                                            },
+                                        )
+                                    }
+                                    .getOrDefault(false)
                             } finally {
                                 dropActive = false
                             }
 
                         override fun onEntered(event: DragAndDropEvent) {
-                            dropActive =
-                                currentDesktopDropAvailable &&
-                                    runCatching {
-                                            desktopDropCanStart(
-                                                transferable =
-                                                    event.awtTransferable,
-                                                isAvailable = true,
-                                            )
-                                        }
-                                        .getOrDefault(false)
+                            dropActive = canAccept(event)
                         }
 
                         override fun onExited(event: DragAndDropEvent) {
@@ -90,17 +85,7 @@ fun main() {
                 modifier =
                     Modifier.fillMaxSize()
                         .dragAndDropTarget(
-                            shouldStartDragAndDrop = { event ->
-                                currentDesktopDropAvailable &&
-                                    runCatching {
-                                            desktopDropCanStart(
-                                                transferable =
-                                                    event.awtTransferable,
-                                                isAvailable = true,
-                                            )
-                                        }
-                                        .getOrDefault(false)
-                            },
+                            shouldStartDragAndDrop = canAccept,
                             target = dropTarget,
                         ),
             ) {

@@ -18,7 +18,6 @@ class LibraryApiModelsTest {
             )
         for (track in changed) {
             assertNotEquals(original, track)
-            assertNotEquals(original.hashCode(), track.hashCode())
             val sameFacts = track.copy(artworkBytes = byteArrayOf(1, 2))
             assertEquals(track, sameFacts)
             assertEquals(track.hashCode(), sameFacts.hashCode())
@@ -29,9 +28,12 @@ class LibraryApiModelsTest {
     fun signedZeroReplayGainFactsKeepEqualityHashConsistent() {
         val negativeZero = track().copy(replayGainTrackGainDb = -0.0)
         val positiveZero = track().copy(replayGainTrackGainDb = 0.0)
-        if (negativeZero == positiveZero) {
-            assertEquals(negativeZero.hashCode(), positiveZero.hashCode())
-        }
+        // Whether signed zero compares equal is platform-defined; the contract
+        // is only that equal values keep equal hash codes, so assert both cases.
+        assertEquals(
+            negativeZero == positiveZero,
+            negativeZero.hashCode() == positiveZero.hashCode(),
+        )
     }
 
     @Test

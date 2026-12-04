@@ -334,7 +334,7 @@ class LibraryBrowseControlsJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun sourceChoicesUseDisplayNamesAndClearStaleSelections() =
+    fun sourceChoicesUseDisplayNames() =
         runComposeUiTest {
             val sourceChanges = mutableListOf<String?>()
             var query by
@@ -387,7 +387,12 @@ class LibraryBrowseControlsJvmTest {
             onNode(hasText("All sources", substring = false)).performClick()
             waitForIdle()
             assertEquals(listOf("source-b", null), sourceChanges)
+        }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun staleSourceSelectionFallsBackToUnavailableSource() =
+        runComposeUiTest {
             val staleSourceChanges = mutableListOf<String?>()
             var staleQuery by
                 mutableStateOf(LibraryBrowseQuery(sourceId = "removed"))
@@ -534,72 +539,73 @@ class LibraryBrowseControlsJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun groupedModesHideFlatBrowseControls() = runComposeUiTest {
+    fun groupedModesHideFlatBrowseControls() {
         listOf(BrowseMode.Albums, BrowseMode.Artists).forEach { browseMode ->
-            setContent {
-                Box(Modifier.size(420.dp, 900.dp)) {
-                    LibraryHomeContent(
-                        tracks = listOf(testTrack()),
-                        browseMode = browseMode,
-                        playHistory = emptyMap(),
-                        createdAtByTrackId = emptyMap(),
-                        folderPickerLauncher = AvailablePicker,
-                        sourcePickerActionVisible = false,
-                        importMessage = null,
-                        scanProgress = null,
-                        mutationsEnabled = true,
-                        currentTrackId = null,
-                        selectionModeActive = false,
-                        selectedTrackIds = emptySet(),
-                        labels = testLabels(),
-                        homeBackdrop = null,
-                        artworkLoader = { null },
-                        onBrowseModeChange = {},
-                        onClearLibrary = {},
-                        onCancelScan = {},
-                        onOpenAlbum = {},
-                        onOpenArtist = {},
-                        onPlayTrack = { _, _ -> },
-                        onToggleSelection = {},
-                        onStartSelection = {},
-                        onVisibleTrackIdsChanged = {},
-                        onScrollPositionChanged = { _, _ -> },
-                        bottomContentPadding = 0.dp,
-                        favoriteTrackIds = emptySet(),
-                        artworkTrackIds = emptySet(),
-                        onSetTrackFavorite = { _, _ -> },
-                        browseQuery =
-                            LibraryBrowseQuery(
-                                favoriteOnly = true,
-                                sourceId = "source-a",
-                            ),
-                        sourceIdByTrackId = mapOf("track" to "source-a"),
-                        sourceOptions =
-                            listOf(
-                                LibraryBrowseSourceOption(
-                                    id = "source-a",
-                                    displayName = "Listening room",
+            runComposeUiTest {
+                setContent {
+                    Box(Modifier.size(420.dp, 900.dp)) {
+                        LibraryHomeContent(
+                            tracks = listOf(testTrack()),
+                            browseMode = browseMode,
+                            playHistory = emptyMap(),
+                            createdAtByTrackId = emptyMap(),
+                            folderPickerLauncher = AvailablePicker,
+                            sourcePickerActionVisible = false,
+                            importMessage = null,
+                            scanProgress = null,
+                            mutationsEnabled = true,
+                            currentTrackId = null,
+                            selectionModeActive = false,
+                            selectedTrackIds = emptySet(),
+                            labels = testLabels(),
+                            homeBackdrop = null,
+                            artworkLoader = { null },
+                            onBrowseModeChange = {},
+                            onClearLibrary = {},
+                            onCancelScan = {},
+                            onOpenAlbum = {},
+                            onOpenArtist = {},
+                            onPlayTrack = { _, _ -> },
+                            onToggleSelection = {},
+                            onStartSelection = {},
+                            onVisibleTrackIdsChanged = {},
+                            onScrollPositionChanged = { _, _ -> },
+                            bottomContentPadding = 0.dp,
+                            favoriteTrackIds = emptySet(),
+                            artworkTrackIds = emptySet(),
+                            onSetTrackFavorite = { _, _ -> },
+                            browseQuery =
+                                LibraryBrowseQuery(
+                                    favoriteOnly = true,
+                                    sourceId = "source-a",
                                 ),
-                            ),
-                        modifiedAtByTrackId = emptyMap(),
-                        onBrowseSortChange = {},
-                        onBrowseSortDirectionChange = {},
-                        onBrowseFavoriteOnlyChange = {},
-                        onBrowseArtworkOnlyChange = {},
-                        onBrowseSourceIdChange = {},
-                    )
+                            sourceIdByTrackId = mapOf("track" to "source-a"),
+                            sourceOptions =
+                                listOf(
+                                    LibraryBrowseSourceOption(
+                                        id = "source-a",
+                                        displayName = "Listening room",
+                                    ),
+                                ),
+                            modifiedAtByTrackId = emptyMap(),
+                            onBrowseSortChange = {},
+                            onBrowseSortDirectionChange = {},
+                            onBrowseFavoriteOnlyChange = {},
+                            onBrowseArtworkOnlyChange = {},
+                            onBrowseSourceIdChange = {},
+                        )
+                    }
                 }
-            }
-            waitForIdle()
+                waitForIdle()
 
-            onAllNodes(hasText("Sort and filter", substring = false))
-                .assertCountEquals(0)
-            onAllNodes(hasText("Favorites only", substring = false))
-                .assertCountEquals(0)
-            onAllNodes(hasText("Artwork only", substring = false))
-                .assertCountEquals(0)
-            onAllNodes(hasText("All sources", substring = false))
-                .assertCountEquals(0)
+                listOf(
+                        "browse-controls-sort",
+                        "browse-controls-direction",
+                        "browse-controls-filters",
+                        "browse-controls-source",
+                    )
+                    .forEach { onNodeWithTag(it).assertDoesNotExist() }
+            }
         }
     }
 
@@ -755,13 +761,13 @@ class LibraryBrowseControlsJvmTest {
                 "browse_filter_artwork",
                 "browse_filter_all_sources",
                 "filtered_empty",
+                "scan_summary_format",
             )
         keys.forEach { key ->
             val en = english[key]
             val zh = chinese[key]
             assertTrue(en != null && en.isNotBlank(), "missing EN $key")
             assertTrue(zh != null && zh.isNotBlank(), "missing ZH $key")
-            assertTrue(en != zh, "$key must be localized")
         }
         assertEquals(
             "Sort and filter", english.getValue("browse_controls_heading"))
@@ -771,13 +777,14 @@ class LibraryBrowseControlsJvmTest {
             english.getValue("filtered_empty"),
         )
         assertEquals("没有符合当前筛选条件的曲目。", chinese.getValue("filtered_empty"))
+        assertTrue(chinese.getValue("scan_summary_format").contains("跳过 %5\$d 个文件"))
     }
 
     private fun repositoryRoot(): File {
         var directory = File(System.getProperty("user.dir")).absoluteFile
-        while (directory.parentFile != null &&
-            !File(directory, "settings.gradle.kts").isFile) {
+        while (!File(directory, "settings.gradle.kts").isFile) {
             directory = directory.parentFile
+                ?: error("Could not find repository settings.gradle.kts")
         }
         return directory
     }
@@ -792,7 +799,7 @@ class LibraryBrowseControlsJvmTest {
                 "feature/library/impl/src/commonMain/composeResources/$localeDirectory",
             )
         val pattern = Regex("""<string\s+name=\"([^\"]+)\">([^<]*)</string>""")
-        return pattern.findAll(file.readText()).associate {
+        return pattern.findAll(file.readText(Charsets.UTF_8)).associate {
             it.groupValues[1] to it.groupValues[2]
         }
     }

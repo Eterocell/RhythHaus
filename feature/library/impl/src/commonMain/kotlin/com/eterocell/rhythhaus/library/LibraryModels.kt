@@ -29,6 +29,5 @@ data class ScanProgress(
     val session: ScanSession? = null,
     val latestItem: String? = null,
 ) {
-    val isActive: Boolean =
-        session?.status in setOf(ScanStatus.Scanning, ScanStatus.Cancelling)
+    val isActive: Boolean = session?.status?.isActive == true
 }

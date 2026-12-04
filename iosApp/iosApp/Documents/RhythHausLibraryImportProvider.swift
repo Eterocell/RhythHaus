@@ -42,7 +42,7 @@ final class RhythHausLibraryImportProvider: NSObject, IOSLibraryImportProvider {
     override convenience init() {
         self.init(
             operations: FileManagerLibraryImportFileOperations(),
-            presenterProvider: { RhythHausViewControllerRegistry.presenter }
+            presenterProvider: { RhythHausViewControllerRegistry.resolvedPresenter() }
         )
     }
 
@@ -50,8 +50,22 @@ final class RhythHausLibraryImportProvider: NSObject, IOSLibraryImportProvider {
 
     func importAudio(destinationPath: String, completion: IOSLibraryImportCompletion) {
         runOnMain {
+            // Weak: the operation state stores this closure, and a strong
+            // capture would form a self -> operationState -> closure -> self
+            // cycle that only a terminal outcome breaks.
             guard
-                self.operationState.begin(completion: { outcome in
+                self.operationState.begin(completion: { [weak self] outcome in
+                    guard let self else {
+                        completion.complete(
+                            status: IOSLibraryImportStatus.shared.FAILURE,
+                            imported: 0,
+                            duplicates: 0,
+                            unsupported: 0,
+                            failed: 0,
+                            message: "Library import provider was released"
+                        )
+                        return
+                    }
                     self.deliver(outcome, to: completion)
                 })
             else {

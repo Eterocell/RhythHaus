@@ -14,6 +14,15 @@ public enum class ScanStatus {
     Cancelled,
     /** A scan failed. */
     Failed,
+    ;
+
+    /** Whether this status belongs to a scan that is still running. */
+    public val isActive: Boolean
+        get() = this == Scanning || this == Cancelling
+
+    /** Whether this status ends a scan. */
+    public val isTerminal: Boolean
+        get() = this == Completed || this == Cancelled || this == Failed
 }
 
 /** Bounded, non-destructive explanation of a completed scan's changes. */

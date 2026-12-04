@@ -6,12 +6,15 @@
     <string name="artist_artwork">艺术家封面</string>
     <string name="album_accessibility_format">专辑 %1$s</string>
     <string name="artist_accessibility_format">艺术家 %1$s</string>
-    <string name="album_track_count_format">%1$d 张专辑 · %2$d 首曲目</string>
-    <string name="track_count_format">%1$d 首曲目</string>
+    <string name="album_track_count_format">%1$s · %2$s</string>
+    <plurals name="track_count_format"><item quantity="other">%1$d 首曲目</item></plurals>
+    <plurals name="album_count"><item quantity="other">%1$d 张专辑</item></plurals>
+    <plurals name="folder_count"><item quantity="other">%1$d 个文件夹</item></plurals>
+    <plurals name="file_count"><item quantity="other">%1$d 个文件</item></plurals>
     <string name="track_more_actions_format">%1$s 的更多操作</string>
-    <string name="album_detail_subtitle_format">%1$d 首曲目 · %2$s</string>
-    <string name="artist_detail_subtitle_format">%1$d 张专辑 · %2$d 首曲目</string>
-    <string name="artist_album_tracks_format">%1$s · %2$d 首曲目</string>
+    <string name="album_detail_subtitle_format">%1$s · %2$s</string>
+    <string name="artist_detail_subtitle_format">%1$s · %2$s</string>
+    <string name="artist_album_tracks_format">%1$s · %2$s</string>
     <string name="browse_mode_albums">专辑</string>
     <string name="browse_mode_artists">艺术家</string>
     <string name="browse_mode_songs">歌曲</string>
@@ -69,14 +72,14 @@
     <string name="browse_source_format">来源 %1$s</string>
     <string name="filtered_empty">没有符合当前筛选条件的曲目。</string>
     <string name="scanning">扫描中…</string>
-    <string name="scan_progress_format">%1$d 个文件夹 • %2$d 个文件 • %3$d 首曲目</string>
+    <string name="scan_progress_format">%1$s • %2$s • %3$s</string>
     <string name="import_card_title">添加音乐文件夹</string>
     <string name="import_card_title_with_tracks">管理音乐文件夹</string>
     <string name="import_card_description">选择此设备上的音乐文件夹或来源，以构建本地资料库。</string>
     <string name="scan_completed">扫描完成</string>
     <string name="scan_cancelled">扫描已取消</string>
     <string name="scan_failed">扫描失败</string>
-    <string name="scan_summary_format">%1$d 个文件夹 • %2$d 个文件 • 新增 %3$d 首 • 更新 %4$d 首 • 跳过 %5$d 个</string>
+    <string name="scan_summary_format">%1$d 个文件夹 • %2$d 个文件 • 新增 %3$d 首 • 更新 %4$d 首 • 跳过 %5$d 个文件</string>
     <string name="rescan">重新扫描</string>
     <string name="retry_scan">重试扫描</string>
     <string name="remove_missing">移除缺失文件</string>

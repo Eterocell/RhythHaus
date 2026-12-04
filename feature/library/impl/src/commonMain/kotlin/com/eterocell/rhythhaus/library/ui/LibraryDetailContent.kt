@@ -17,9 +17,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.eterocell.rhythhaus.Track
 import com.eterocell.rhythhaus.theme.HausColors
 import com.eterocell.rhythhaus.theme.HausShapes
@@ -143,21 +145,17 @@ public fun DrillDownView(
             is LibraryDetailSummary.Album ->
                 stringResource(
                     Res.string.album_detail_subtitle_format,
-                    summary.trackCount,
+                    trackCountString(summary.trackCount),
                     summary.artist ?: stringResource(Res.string.unknown_artist))
             is LibraryDetailSummary.Artist ->
                 stringResource(
                     Res.string.artist_detail_subtitle_format,
-                    summary.albumCount,
-                    summary.trackCount)
+                    albumCountString(summary.albumCount),
+                    trackCountString(summary.trackCount))
         }
-    var selectedTrackId by
-        remember(tracks) {
-            mutableStateOf(currentTrackId ?: tracks.firstOrNull()?.id)
-        }
-    LaunchedEffect(currentTrackId) {
-        currentTrackId?.let { selectedTrackId = it }
-    }
+    val latestScrollPositionChanged by rememberUpdatedState(onScrollPositionChanged)
+    val latestVisibleTrackIdsChanged by
+        rememberUpdatedState(onVisibleTrackIdsChanged)
 
     BoxWithConstraints(
         modifier =
@@ -177,15 +175,18 @@ public fun DrillDownView(
                 .value
         val artworkBytes =
             (topBarArtworkState as? TrackArtworkLoadState.Available)?.bytes
-        LaunchedEffect(
-            listState.firstVisibleItemIndex,
-            listState.firstVisibleItemScrollOffset) {
-                onScrollPositionChanged(
-                    listState.firstVisibleItemIndex,
-                    listState.firstVisibleItemScrollOffset)
-            }
+        LaunchedEffect(listState) {
+            snapshotFlow {
+                    listState.firstVisibleItemIndex to
+                        listState.firstVisibleItemScrollOffset
+                }
+                .distinctUntilChanged()
+                .collect { (index, offset) ->
+                    latestScrollPositionChanged(index, offset)
+                }
+        }
         LaunchedEffect(tracks) {
-            onVisibleTrackIdsChanged(tracks.map { it.id })
+            latestVisibleTrackIdsChanged(tracks.map { it.id })
         }
         Box(
             modifier =
@@ -254,27 +255,30 @@ public fun DrillDownView(
                             SectionLabel(title = subtitle, subtitle = null)
                         }
                         items(tracks, key = { it.id }) { track ->
-                            DrillDownTrackRow(
-                                track = track,
-                                isNowPlaying = track.id == selectedTrackId,
-                                selectionModeActive = selectionModeActive,
-                                isSelected = track.id in selectedTrackIds,
-                                onSelected = { selectedTrackId = track.id },
-                                orderedTracks = tracks,
-                                labels = labels,
-                                artworkLoader = artworkLoader,
-                                onPlayTrack = onPlayTrack,
-                                onToggleSelection = onToggleSelection,
-                                onStartSelection = onStartSelection,
-                                favorite = track.id in favoriteTrackIds,
-                                onSetFavorite = { favorite ->
-                                    onSetTrackFavorite(track.id, favorite)
-                                },
-                                onEditMetadata =
-                                    onEditTrackMetadata?.let { edit ->
-                                        { edit(track.id) }
+                            key(selectionPage) {
+                                DrillDownTrackRow(
+                                    track = track,
+                                    isNowPlaying =
+                                        currentTrackId != null &&
+                                            track.id == currentTrackId,
+                                    selectionModeActive = selectionModeActive,
+                                    isSelected = track.id in selectedTrackIds,
+                                    orderedTracks = tracks,
+                                    labels = labels,
+                                    artworkLoader = artworkLoader,
+                                    onPlayTrack = onPlayTrack,
+                                    onToggleSelection = onToggleSelection,
+                                    onStartSelection = onStartSelection,
+                                    favorite = track.id in favoriteTrackIds,
+                                    onSetFavorite = { favorite ->
+                                        onSetTrackFavorite(track.id, favorite)
                                     },
-                            )
+                                    onEditMetadata =
+                                        onEditTrackMetadata?.let { edit ->
+                                            { edit(track.id) }
+                                        },
+                                )
+                            }
                         }
                     }
                 }
@@ -292,7 +296,6 @@ private fun DrillDownTrackRow(
     isNowPlaying: Boolean,
     selectionModeActive: Boolean,
     isSelected: Boolean,
-    onSelected: () -> Unit,
     orderedTracks: List<Track>,
     labels: LibrarySharedLabels,
     artworkLoader: suspend (String) -> ByteArray?,
@@ -311,7 +314,6 @@ private fun DrillDownTrackRow(
         labels = labels,
         artworkLoader = artworkLoader,
         onPlay = {
-            onSelected()
             dispatchDrillDownAction(
                 action = DrillDownAction.SelectTrack(track),
                 onPlayTrack = onPlayTrack,

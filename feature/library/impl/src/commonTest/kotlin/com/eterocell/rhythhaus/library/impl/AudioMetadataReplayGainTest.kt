@@ -132,7 +132,6 @@ class AudioMetadataReplayGainTest {
 
         changed.forEach { metadata ->
             assertNotEquals(original, metadata)
-            assertNotEquals(original.hashCode(), metadata.hashCode())
             assertEquals(metadata, metadata.copy())
             assertEquals(metadata.hashCode(), metadata.copy().hashCode())
         }

@@ -12,6 +12,9 @@ public data class TrackPlayHistory(
 
 /**
  * Stable persistence boundary for Library sources, tracks, artwork, and scans.
+ *
+ * Calls are synchronous and may block on database or platform I/O; callers are
+ * responsible for dispatching them off the main thread.
  */
 public interface LibraryRepository {
     /** Stores or updates a source. */
@@ -54,6 +57,10 @@ public interface LibraryRepository {
     /**
      * Atomically replaces corrections for an existing track; false for a
      * missing track.
+     * Text is trimmed and blank text inherits the scanned value. Non-null
+     * track and disc numbers must be positive; invalid numbers cause an
+     * [IllegalArgumentException] before any changes are made, even when the
+     * track is missing.
      */
     public fun setTrackMetadataOverride(
         trackId: String,

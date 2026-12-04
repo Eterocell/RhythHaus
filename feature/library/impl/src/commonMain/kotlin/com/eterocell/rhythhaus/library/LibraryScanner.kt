@@ -1,6 +1,7 @@
 package com.eterocell.rhythhaus.library
 
 import com.eterocell.rhythhaus.AudioSource
+import com.eterocell.rhythhaus.library.impl.AudioMetadata
 import com.eterocell.rhythhaus.library.impl.AudioMetadataReader
 import com.eterocell.rhythhaus.library.impl.PlatformAudioScanner
 import com.eterocell.rhythhaus.library.impl.PlatformScanEvent
@@ -135,6 +136,10 @@ class LibraryScanner(
                 session = session.cancelled()
             } else {
                 val completedAt = now()
+                val missingTracks =
+                    previousTracks.filter {
+                        it.sourceLocalKey !in observedKeys
+                    }
                 session =
                     session.copy(
                         status = ScanStatus.Completed,
@@ -144,18 +149,12 @@ class LibraryScanner(
                                 addedCount = addedCount,
                                 modifiedCount = modifiedCount,
                                 unchangedCount = unchangedCount,
-                                missingCount =
-                                    previousTracks.count {
-                                        it.sourceLocalKey !in observedKeys
-                                    },
+                                missingCount = missingTracks.size,
                                 addedDetails = addedDetails,
                                 modifiedDetails = modifiedDetails,
                                 missingDetails =
-                                    previousTracks
+                                    missingTracks
                                         .asSequence()
-                                        .filter {
-                                            it.sourceLocalKey !in observedKeys
-                                        }
                                         .take(SUMMARY_DETAIL_LIMIT)
                                         .map { it.sourceLocalKey }
                                         .toList(),
@@ -169,7 +168,7 @@ class LibraryScanner(
             session
         } catch (cancellation: CancellationException) {
             throw cancellation
-        } catch (throwable: Throwable) {
+        } catch (throwable: Exception) {
             session =
                 session.copy(
                     status = ScanStatus.Failed,
@@ -249,59 +248,71 @@ class LibraryScanner(
 }
 
 private const val SUMMARY_DETAIL_LIMIT = 100
+private const val MAX_STORED_LYRICS_BYTES = 512 * 1024
 
 private fun AudioScanCandidate.toLibraryTrack(
     scanId: String,
     timestamp: Long,
     trackId: String,
     metadataReader: AudioMetadataReader,
-): LibraryTrack {
-    val resolvedSource =
-        when (val source = metadataAudioSource) {
-            is AudioSource.FilePath ->
-                source.copy(path = resolvePathForMetadata(source.path))
-            is AudioSource.FileDescriptor -> source
-            is AudioSource.Uri -> source
-        }
-    val metadata =
-        try {
-            runCatching { metadataReader.read(resolvedSource) }.getOrNull()
-        } finally {
-            cleanupMetadataAudioSource?.invoke()
-        }
-    return LibraryTrack(
-        id = trackId,
-        sourceId = sourceId,
-        sourceLocalKey = sourceLocalKey,
-        audioSource = audioSource,
-        displayName = displayName,
-        title = metadata?.title ?: displayName.fallbackTitle(),
-        artist = metadata?.artist ?: "Local file",
-        album = metadata?.album ?: "Imported audio",
-        durationMillis = metadata?.durationMillis,
-        sizeBytes = sizeBytes,
-        modifiedAtEpochMillis = modifiedAtEpochMillis,
-        lastSeenScanId = scanId,
-        createdAtEpochMillis = timestamp,
-        updatedAtEpochMillis = timestamp,
-        trackNumber = metadata?.trackNumber,
-        discNumber = metadata?.discNumber,
-        artworkBytes = metadata?.artworkBytes,
-        artworkMimeType = metadata?.artworkMimeType,
-        replayGainTrackGainDb = metadata?.replayGainTrackGainDb,
-        replayGainTrackPeak = metadata?.replayGainTrackPeak,
-        replayGainAlbumGainDb = metadata?.replayGainAlbumGainDb,
-        replayGainAlbumPeak = metadata?.replayGainAlbumPeak,
-        lyrics =
-            sidecarLyrics
-                ?.trim()
-                ?.takeIf { it.isNotBlank() }
-                ?.takeIf { it.encodeToByteArray().size <= 512 * 1024 }
-                ?: metadata?.lyrics?.trim()?.takeIf {
-                    it.isNotBlank() && it.encodeToByteArray().size <= 512 * 1024
-                },
-        albumArtist = metadata?.albumArtist,
-    )
+): LibraryTrack =
+    try {
+        val resolvedSource =
+            when (val source = metadataAudioSource) {
+                is AudioSource.FilePath ->
+                    source.copy(path = resolvePathForMetadata(source.path))
+                is AudioSource.FileDescriptor -> source
+                is AudioSource.Uri -> source
+            }
+        val metadata = metadataReader.readOrNull(resolvedSource)
+        LibraryTrack(
+            id = trackId,
+            sourceId = sourceId,
+            sourceLocalKey = sourceLocalKey,
+            audioSource = audioSource,
+            displayName = displayName,
+            title = metadata?.title ?: displayName.fallbackTitle(),
+            artist = metadata?.artist ?: "Local file",
+            album = metadata?.album ?: "Imported audio",
+            durationMillis = metadata?.durationMillis,
+            sizeBytes = sizeBytes,
+            modifiedAtEpochMillis = modifiedAtEpochMillis,
+            lastSeenScanId = scanId,
+            createdAtEpochMillis = timestamp,
+            updatedAtEpochMillis = timestamp,
+            trackNumber = metadata?.trackNumber,
+            discNumber = metadata?.discNumber,
+            artworkBytes = metadata?.artworkBytes,
+            artworkMimeType = metadata?.artworkMimeType,
+            replayGainTrackGainDb = metadata?.replayGainTrackGainDb,
+            replayGainTrackPeak = metadata?.replayGainTrackPeak,
+            replayGainAlbumGainDb = metadata?.replayGainAlbumGainDb,
+            replayGainAlbumPeak = metadata?.replayGainAlbumPeak,
+            lyrics =
+                sidecarLyrics?.toStoredLyricsOrNull()
+                    ?: metadata?.lyrics?.toStoredLyricsOrNull(),
+            albumArtist = metadata?.albumArtist,
+        )
+    } finally {
+        cleanupMetadataAudioSource?.invoke()
+    }
+
+private fun AudioMetadataReader.readOrNull(source: AudioSource): AudioMetadata? =
+    try {
+        read(source)
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        null
+    }
+
+private fun String.toStoredLyricsOrNull(): String? {
+    val trimmed = trim()
+    if (trimmed.isEmpty()) return null
+    if (trimmed.length > MAX_STORED_LYRICS_BYTES) return null
+    return trimmed.takeIf {
+        it.encodeToByteArray().size <= MAX_STORED_LYRICS_BYTES
+    }
 }
 
 private fun String.fallbackTitle(): String =

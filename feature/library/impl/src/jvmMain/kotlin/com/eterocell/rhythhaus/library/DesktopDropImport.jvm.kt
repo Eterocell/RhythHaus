@@ -37,7 +37,12 @@ public actual fun validateDesktopDrop(
                 )
             continue
         }
-        val file = runCatching { File(rawPath).canonicalFile }.getOrNull()
+        val file =
+            try {
+                File(rawPath).canonicalFile
+            } catch (_: Exception) {
+                null
+            }
         if (file == null) {
             failures +=
                 DesktopDropFailure(
@@ -162,7 +167,7 @@ private fun droppedFilesSource(
     files: List<File>,
     createdAtEpochMillis: Long,
 ): LibrarySource {
-    val canonicalPaths = files.map(File::getCanonicalPath)
+    val canonicalPaths = files.map { it.path }
     val identityPaths = canonicalPaths.sorted()
     val digest =
         MessageDigest.getInstance("SHA-256")

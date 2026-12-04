@@ -127,7 +127,6 @@ import rhythhaus.feature.library.generated.resources.scan_report_empty
 import rhythhaus.feature.library.generated.resources.scan_report_error_format
 import rhythhaus.feature.library.generated.resources.scan_summary_format
 import rhythhaus.feature.library.generated.resources.scanning
-import rhythhaus.feature.library.generated.resources.track_count_format
 import rhythhaus.feature.library.generated.resources.track_more_actions_format
 import rhythhaus.feature.library.generated.resources.view_scan_report
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -198,6 +197,9 @@ internal fun ImportAudioCard(
     labels: LibrarySharedLabels,
     onClearLibrary: () -> Unit,
 ) {
+    val pickerLabel =
+        if (folderPickerLauncher.isAvailable) labels.addMusicFolder
+        else labels.folderPickerUnavailable
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = HausShapes.group,
@@ -227,7 +229,7 @@ internal fun ImportAudioCard(
                 enabled = folderPickerLauncher.isAvailable && mutationsEnabled,
                 modifier =
                     Modifier.fillMaxWidth().height(48.dp).semantics {
-                        contentDescription = labels.addMusicFolder
+                        contentDescription = pickerLabel
                     },
                 cornerRadius = HausShapes.control,
                 colors =
@@ -241,8 +243,7 @@ internal fun ImportAudioCard(
                     ),
             ) {
                 Text(
-                    if (folderPickerLauncher.isAvailable) labels.addMusicFolder
-                    else labels.folderPickerUnavailable,
+                    pickerLabel,
                     style = HausTypography.secondary,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -357,7 +358,6 @@ public fun TrackRow(
     onEditMetadata: (() -> Unit)? = null,
 ) {
     val selectTrackContentDescription = labels.selectTrack(track.title)
-    var moreActionsExpanded by remember(track.id) { mutableStateOf(false) }
     fun activate(gesture: TrackRowGesture) {
         when (trackRowActivation(selectionModeActive, gesture)) {
             TrackRowActivation.Play -> onPlay()
@@ -397,6 +397,9 @@ public fun TrackRow(
         },
         trailing = {
             if (!selectionModeActive || onEditMetadata != null) {
+                var moreActionsExpanded by remember(track.id, selectionModeActive) {
+                    mutableStateOf(false)
+                }
                 val moreLabel =
                     stringResource(
                         Res.string.track_more_actions_format,
@@ -1173,10 +1176,9 @@ internal fun AlbumCard(
                         stringResource(
                             Res.string.artist_album_tracks_format,
                             album.artist,
-                            album.tracks.size)
+                            trackCountString(album.tracks.size))
                     else
-                        stringResource(
-                            Res.string.track_count_format, album.tracks.size),
+                        trackCountString(album.tracks.size),
                 color = HausColors.current.textSecondary,
                 style = HausTypography.label,
                 maxLines = 1,
@@ -1257,8 +1259,8 @@ internal fun ArtistRow(
                     text =
                         stringResource(
                             Res.string.album_track_count_format,
-                            artist.albumCount,
-                            artist.tracks.size),
+                            albumCountString(artist.albumCount),
+                            trackCountString(artist.tracks.size)),
                     color = HausColors.current.textSecondary,
                     style = HausTypography.secondary,
                     maxLines = 1,
@@ -1303,9 +1305,9 @@ public fun ScanningCard(
             Text(
                 stringResource(
                     Res.string.scan_progress_format,
-                    foldersVisited,
-                    filesVisited,
-                    tracksAdded),
+                    folderCountString(foldersVisited),
+                    fileCountString(filesVisited),
+                    trackCountString(tracksAdded)),
                 style = HausTypography.label,
                 color = HausColors.current.textPrimary.copy(alpha = 0.7f))
             if (!latestItem.isNullOrBlank()) {

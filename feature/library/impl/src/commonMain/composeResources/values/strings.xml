@@ -6,12 +6,15 @@
     <string name="artist_artwork">Artist artwork</string>
     <string name="album_accessibility_format">Album %1$s</string>
     <string name="artist_accessibility_format">Artist %1$s</string>
-    <string name="album_track_count_format">%1$d albums · %2$d tracks</string>
-    <string name="track_count_format">%1$d tracks</string>
+    <string name="album_track_count_format">%1$s · %2$s</string>
+    <plurals name="track_count_format"><item quantity="one">%1$d track</item><item quantity="other">%1$d tracks</item></plurals>
+    <plurals name="album_count"><item quantity="one">%1$d album</item><item quantity="other">%1$d albums</item></plurals>
+    <plurals name="folder_count"><item quantity="one">%1$d folder</item><item quantity="other">%1$d folders</item></plurals>
+    <plurals name="file_count"><item quantity="one">%1$d file</item><item quantity="other">%1$d files</item></plurals>
     <string name="track_more_actions_format">More actions for %1$s</string>
-    <string name="album_detail_subtitle_format">%1$d tracks · %2$s</string>
-    <string name="artist_detail_subtitle_format">%1$d albums · %2$d tracks</string>
-    <string name="artist_album_tracks_format">%1$s · %2$d tracks</string>
+    <string name="album_detail_subtitle_format">%1$s · %2$s</string>
+    <string name="artist_detail_subtitle_format">%1$s · %2$s</string>
+    <string name="artist_album_tracks_format">%1$s · %2$s</string>
     <string name="browse_mode_albums">Albums</string>
     <string name="browse_mode_artists">Artists</string>
     <string name="browse_mode_songs">Songs</string>
@@ -69,7 +72,7 @@
     <string name="browse_source_format">Source %1$s</string>
     <string name="filtered_empty">No tracks match the current filters.</string>
     <string name="scanning">Scanning…</string>
-    <string name="scan_progress_format">%1$d folders • %2$d files • %3$d tracks</string>
+    <string name="scan_progress_format">%1$s • %2$s • %3$s</string>
     <string name="import_card_title">Add music folder</string>
     <string name="import_card_title_with_tracks">Manage music folders</string>
     <string name="import_card_description">Choose a music folder or source on this device to build your local library.</string>

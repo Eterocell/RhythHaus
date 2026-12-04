@@ -67,6 +67,12 @@ class InMemoryLibraryRepository : LibraryRepository {
                     it.sourceLocalKey == track.sourceLocalKey
             }
         return if (existing == null) {
+            require(tracks[track.id]?.let {
+                it.sourceId == track.sourceId &&
+                    it.sourceLocalKey == track.sourceLocalKey
+            } != false) {
+                "Track id ${track.id} already belongs to another track"
+            }
             tracks[track.id] = track
             TrackUpsertResult.Added
         } else {
@@ -92,8 +98,12 @@ class InMemoryLibraryRepository : LibraryRepository {
     }
 
     /** Returns all tracks sorted by title, then artist. */
-    override fun tracks(): List<LibraryTrack> =
+    override fun tracks(): List<LibraryTrack> = projectedTracks(null)
+
+    private fun projectedTracks(sourceId: String?): List<LibraryTrack> =
         tracks.values
+            .asSequence()
+            .filter { sourceId == null || it.sourceId == sourceId }
             .map { track ->
                 metadataOverrides[track.id]?.applyTo(track) ?: track
             }
@@ -102,6 +112,7 @@ class InMemoryLibraryRepository : LibraryRepository {
                     .thenBy { it.artist.lowercase() },
             )
             .map { it.withoutArtwork() }
+            .toList()
 
     override fun metadataForTrack(trackId: String): TrackMetadataEditorData? =
         tracks[trackId]?.let { track ->
@@ -160,7 +171,7 @@ class InMemoryLibraryRepository : LibraryRepository {
      * @param sourceId the owning source identifier.
      */
     override fun tracksForSource(sourceId: String): List<LibraryTrack> =
-        tracks().filter { it.sourceId == sourceId }
+        projectedTracks(sourceId)
 
     /**
      * Returns artwork for the given track, if stored.
@@ -299,11 +310,7 @@ class InMemoryLibraryRepository : LibraryRepository {
 
     override fun latestTerminalScanSession(): ScanSession? =
         scanSessions.values
-            .filter {
-                it.status == ScanStatus.Completed ||
-                    it.status == ScanStatus.Cancelled ||
-                    it.status == ScanStatus.Failed
-            }
+            .filter { it.status.isTerminal }
             .maxWithOrNull(scanSessionTerminalComparator)
 
     override fun latestCompletedScanSession(): ScanSession? =

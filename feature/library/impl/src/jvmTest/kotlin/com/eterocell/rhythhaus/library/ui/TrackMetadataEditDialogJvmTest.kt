@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,15 +18,29 @@ import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.TrackMetadataEditorData
 import com.eterocell.rhythhaus.library.TrackMetadataOverride
 import java.util.Locale
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 @OptIn(ExperimentalTestApi::class)
 class TrackMetadataEditDialogJvmTest {
+    private var previousLocale: Locale? = null
+
+    @BeforeTest
+    fun setEnglishLocale() {
+        previousLocale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+    }
+
+    @AfterTest
+    fun restoreLocale() {
+        previousLocale?.let(Locale::setDefault)
+    }
+
     @Test
     fun restoreAllChangesOnlyTheDraftUntilSave() = runComposeUiTest {
-        Locale.setDefault(Locale.ENGLISH)
         var draft by
             mutableStateOf(
                 TrackMetadataDraft(
@@ -43,7 +60,6 @@ class TrackMetadataEditDialogJvmTest {
     @Test
     fun invalidNumberExplainsFailureAndPreventsPersistence() =
         runComposeUiTest {
-            Locale.setDefault(Locale.ENGLISH)
             var saved: TrackMetadataOverride? = null
             setContent {
                 TrackMetadataEditDialog(
@@ -58,13 +74,18 @@ class TrackMetadataEditDialogJvmTest {
             onNodeWithText(
                     "Track and disc numbers must be positive whole numbers.")
                 .assertExists()
+            onNodeWithTag("metadata-track-number").assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.Error,
+                    "Track and disc numbers must be positive whole numbers."))
+            onNodeWithTag("metadata-disc-number").assert(
+                SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
             onNodeWithTag("metadata-save").assertIsNotEnabled()
             assertNull(saved)
         }
 
     @Test
     fun cancelDismissesEditedDraftWithoutSaving() = runComposeUiTest {
-        Locale.setDefault(Locale.ENGLISH)
         var draft by mutableStateOf(TrackMetadataDraft(title = "Unsaved title"))
         var saved: TrackMetadataOverride? = null
         var dismissals = 0

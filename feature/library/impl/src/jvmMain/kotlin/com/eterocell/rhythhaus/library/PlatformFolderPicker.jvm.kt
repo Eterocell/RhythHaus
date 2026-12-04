@@ -5,10 +5,10 @@ import androidx.compose.runtime.remember
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
+import java.util.Properties
 import org.jetbrains.compose.resources.stringResource
 import rhythhaus.feature.library.generated.resources.Res
 import rhythhaus.feature.library.generated.resources.folder_picker_error_select
-import rhythhaus.feature.library.generated.resources.folder_picker_no_folder_selected
 
 /**
  * Creates the JVM native folder picker launcher.
@@ -22,11 +22,9 @@ import rhythhaus.feature.library.generated.resources.folder_picker_no_folder_sel
 public fun rememberJvmPlatformFolderPickerLauncher(
     onResult: (PlatformFolderPickResult) -> Unit,
 ): PlatformFolderPickerLauncher {
-    val noFolderSelectedMessage =
-        stringResource(Res.string.folder_picker_no_folder_selected)
     val couldNotSelectMessage =
         stringResource(Res.string.folder_picker_error_select)
-    return remember(onResult) {
+    return remember(onResult, couldNotSelectMessage) {
         object : PlatformFolderPickerLauncher {
             override val isAvailable: Boolean = true
             override val supportsAdditionalSources: Boolean = true
@@ -36,56 +34,61 @@ public fun rememberJvmPlatformFolderPickerLauncher(
             override fun launchForRecovery(sourceId: String) = launch(sourceId)
 
             private fun launch(recoverySourceId: String?) {
-                val result = runCatching {
-                    openNativeFolderDialog()
-                }
-                    .fold(
-                        onSuccess = { folder ->
-                            if (folder == null) {
-                                PlatformFolderPickResult.Unavailable(
-                                    noFolderSelectedMessage)
-                            } else {
+                val result =
+                    runCatching {
+                        when (val folder = openNativeFolderDialog()) {
+                            null -> PlatformFolderPickResult.Cancelled
+                            else ->
                                 PlatformFolderPickResult.Success(
                                     folder.toJvmFolderSource(),
                                     recoverySourceId = recoverySourceId,
                                 )
-                            }
-                        },
-                        onFailure = {
+                        }
+                    }
+                        .getOrElse { throwable ->
                             PlatformFolderPickResult.Failure(
-                                message = couldNotSelectMessage)
-                        },
-                    )
+                                message = couldNotSelectMessage,
+                                cause =
+                                    throwable.message
+                                        ?: throwable::class.simpleName,
+                            )
+                        }
                 onResult(result)
             }
         }
     }
 }
 
-private fun openNativeFolderDialog(initialDirectory: String? = null): File? {
-    System.setProperty("apple.awt.fileDialogForDirectories", "true")
-    val dialog =
-        FileDialog(null as Frame?, "Choose music folder", FileDialog.LOAD)
-            .apply {
-                directory = initialDirectory ?: System.getProperty("user.home")
-            }
-    return try {
-        dialog.isVisible = true
-        val selected =
-            dialog.files?.firstOrNull()
-                ?: dialog.file?.let { File(dialog.directory ?: "", it) }
-        selected?.takeIf { it.isDirectory }
-    } finally {
-        System.setProperty("apple.awt.fileDialogForDirectories", "false")
-        dialog.dispose()
+internal fun <T> withDirectoryFileDialogMode(
+    properties: Properties = System.getProperties(),
+    block: () -> T,
+): T = withJvmFileDialogMode(directories = true, properties, block)
+
+private fun openNativeFolderDialog(): File? =
+    withDirectoryFileDialogMode {
+        val dialog =
+            FileDialog(null as Frame?, "Choose music folder", FileDialog.LOAD)
+                .apply {
+                    directory = System.getProperty("user.home")
+                }
+        try {
+            dialog.isVisible = true
+            val selected =
+                dialog.files?.firstOrNull()
+                    ?: dialog.file?.let { File(dialog.directory ?: "", it) }
+            selected?.takeIf { it.isDirectory }
+        } finally {
+            dialog.dispose()
+        }
     }
-}
 
 private fun File.toJvmFolderSource(): LibrarySource =
-    LibrarySource(
-        id = jvmFolderSourceId(canonicalPath),
-        platformKind = LibraryPlatformKind.JvmFolder,
-        displayName = name.ifBlank { canonicalPath },
-        handle = canonicalPath,
-        createdAtEpochMillis = System.currentTimeMillis(),
-    )
+    canonicalPath.let { canonical ->
+        LibrarySource(
+            id = jvmFolderSourceId(canonical),
+            platformKind = LibraryPlatformKind.JvmFolder,
+            displayName = name.ifBlank { canonical },
+            handle = canonical,
+            createdAtEpochMillis = System.currentTimeMillis(),
+        )
+    }

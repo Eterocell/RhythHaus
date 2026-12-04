@@ -38,19 +38,16 @@ class AndroidSafSourceAccess(
         }
         if (source.platformKind != LibraryPlatformKind.AndroidSafTree)
             return LibrarySourceAccessStatus.LostAccess
-        val hasPersistedPermission =
-            context.contentResolver.persistedUriPermissions.any { permission ->
-                permission.isReadPermission &&
-                    permission.uri.toString() == source.handle
-            }
-        return if (hasPersistedPermission ||
-            DocumentFile.fromTreeUri(context, Uri.parse(source.handle))
-                ?.canRead() == true) {
-            LibrarySourceAccessStatus.Available
-        } else {
-            LibrarySourceAccessStatus.LostAccess
+        val rootUri = Uri.parse(source.handle)
+        return safTreeAccessStatus(hasPersistedTreeReadPermission(rootUri)) {
+            DocumentFile.fromTreeUri(context, rootUri)?.canRead() == true
         }
     }
+
+    private fun hasPersistedTreeReadPermission(uri: Uri): Boolean =
+        context.contentResolver.persistedUriPermissions.any { permission ->
+            permission.isReadPermission && permission.uri == uri
+        }
 
     /**
      * Releases access held for the given source.
@@ -82,14 +79,17 @@ class AndroidSafSourceAccess(
             require(source.platformKind == LibraryPlatformKind.AndroidSafTree) {
                 "AndroidSafSourceAccess can only scan AndroidSafTree sources"
             }
-            removeLegacyPersistentMetadataCache(source)
             val rootUri = Uri.parse(source.handle)
+            require(hasPersistedTreeReadPermission(rootUri)) {
+                "No persisted read access to SAF tree: ${source.displayName}"
+            }
             val root =
                 DocumentFile.fromTreeUri(context, rootUri)
                     ?: error("Cannot open SAF tree: ${source.handle}")
             require(root.canRead()) {
                 "No read access to SAF tree: ${source.displayName}"
             }
+            removeLegacyPersistentMetadataCache(source)
             val rootEntry =
                 SafEntry(
                     documentId = DocumentsContract.getTreeDocumentId(rootUri),
@@ -107,6 +107,16 @@ class AndroidSafSourceAccess(
             )
         }
 }
+
+internal inline fun safTreeAccessStatus(
+    hasPersistedReadPermission: Boolean,
+    canReadRoot: () -> Boolean,
+): LibrarySourceAccessStatus =
+    if (hasPersistedReadPermission && canReadRoot()) {
+        LibrarySourceAccessStatus.Available
+    } else {
+        LibrarySourceAccessStatus.LostAccess
+    }
 
 private fun hasMediaStoreAudioPermission(context: Context): Boolean {
     val permission =
@@ -275,22 +285,10 @@ internal data class SafEntry(
     val lastModifiedEpochMillis: Long? = null,
 )
 
-/** Readable Android file descriptor with its owning close action. */
-internal class SafFileDescriptor(
-    val fd: Int,
-    private val onClose: () -> Unit,
-) {
-    /** Releases this descriptor. */
-    fun close() = onClose()
-}
-
 /** Directory enumeration and document reads required by a SAF tree scan. */
 internal interface SafTreeReader {
     /** Lists [directory] exactly once, returning cached name/type snapshots. */
     fun children(directory: SafEntry): List<SafEntry>
-
-    /** Opens a readable metadata descriptor for [entry], if accessible. */
-    fun openMetadataDescriptor(entry: SafEntry): SafFileDescriptor?
 
     /**
      * Reads at most `maxBytes + 1` bytes of [entry], or null when unreadable.
@@ -374,23 +372,18 @@ private fun safFileEvent(
     val name = pathSegments.lastOrNull() ?: entry.name
     val key = pathSegments.sourceLocalKey().ifBlank { entry.uri }
     val displayPath = pathSegments.joinToString("/").ifBlank { name }
-    val supported = isSupportedAudioName(name)
-    val descriptor =
-        if (supported) reader.openMetadataDescriptor(entry) else null
     val sidecarLyrics =
-        if (supported && sidecar != null) reader.readSidecarText(sidecar)
-        else null
+        if (sidecar != null && isSupportedAudioName(name)) {
+            reader.readSidecarText(sidecar)
+        } else {
+            null
+        }
     return audioCandidateForSourceFile(
         source = source,
         sourceLocalKey = key,
         displayPath = displayPath,
         displayName = name,
         audioSource = AudioSource.Uri(entry.uri),
-        metadataAudioSource =
-            descriptor?.let { AudioSource.FileDescriptor(it.fd, name) }
-                ?: AudioSource.Uri(entry.uri),
-        cleanupMetadataAudioSource =
-            descriptor?.let { open -> { open.close() } },
         sizeBytes = entry.sizeBytes,
         modifiedAtEpochMillis = entry.lastModifiedEpochMillis,
         sidecarLyrics = sidecarLyrics,
@@ -451,16 +444,6 @@ private class ContentResolverSafTreeReader(
             } ?: throw IOException("Cannot list folder: ${directory.name}")
     }
 
-    override fun openMetadataDescriptor(entry: SafEntry): SafFileDescriptor? =
-        runCatching {
-            context.contentResolver
-                .openFileDescriptor(Uri.parse(entry.uri), "r")
-                ?.let { descriptor ->
-                    SafFileDescriptor(descriptor.fd) { descriptor.close() }
-                }
-        }
-        .getOrNull()
-
     override fun readSidecar(
         entry: SafEntry,
         maxBytes: Long,
@@ -478,7 +461,7 @@ private class ContentResolverSafTreeReader(
                         0,
                         minOf(buffer.size.toLong(), room).toInt(),
                     )
-                if (read < 0) break
+                if (read <= 0) break
                 total += read
                 bytes.write(buffer, 0, read)
             }

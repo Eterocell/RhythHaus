@@ -30,15 +30,13 @@ class LibraryBrowseQueryTest {
                 testTrack("x", "Alpha", "Gamma", "Red"),
                 testTrack("y", "Bravo", "Alpha", "Green"),
             )
-        val sourceIds =
-            mapOf("z" to "source-2", "x" to "source-1", "y" to "source-1")
         val createdAt = mapOf("z" to 30L, "x" to 10L, "y" to 20L)
-        val modifiedAt = mapOf("z" to 300L, "x" to 100L, "y" to 200L)
+        val modifiedAt = mapOf("z" to 100L, "x" to 200L, "y" to 300L)
         val history =
             mapOf(
-                "z" to TrackPlayHistory("z", 3L, 30L),
-                "x" to TrackPlayHistory("x", 1L, 10L),
-                "y" to TrackPlayHistory("y", 2L, 20L),
+                "z" to TrackPlayHistory("z", 2L, 30L),
+                "x" to TrackPlayHistory("x", 3L, 10L),
+                "y" to TrackPlayHistory("y", 1L, 20L),
             )
         val favorites = setOf("z", "y")
         val expectedAscending =
@@ -47,8 +45,8 @@ class LibraryBrowseQueryTest {
                 LibrarySort.Artist to listOf("y", "z", "x"),
                 LibrarySort.Album to listOf("z", "y", "x"),
                 LibrarySort.Added to listOf("x", "y", "z"),
-                LibrarySort.Modified to listOf("x", "y", "z"),
-                LibrarySort.PlayCount to listOf("x", "y", "z"),
+                LibrarySort.Modified to listOf("z", "x", "y"),
+                LibrarySort.PlayCount to listOf("y", "z", "x"),
                 LibrarySort.Favorite to listOf("y", "z", "x"),
             )
         val expectedDescending =
@@ -57,8 +55,8 @@ class LibraryBrowseQueryTest {
                 LibrarySort.Artist to listOf("x", "z", "y"),
                 LibrarySort.Album to listOf("x", "y", "z"),
                 LibrarySort.Added to listOf("z", "y", "x"),
-                LibrarySort.Modified to listOf("z", "y", "x"),
-                LibrarySort.PlayCount to listOf("z", "y", "x"),
+                LibrarySort.Modified to listOf("y", "x", "z"),
+                LibrarySort.PlayCount to listOf("x", "z", "y"),
                 LibrarySort.Favorite to listOf("x", "z", "y"),
             )
 
@@ -69,7 +67,6 @@ class LibraryBrowseQueryTest {
                     tracks = tracks,
                     query = LibraryBrowseQuery(sort = sort),
                     favoriteTrackIds = favorites,
-                    sourceIdByTrackId = sourceIds,
                     createdAtByTrackId = createdAt,
                     modifiedAtByTrackId = modifiedAt,
                     playHistory = history,
@@ -85,7 +82,6 @@ class LibraryBrowseQueryTest {
                             direction = LibrarySortDirection.Descending,
                         ),
                     favoriteTrackIds = favorites,
-                    sourceIdByTrackId = sourceIds,
                     createdAtByTrackId = createdAt,
                     modifiedAtByTrackId = modifiedAt,
                     playHistory = history,
@@ -256,6 +252,7 @@ class LibraryBrowseQueryTest {
                 tracks = tracks,
                 query = LibraryBrowseQuery(artworkOnly = true),
                 favoriteTrackIds = favorites,
+                artworkTrackIds = setOf("favorite-art", "plain-art"),
                 sourceIdByTrackId = sourceIds,
             ),
         )
@@ -306,8 +303,8 @@ class LibraryBrowseQueryTest {
             )
         val history =
             mapOf(
-                "two" to TrackPlayHistory("two", 1L, 2L),
-                "three" to TrackPlayHistory("three", 4L, 1L))
+                "two" to TrackPlayHistory("two", 4L, 2L),
+                "three" to TrackPlayHistory("three", 1L, 1L))
 
         assertEquals(
             listOf("two"),
@@ -329,7 +326,7 @@ class LibraryBrowseQueryTest {
             ),
         )
         assertEquals(
-            listOf("two", "three"),
+            listOf("three", "two"),
             project(
                 tracks = tracks,
                 browseMode = BrowseMode.RecentlyPlayed,
@@ -339,7 +336,7 @@ class LibraryBrowseQueryTest {
             ),
         )
         assertEquals(
-            listOf("two", "three"),
+            listOf("three", "two"),
             project(
                 tracks = tracks,
                 browseMode = BrowseMode.RecentlyPlayed,
@@ -431,14 +428,10 @@ class LibraryBrowseQueryTest {
         browseMode: BrowseMode = BrowseMode.Songs,
         query: LibraryBrowseQuery = LibraryBrowseQuery(),
         favoriteTrackIds: Set<String> = emptySet(),
-        sourceIdByTrackId: Map<String, String> = emptyMap(),
-        artworkTrackIds: Set<String> =
-            tracks
-                .filter { it.artworkBytes?.isNotEmpty() == true }
-                .map { it.id }
-                .toSet(),
-        createdAtByTrackId: Map<String, Long> = emptyMap(),
-        modifiedAtByTrackId: Map<String, Long> = emptyMap(),
+        sourceIdByTrackId: Map<String, String?> = emptyMap(),
+        artworkTrackIds: Set<String> = emptySet(),
+        createdAtByTrackId: Map<String, Long?> = emptyMap(),
+        modifiedAtByTrackId: Map<String, Long?> = emptyMap(),
         playHistory: Map<String, TrackPlayHistory> = emptyMap(),
     ): List<String> =
         visibleTracksForBrowseQuery(

@@ -101,6 +101,7 @@ fun emptyLibrarySourceMutationsAllowed(
 
 /**
  * Reuses the identity of an existing source when the picked source matches it.
+ * A newly picked folder must not take an ID retained by a source after rebind.
  *
  * @param pickedSource the source produced by the folder picker.
  * @param existingSources the currently configured library sources.
@@ -110,12 +111,27 @@ fun normalizePickedSource(
     existingSources: List<LibrarySource>,
 ): LibrarySource {
     val existingSource =
-        existingSources.firstOrNull { it.handle == pickedSource.handle }
-            ?: return pickedSource
-    return pickedSource.copy(
-        id = existingSource.id,
-        createdAtEpochMillis = existingSource.createdAtEpochMillis,
-    )
+        existingSources.firstOrNull {
+            it.platformKind == pickedSource.platformKind &&
+                it.handle == pickedSource.handle
+        }
+    if (existingSource != null) {
+        return pickedSource.copy(
+            id = existingSource.id,
+            createdAtEpochMillis = existingSource.createdAtEpochMillis,
+        )
+    }
+    val isFolder =
+        pickedSource.platformKind == LibraryPlatformKind.AndroidSafTree ||
+            (pickedSource.platformKind == LibraryPlatformKind.JvmFolder &&
+                pickedSource.id.startsWith(JvmFolderSourceIdPrefix))
+    if (!isFolder || existingSources.none { it.id == pickedSource.id }) {
+        return pickedSource
+    }
+    val occupiedIds = existingSources.mapTo(hashSetOf(), LibrarySource::id)
+    var suffix = 1
+    while ("${pickedSource.id}-$suffix" in occupiedIds) suffix++
+    return pickedSource.copy(id = "${pickedSource.id}-$suffix")
 }
 
 /**
@@ -136,11 +152,13 @@ fun androidSafSourceId(stableUri: String): String = buildString {
  * @param stableCanonicalPath the canonical path of the chosen folder.
  */
 fun jvmFolderSourceId(stableCanonicalPath: String): String = buildString {
-    append("jvm-folder-path-")
+    append(JvmFolderSourceIdPrefix)
     stableCanonicalPath.encodeToByteArray().forEach { byte ->
         append(byte.toUByte().toString(16).padStart(2, '0'))
     }
 }
+
+private const val JvmFolderSourceIdPrefix = "jvm-folder-path-"
 
 /** Platform access to a library source, including scanning its contents. */
 interface PlatformSourceAccess : PlatformAudioScanner {

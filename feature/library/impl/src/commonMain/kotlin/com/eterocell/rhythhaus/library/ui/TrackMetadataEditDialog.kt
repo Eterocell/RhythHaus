@@ -1,6 +1,8 @@
 package com.eterocell.rhythhaus.library.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -109,11 +111,17 @@ public fun TrackMetadataEditDialog(
     onSave: (TrackMetadataOverride) -> Unit,
 ) {
     val invalidNumberText = stringResource(Res.string.metadata_invalid_number)
+    val override = draft.toOverrideOrNull()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         HausDialog(
             title = stringResource(Res.string.metadata_edit_title),
             onDismiss = onDismiss,
-            maxPanelHeight = (maxHeight - 32.dp).coerceAtLeast(240.dp),
+            maxPanelHeight =
+                if (maxHeight.value.isFinite()) {
+                    (maxHeight - 48.dp).coerceAtLeast(0.dp)
+                } else {
+                    480.dp
+                },
             body = {
                 if (data != null) {
                     MetadataField(
@@ -147,7 +155,8 @@ public fun TrackMetadataEditDialog(
                         saving,
                         { onDraft(draft.copy(trackNumber = it)) },
                         { onDraft(draft.copy(trackNumber = "")) },
-                        "metadata-track-number")
+                        "metadata-track-number",
+                        invalidNumberText.takeIf { draft.trackNumber.isInvalidNumber() })
                     MetadataField(
                         stringResource(Res.string.metadata_disc_number),
                         data.scannedTrack.discNumber?.toString().orEmpty(),
@@ -155,7 +164,8 @@ public fun TrackMetadataEditDialog(
                         saving,
                         { onDraft(draft.copy(discNumber = it)) },
                         { onDraft(draft.copy(discNumber = "")) },
-                        "metadata-disc-number")
+                        "metadata-disc-number",
+                        invalidNumberText.takeIf { draft.discNumber.isInvalidNumber() })
                     Button(
                         onClick = { onDraft(TrackMetadataDraft()) },
                         enabled = !saving && draft != TrackMetadataDraft(),
@@ -166,7 +176,7 @@ public fun TrackMetadataEditDialog(
                         Text(stringResource(Res.string.metadata_restore_all))
                     }
                 }
-                if (data != null && draft.toOverrideOrNull() == null)
+                if (data != null && override == null)
                     Text(
                         invalidNumberText,
                         color = HausColors.current.error,
@@ -192,11 +202,8 @@ public fun TrackMetadataEditDialog(
                             }
                         if (data != null)
                             Button(
-                                onClick = {
-                                    draft.toOverrideOrNull()?.let(onSave)
-                                },
-                                enabled =
-                                    !saving && draft.toOverrideOrNull() != null,
+                                onClick = { override?.let(onSave) },
+                                enabled = !saving && override != null,
                                 modifier =
                                     Modifier.weight(1f)
                                         .heightIn(min = 48.dp)
@@ -219,6 +226,7 @@ private fun MetadataField(
     onValue: (String) -> Unit,
     onRestore: () -> Unit,
     tag: String,
+    errorText: String? = null,
 ) {
     val restoreDescription =
         "$label ${stringResource(Res.string.metadata_restore_field)}"
@@ -237,6 +245,7 @@ private fun MetadataField(
                         modifier =
                             Modifier.weight(1f).testTag(tag).semantics {
                                 contentDescription = label
+                                if (errorText != null) error(errorText)
                             },
                         label = label,
                         singleLine = true,
@@ -256,3 +265,6 @@ private fun MetadataField(
                 }
         }
 }
+
+private fun String.isInvalidNumber(): Boolean =
+    isNotBlank() && (trim().toIntOrNull()?.let { it > 0 } != true)

@@ -1,24 +1,37 @@
 package com.eterocell.rhythhaus.library.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -31,13 +44,61 @@ import com.eterocell.rhythhaus.Track
 import com.eterocell.rhythhaus.TrackAccent
 import com.eterocell.rhythhaus.ui.LocalHausDesktopDensity
 import java.util.Locale
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class DrillDownViewJvmTest {
-    init {
+    private var previousLocale: Locale? = null
+
+    @BeforeTest
+    fun setEnglishLocale() {
+        previousLocale = Locale.getDefault()
         Locale.setDefault(Locale.ENGLISH)
+    }
+
+    @AfterTest
+    fun restoreLocale() {
+        previousLocale?.let(Locale::setDefault)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun trackMenuDoesNotLeakAcrossDetailDestinations() = runComposeUiTest {
+        var page: LibrarySelectionPage by
+            mutableStateOf(LibrarySelectionPage.Album("Album B"))
+        setContent {
+            Box(Modifier.size(420.dp, 1000.dp)) {
+                DrillDownView(
+                    title = "Detail",
+                    summary = LibraryDetailSummary.Album(1, "Artist"),
+                    tracks = tracks().take(1),
+                    representativeArtworkTrack = null,
+                    currentTrackId = null,
+                    selectionPage = page,
+                    selectionModeActive = false,
+                    selectedTrackIds = emptySet(),
+                    labels = labels(),
+                    artworkLoader = { null },
+                    onBack = {},
+                    onPlayTrack = { _, _ -> },
+                    onToggleSelection = {},
+                    onStartSelection = {},
+                    onVisibleTrackIdsChanged = {},
+                    onScrollPositionChanged = { _, _ -> },
+                    bottomContentPadding = 0.dp,
+                    favoriteTrackIds = emptySet(),
+                    onSetTrackFavorite = { _, _ -> },
+                )
+            }
+        }
+        onNodeWithTag("track-row-more-actions").performClick()
+        onNodeWithTag("track-row-select").assertIsDisplayed()
+        page = LibrarySelectionPage.Artist("Artist")
+        waitForIdle()
+        onNodeWithTag("track-row-select").assertDoesNotExist()
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -146,7 +207,7 @@ class DrillDownViewJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun albumAndArtistFavoriteControlsAreAbsentWhileSelecting() =
+    fun rowFavoriteControlIsAbsentWhileSelectingInAlbumAndArtistDetails() =
         runComposeUiTest {
             var summary by
                 mutableStateOf<LibraryDetailSummary>(
@@ -382,9 +443,105 @@ class DrillDownViewJvmTest {
         waitForIdle()
         assertEquals(1, backCount)
 
-        onNode(hasScrollToIndexAction()).performScrollToIndex(8)
+        onNode(hasScrollToIndexAction() and hasScrollAction()).performScrollToIndex(8)
         waitForIdle()
         assertTrue(scrolls.any { it.first >= 8 })
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun rightEdgeTapReachesContentWhenListFits() = runComposeUiTest {
+        var clicks = 0
+        setContent {
+            val listState = rememberLazyListState()
+            Box(Modifier.size(240.dp, 200.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                    item {
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .height(100.dp)
+                                .clickable { clicks++ }
+                                .testTag("row"))
+                    }
+                }
+                DrillDownScrollbar(listState, Modifier.align(Alignment.CenterEnd))
+            }
+        }
+
+        onNodeWithTag("row").performTouchInput {
+            click(Offset(width * 0.97f, center.y))
+        }
+        runOnIdle { assertEquals(1, clicks) }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun scrollbarReachesBothEndsWithinOneTallItem() = runComposeUiTest {
+        lateinit var listState: LazyListState
+        setContent {
+            listState = rememberLazyListState()
+            Box(Modifier.size(240.dp, 200.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                    item { Box(Modifier.height(500.dp)) }
+                }
+                DrillDownScrollbar(
+                    listState, Modifier.align(Alignment.CenterEnd).testTag("scrollbar"))
+            }
+        }
+
+        onNodeWithTag("scrollbar").performTouchInput {
+            click(Offset(center.x, height * 0.97f))
+        }
+        runOnIdle {
+            assertTrue(listState.canScrollBackward)
+            assertEquals(false, listState.canScrollForward)
+        }
+
+        onNodeWithTag("scrollbar").performTouchInput {
+            click(Offset(center.x, height * 0.03f))
+        }
+        runOnIdle {
+            assertEquals(0, listState.firstVisibleItemIndex)
+            assertEquals(0, listState.firstVisibleItemScrollOffset)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun scrollbarThumbTapKeepsPositionAndShortDragMovesForward() = runComposeUiTest {
+        lateinit var listState: LazyListState
+        setContent {
+            listState = rememberLazyListState(
+                initialFirstVisibleItemIndex = 4,
+                initialFirstVisibleItemScrollOffset = with(LocalDensity.current) {
+                    30.dp.roundToPx()
+                },
+            )
+            Box(Modifier.size(240.dp, 400.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                    items(10) { Box(Modifier.height(100.dp)) }
+                }
+                DrillDownScrollbar(
+                    listState, Modifier.align(Alignment.CenterEnd).testTag("scrollbar"))
+            }
+        }
+        val initialOffset = runOnIdle { listState.firstVisibleItemScrollOffset }
+
+        onNodeWithTag("scrollbar").performTouchInput {
+            click(Offset(center.x, height * 0.65f))
+        }
+        runOnIdle {
+            assertEquals(4, listState.firstVisibleItemIndex)
+            assertEquals(initialOffset, listState.firstVisibleItemScrollOffset)
+        }
+
+        onNodeWithTag("scrollbar").performTouchInput {
+            swipe(Offset(center.x, height * 0.65f), Offset(center.x, height * 0.73f))
+        }
+        runOnIdle {
+            assertEquals(4, listState.firstVisibleItemIndex)
+            assertTrue(listState.firstVisibleItemScrollOffset > initialOffset)
+        }
     }
 
     @OptIn(ExperimentalTestApi::class)

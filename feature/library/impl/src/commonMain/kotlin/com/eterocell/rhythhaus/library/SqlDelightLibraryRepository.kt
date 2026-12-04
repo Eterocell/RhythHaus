@@ -1,6 +1,7 @@
 package com.eterocell.rhythhaus.library
 
 import com.eterocell.rhythhaus.AudioSource
+import com.eterocell.rhythhaus.library.impl.MAX_ARTWORK_BYTES
 
 private const val scanSummaryEncodingV1 = "scan-summary-v1:"
 private const val scanSummaryDetailLimit = 100
@@ -55,7 +56,7 @@ private fun String.decodeLengthPrefixedScanSummary(): ScanChangeSummary? =
 
 private fun String.decodeLegacyDelimitedScanSummary(): ScanChangeSummary? =
     runCatching {
-        val fields = split('|')
+        val fields = split('|', limit = 7)
         require(fields.size == 7)
         fun details(index: Int) =
             fields[index]
@@ -167,20 +168,14 @@ internal class SqlDelightLibraryRepository(
     ): SourceRebindResult {
         var result: SourceRebindResult = SourceRebindResult.UnknownSource
         database.transaction {
-            val current =
-                database.librarySourceQueries
-                    .selectAllSources()
-                    .executeAsList()
-                    .firstOrNull { it.id == sourceId }
+            val sources = database.librarySourceQueries.selectAllSources().executeAsList()
+            val current = sources.firstOrNull { it.id == sourceId }
             if (current == null) return@transaction
             if (current.platformKind != replacement.platformKind.name) {
                 result = SourceRebindResult.PlatformMismatch
                 return@transaction
             }
-            if (database.librarySourceQueries
-                .selectAllSources()
-                .executeAsList()
-                .any { it.id != sourceId && it.handle == replacement.handle }) {
+            if (sources.any { it.id != sourceId && it.handle == replacement.handle }) {
                 result = SourceRebindResult.HandleConflict
                 return@transaction
             }
@@ -213,131 +208,132 @@ internal class SqlDelightLibraryRepository(
      *
      * @param track the track to store.
      */
-    override fun upsertTrack(track: LibraryTrack): TrackUpsertResult {
-        val existing =
-            database.libraryTrackQueries
-                .selectTrackBySourceKey(
+    override fun upsertTrack(track: LibraryTrack): TrackUpsertResult =
+        database.transactionWithResult {
+            val existing =
+                database.libraryTrackQueries
+                    .selectTrackBySourceKey(
+                        sourceId = track.sourceId,
+                        sourceLocalKey = track.sourceLocalKey,
+                        mapper = {
+                            id,
+                            sourceId,
+                            sourceLocalKey,
+                            audioSourceKind,
+                            audioSourceValue,
+                            displayName,
+                            title,
+                            artist,
+                            album,
+                            albumArtist,
+                            durationMillis,
+                            sizeBytes,
+                            modifiedAtEpochMillis,
+                            lastSeenScanId,
+                            createdAtEpochMillis,
+                            updatedAtEpochMillis,
+                            trackNumber,
+                            discNumber,
+                            artworkBytes,
+                            artworkMimeType,
+                            replayGainTrackGainDb,
+                            replayGainTrackPeak,
+                            replayGainAlbumGainDb,
+                            replayGainAlbumPeak,
+                            lyrics ->
+                            DomainTrackRow(
+                                id = id,
+                                sourceId = sourceId,
+                                sourceLocalKey = sourceLocalKey,
+                                audioSourceKind = audioSourceKind,
+                                audioSourceValue = audioSourceValue,
+                                displayName = displayName,
+                                title = title,
+                                artist = artist,
+                                album = album,
+                                albumArtist = albumArtist,
+                                durationMillis = durationMillis,
+                                sizeBytes = sizeBytes,
+                                modifiedAtEpochMillis = modifiedAtEpochMillis,
+                                lastSeenScanId = lastSeenScanId,
+                                createdAtEpochMillis = createdAtEpochMillis,
+                                updatedAtEpochMillis = updatedAtEpochMillis,
+                                trackNumber = trackNumber,
+                                discNumber = discNumber,
+                                artworkBytes = artworkBytes,
+                                artworkMimeType = artworkMimeType,
+                                replayGainTrackGainDb = replayGainTrackGainDb,
+                                replayGainTrackPeak = replayGainTrackPeak,
+                                replayGainAlbumGainDb = replayGainAlbumGainDb,
+                                replayGainAlbumPeak = replayGainAlbumPeak,
+                                lyrics = lyrics,
+                            )
+                        },
+                    )
+                    .executeAsOneOrNull()
+
+            if (existing == null) {
+                val audioSource = track.audioSource
+                database.libraryTrackQueries.upsertTrack(
+                    id = track.id,
                     sourceId = track.sourceId,
                     sourceLocalKey = track.sourceLocalKey,
-                    mapper = {
-                        id,
-                        sourceId,
-                        sourceLocalKey,
-                        audioSourceKind,
-                        audioSourceValue,
-                        displayName,
-                        title,
-                        artist,
-                        album,
-                        albumArtist,
-                        durationMillis,
-                        sizeBytes,
-                        modifiedAtEpochMillis,
-                        lastSeenScanId,
-                        createdAtEpochMillis,
-                        updatedAtEpochMillis,
-                        trackNumber,
-                        discNumber,
-                        artworkBytes,
-                        artworkMimeType,
-                        replayGainTrackGainDb,
-                        replayGainTrackPeak,
-                        replayGainAlbumGainDb,
-                        replayGainAlbumPeak,
-                        lyrics ->
-                        DomainTrackRow(
-                            id = id,
-                            sourceId = sourceId,
-                            sourceLocalKey = sourceLocalKey,
-                            audioSourceKind = audioSourceKind,
-                            audioSourceValue = audioSourceValue,
-                            displayName = displayName,
-                            title = title,
-                            artist = artist,
-                            album = album,
-                            albumArtist = albumArtist,
-                            durationMillis = durationMillis,
-                            sizeBytes = sizeBytes,
-                            modifiedAtEpochMillis = modifiedAtEpochMillis,
-                            lastSeenScanId = lastSeenScanId,
-                            createdAtEpochMillis = createdAtEpochMillis,
-                            updatedAtEpochMillis = updatedAtEpochMillis,
-                            trackNumber = trackNumber,
-                            discNumber = discNumber,
-                            artworkBytes = artworkBytes,
-                            artworkMimeType = artworkMimeType,
-                            replayGainTrackGainDb = replayGainTrackGainDb,
-                            replayGainTrackPeak = replayGainTrackPeak,
-                            replayGainAlbumGainDb = replayGainAlbumGainDb,
-                            replayGainAlbumPeak = replayGainAlbumPeak,
-                            lyrics = lyrics,
-                        )
-                    },
+                    audioSourceKind = audioSource.kindName,
+                    audioSourceValue = audioSource.stableValue,
+                    displayName = track.displayName,
+                    title = track.title,
+                    artist = track.artist,
+                    album = track.album,
+                    albumArtist = track.albumArtist,
+                    durationMillis = track.durationMillis,
+                    sizeBytes = track.sizeBytes,
+                    modifiedAtEpochMillis = track.modifiedAtEpochMillis,
+                    lastSeenScanId = track.lastSeenScanId,
+                    createdAtEpochMillis = track.createdAtEpochMillis,
+                    updatedAtEpochMillis = track.updatedAtEpochMillis,
+                    trackNumber = track.trackNumber?.toLong(),
+                    discNumber = track.discNumber?.toLong(),
+                    artworkBytes = track.artworkBytes,
+                    artworkMimeType = track.artworkMimeType,
+                    replayGainTrackGainDb = track.replayGainTrackGainDb,
+                    replayGainTrackPeak = track.replayGainTrackPeak,
+                    replayGainAlbumGainDb = track.replayGainAlbumGainDb,
+                    replayGainAlbumPeak = track.replayGainAlbumPeak,
+                    lyrics = track.lyrics,
                 )
-                .executeAsOneOrNull()
-
-        return if (existing == null) {
-            val audioSource = track.audioSource
-            database.libraryTrackQueries.upsertTrack(
-                id = track.id,
-                sourceId = track.sourceId,
-                sourceLocalKey = track.sourceLocalKey,
-                audioSourceKind = audioSource.kindName,
-                audioSourceValue = audioSource.stableValue,
-                displayName = track.displayName,
-                title = track.title,
-                artist = track.artist,
-                album = track.album,
-                albumArtist = track.albumArtist,
-                durationMillis = track.durationMillis,
-                sizeBytes = track.sizeBytes,
-                modifiedAtEpochMillis = track.modifiedAtEpochMillis,
-                lastSeenScanId = track.lastSeenScanId,
-                createdAtEpochMillis = track.createdAtEpochMillis,
-                updatedAtEpochMillis = track.updatedAtEpochMillis,
-                trackNumber = track.trackNumber?.toLong(),
-                discNumber = track.discNumber?.toLong(),
-                artworkBytes = track.artworkBytes,
-                artworkMimeType = track.artworkMimeType,
-                replayGainTrackGainDb = track.replayGainTrackGainDb,
-                replayGainTrackPeak = track.replayGainTrackPeak,
-                replayGainAlbumGainDb = track.replayGainAlbumGainDb,
-                replayGainAlbumPeak = track.replayGainAlbumPeak,
-                lyrics = track.lyrics,
-            )
-            TrackUpsertResult.Added
-        } else {
-            val audioSource = track.audioSource
-            database.libraryTrackQueries.upsertTrack(
-                id = existing.id,
-                sourceId = existing.sourceId,
-                sourceLocalKey = existing.sourceLocalKey,
-                audioSourceKind = audioSource.kindName,
-                audioSourceValue = audioSource.stableValue,
-                displayName = track.displayName,
-                title = track.title,
-                artist = track.artist,
-                album = track.album,
-                albumArtist = track.albumArtist,
-                durationMillis = track.durationMillis,
-                sizeBytes = track.sizeBytes,
-                modifiedAtEpochMillis = track.modifiedAtEpochMillis,
-                lastSeenScanId = track.lastSeenScanId,
-                createdAtEpochMillis = existing.createdAtEpochMillis,
-                updatedAtEpochMillis = track.updatedAtEpochMillis,
-                trackNumber = track.trackNumber?.toLong(),
-                discNumber = track.discNumber?.toLong(),
-                artworkBytes = track.artworkBytes,
-                artworkMimeType = track.artworkMimeType,
-                replayGainTrackGainDb = track.replayGainTrackGainDb,
-                replayGainTrackPeak = track.replayGainTrackPeak,
-                replayGainAlbumGainDb = track.replayGainAlbumGainDb,
-                replayGainAlbumPeak = track.replayGainAlbumPeak,
-                lyrics = track.lyrics,
-            )
-            TrackUpsertResult.Updated
+                TrackUpsertResult.Added
+            } else {
+                val audioSource = track.audioSource
+                database.libraryTrackQueries.upsertTrack(
+                    id = existing.id,
+                    sourceId = existing.sourceId,
+                    sourceLocalKey = existing.sourceLocalKey,
+                    audioSourceKind = audioSource.kindName,
+                    audioSourceValue = audioSource.stableValue,
+                    displayName = track.displayName,
+                    title = track.title,
+                    artist = track.artist,
+                    album = track.album,
+                    albumArtist = track.albumArtist,
+                    durationMillis = track.durationMillis,
+                    sizeBytes = track.sizeBytes,
+                    modifiedAtEpochMillis = track.modifiedAtEpochMillis,
+                    lastSeenScanId = track.lastSeenScanId,
+                    createdAtEpochMillis = existing.createdAtEpochMillis,
+                    updatedAtEpochMillis = track.updatedAtEpochMillis,
+                    trackNumber = track.trackNumber?.toLong(),
+                    discNumber = track.discNumber?.toLong(),
+                    artworkBytes = track.artworkBytes,
+                    artworkMimeType = track.artworkMimeType,
+                    replayGainTrackGainDb = track.replayGainTrackGainDb,
+                    replayGainTrackPeak = track.replayGainTrackPeak,
+                    replayGainAlbumGainDb = track.replayGainAlbumGainDb,
+                    replayGainAlbumPeak = track.replayGainAlbumPeak,
+                    lyrics = track.lyrics,
+                )
+                TrackUpsertResult.Updated
+            }
         }
-    }
 
     override fun markTrackSeen(
         sourceId: String,
@@ -682,7 +678,8 @@ internal class SqlDelightLibraryRepository(
                 .selectArtworkMetadataForTrack(trackId)
                 .executeAsOneOrNull() ?: return null
         val byteLength = metadata.artworkByteLength ?: return null
-        if (byteLength < 0L || byteLength > Int.MAX_VALUE.toLong()) return null
+        if (byteLength < 0L || byteLength > MAX_ARTWORK_BYTES.toLong())
+            return null
         if (byteLength == 0L)
             return TrackArtwork(
                 bytes = ByteArray(0), mimeType = metadata.artworkMimeType)
@@ -868,10 +865,7 @@ internal class SqlDelightLibraryRepository(
                 database.scanSessionQueries
                     .selectLatestCompletedScanForSource(sourceId)
                     .executeAsOneOrNull()
-            check(latest != null) {
-                "Completed request must be returned by latest completed query"
-            }
-            if (latest.id != requestedScanId) {
+            if (latest == null || latest.id != requestedScanId) {
                 outcome =
                     RemoveMissingTracksResult.Rejected(
                         RemoveMissingTracksRejectionReason.StaleCompletedScan)
@@ -882,7 +876,7 @@ internal class SqlDelightLibraryRepository(
                     database.libraryTrackQueries
                         .removeMissingTracks(sourceId, requestedScanId)
                         .value
-                        .toIntChecked())
+                        .toIntSaturated())
         }
         return outcome
     }
@@ -912,11 +906,11 @@ internal class SqlDelightLibraryRepository(
                     status = ScanStatus.valueOf(status),
                     startedAtEpochMillis = startedAtEpochMillis,
                     completedAtEpochMillis = completedAtEpochMillis,
-                    foldersVisited = foldersVisited.toInt(),
-                    filesVisited = filesVisited.toInt(),
-                    tracksAdded = tracksAdded.toInt(),
-                    tracksUpdated = tracksUpdated.toInt(),
-                    filesSkipped = filesSkipped.toInt(),
+                    foldersVisited = foldersVisited.toIntSaturated(),
+                    filesVisited = filesVisited.toIntSaturated(),
+                    tracksAdded = tracksAdded.toIntSaturated(),
+                    tracksUpdated = tracksUpdated.toIntSaturated(),
+                    filesSkipped = filesSkipped.toIntSaturated(),
                     changeSummary = changeSummaryJson?.decodeScanSummary(),
                     terminalMessage = terminalMessage,
                 )
@@ -944,11 +938,11 @@ internal class SqlDelightLibraryRepository(
                     status = ScanStatus.valueOf(status),
                     startedAtEpochMillis = startedAtEpochMillis,
                     completedAtEpochMillis = completedAtEpochMillis,
-                    foldersVisited = foldersVisited.toInt(),
-                    filesVisited = filesVisited.toInt(),
-                    tracksAdded = tracksAdded.toInt(),
-                    tracksUpdated = tracksUpdated.toInt(),
-                    filesSkipped = filesSkipped.toInt(),
+                    foldersVisited = foldersVisited.toIntSaturated(),
+                    filesVisited = filesVisited.toIntSaturated(),
+                    tracksAdded = tracksAdded.toIntSaturated(),
+                    tracksUpdated = tracksUpdated.toIntSaturated(),
+                    filesSkipped = filesSkipped.toIntSaturated(),
                     changeSummary = changeSummaryJson?.decodeScanSummary(),
                     terminalMessage = terminalMessage,
                 )
@@ -980,10 +974,8 @@ internal class SqlDelightLibraryRepository(
     }
 }
 
-private fun Long.toIntChecked(): Int {
-    require(this in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong())
-    return toInt()
-}
+private fun Long.toIntSaturated(): Int =
+    coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
 // --- Internal helpers ---
 

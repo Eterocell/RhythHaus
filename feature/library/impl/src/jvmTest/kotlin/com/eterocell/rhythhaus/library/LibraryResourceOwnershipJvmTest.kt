@@ -27,6 +27,9 @@ class LibraryResourceOwnershipJvmTest {
             "artist_accessibility_format",
             "album_track_count_format",
             "track_count_format",
+            "album_count",
+            "folder_count",
+            "file_count",
             "track_more_actions_format",
             "album_detail_subtitle_format",
             "artist_detail_subtitle_format",
@@ -214,7 +217,7 @@ class LibraryResourceOwnershipJvmTest {
     }
 
     private fun featureKeys(catalog: File): Set<String> =
-        Regex("""<string\s+name="([^"]+)"""")
+        Regex("""<(?:string|plurals)\s+name="([^"]+)"""")
             .findAll(catalog.readText())
             .map { it.groupValues[1] }
             .toSet()

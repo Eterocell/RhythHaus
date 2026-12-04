@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 class LibraryApiContractTest {
     @Test
-    fun repositoryExposesTheCompleteStableContract() {
+    fun repositoryExposesRecordedOperations() {
         val repository = RecordingLibraryRepository()
         val source = source()
         val track = track()

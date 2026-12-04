@@ -1,17 +1,24 @@
 package com.eterocell.rhythhaus.library
 
 import com.eterocell.rhythhaus.library.impl.JvmFolderSourceAccess
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertSame
-import org.koin.core.context.startKoin
-import org.koin.core.context.stopKoin
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
 
 class LibraryKoinIdentityTest {
     @Test
     fun productionModuleResolvesLibrarySingletonsToStableIdentities() {
-        val koin = startKoin { modules(libraryImplementationModule()) }.koin
+        val directory = Files.createTempDirectory("library-koin-test").toFile()
+        val database = LibraryDatabase(directory.resolve("library.db"))
+        val application = koinApplication {
+            allowOverride(true)
+            modules(libraryImplementationModule(), module { single { database } })
+        }
         try {
+            val koin = application.koin
             val repository = koin.get<LibraryRepository>()
             assertIs<SqlDelightLibraryRepository>(repository)
             assertSame(repository, koin.get<LibraryRepository>())
@@ -24,10 +31,11 @@ class LibraryKoinIdentityTest {
             assertIs<JvmFolderSourceAccess>(sourceAccess)
             assertSame(sourceAccess, koin.get<PlatformSourceAccess>())
 
-            val database = koin.get<LibraryDatabase>()
             assertSame(database, koin.get<LibraryDatabase>())
         } finally {
-            stopKoin()
+            application.close()
+            database.driver.close()
+            directory.deleteRecursively()
         }
     }
 }

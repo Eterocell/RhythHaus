@@ -40,6 +40,7 @@ internal fun audioCandidateForSourceFile(
             ),
         )
     } else {
+        cleanupMetadataAudioSource?.invoke()
         PlatformScanEvent.Skipped(
             sourceLocalKey = sourceLocalKey.normalizedSourceLocalKey(),
             displayPath = displayPath,
@@ -64,11 +65,3 @@ fun Iterable<String>.sourceLocalKey(): String =
 /** Normalizes this path into a stable source-local key. */
 fun String.normalizedSourceLocalKey(): String =
     replace('\\', '/').split('/').filter { it.isNotBlank() }.joinToString("/")
-
-/** Stable identity for the one Android MediaStore audio source. */
-const val ANDROID_MEDIA_STORE_AUDIO_SOURCE_ID: String =
-    "android-mediastore-audio"
-
-/** Stable persisted handle for the Android MediaStore audio source. */
-const val ANDROID_MEDIA_STORE_AUDIO_SOURCE_HANDLE: String =
-    "android-mediastore-audio"
