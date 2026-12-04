@@ -23,4 +23,14 @@ class OnboardingPolicyTest {
         assertEquals(0, previousOnboardingPage(0))
         assertEquals(2, previousOnboardingPage(3))
     }
+
+    @Test
+    fun navigationClampsOutOfRangeIndices() {
+        assertEquals(0, nextOnboardingPage(-5))
+        assertEquals(3, nextOnboardingPage(3))
+        assertEquals(3, nextOnboardingPage(4))
+        assertEquals(0, previousOnboardingPage(-1))
+        assertEquals(0, previousOnboardingPage(0))
+        assertEquals(3, previousOnboardingPage(99))
+    }
 }

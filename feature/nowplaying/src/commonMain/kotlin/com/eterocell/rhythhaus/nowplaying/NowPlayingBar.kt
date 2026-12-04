@@ -254,4 +254,4 @@ private fun upwardOnlyExpansionGesture(
         VerticalSheetGestureDirection.Upward,
         onExpand,
         0.3f,
-        screenHeightPx)
+        screenHeightPx.takeIf { it > 0f })

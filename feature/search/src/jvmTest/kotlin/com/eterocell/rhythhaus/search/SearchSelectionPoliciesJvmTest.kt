@@ -230,16 +230,9 @@ class SearchSelectionPoliciesJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun filtersTitleArtistAndAlbumIgnoringCase() = runComposeUiTest {
-        setContent {
-            content(
-                tracks =
-                    listOf(
-                        track("title", "Alpha"),
-                        track("artist", "Song", "ALPHA"),
-                        track("album", "Song", "Artist", "alpha")))
-        }
-        enterQuery("aLpHa")
         val visible = mutableListOf<List<String>>()
+        // One setContent per test: a second call throws, and the recorded
+        // visibility sink must exist from the first composition.
         setContent {
             content(
                 tracks =
@@ -359,8 +352,10 @@ class SearchSelectionPoliciesJvmTest {
                 useUnmergedTree = true,
             )
             .assertIsDisplayed()
-        onAllNodes(hasText("result", substring = true), useUnmergedTree = true)
-            .assertCountEquals(0)
+        // The count is localized ("0 个结果" under zh), so assert the
+        // production tag rather than the English word.
+        onNodeWithTag(SearchResultCountTestTag, useUnmergedTree = true)
+            .assertDoesNotExist()
         onAllNodes(hasText("Song")).assertCountEquals(0)
     }
 
@@ -380,9 +375,13 @@ class SearchSelectionPoliciesJvmTest {
             swipe(center, center - Offset(0f, 20f))
         }
         waitForIdle()
+        // A 20 px swipe may fall below the touch slop and produce no offset,
+        // so assert that scrolling happened rather than a fling landing on 20.
         assertTrue(
-            positions.any { (index, offset) -> index == 20 && offset > 0 })
-        onNode(hasScrollToIndexAction()).performScrollToIndex(40)
+            positions.any { (_, offset) -> offset > 0 },
+            "no positive scroll offset reported: $positions")
+        // The list holds 40 items, so the last reachable index is 39.
+        onNode(hasScrollToIndexAction()).performScrollToIndex(39)
         waitForIdle()
         onNodeWithTag(SearchBottomSpacerTestTag, useUnmergedTree = true)
             .assertExists()

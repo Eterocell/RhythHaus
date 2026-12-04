@@ -75,7 +75,7 @@ public class SettingsResourceOwnershipJvmTest {
                         it.isRegularFile() &&
                             it.fileName.toString().endsWith(".kt")
                     }
-                    .toList()
+                    .collect(java.util.stream.Collectors.toList())
             }
         assertTrue(
             sourceFiles.isNotEmpty(),
@@ -98,6 +98,7 @@ public class SettingsResourceOwnershipJvmTest {
 
         assertBuildInfoGeneratorOwnership(
             conventionBuild = requiredFile(root, conventionBuildPath),
+            conventionTasks = requiredFile(root, conventionTasksPath),
             sharedBuild = requiredFile(root, sharedBuildPath),
         )
     }
@@ -163,9 +164,17 @@ public class SettingsResourceOwnershipJvmTest {
 
     private fun assertBuildInfoGeneratorOwnership(
         conventionBuild: Path,
+        conventionTasks: Path,
         sharedBuild: Path
     ) {
         val conventionCode = buildScriptCode(conventionBuild)
+        // The generator task lives in its own build-logic source file; the
+        // convention script only registers it.
+        assertTrue(
+            buildScriptCode(conventionTasks).contains(
+                "abstract class GenerateRhythHausBuildInfoTask : DefaultTask()"),
+            "Build-logic must own the build-info generator task: $conventionTasks",
+        )
         val missingConventionClauses =
             buildInfoOwnershipClauses.filterNot(conventionCode::contains)
         assertTrue(
@@ -280,7 +289,6 @@ public class SettingsResourceOwnershipJvmTest {
                 "clear_artwork_cache_explanation",
                 "clear_artwork_cache_success",
                 "clear_artwork_cache_failure",
-                "clear_artwork_cache_error",
             )
         val sharedRetainedKeys =
             setOf(
@@ -306,11 +314,10 @@ public class SettingsResourceOwnershipJvmTest {
             )
         val buildInfoOwnershipClauses =
             setOf(
-                "abstract class GenerateRhythHausBuildInfoTask : DefaultTask()",
                 "tasks.register<GenerateRhythHausBuildInfoTask>(",
                 "\"generateRhythHausBuildInfo\")",
                 "layout.buildDirectory.dir(\"generated/rhythHausBuildInfo/commonMain/kotlin\")",
-                "\"com/eterocell/rhythhaus/settings/RhythHausBuildInfo.kt\")",
+                "\${RhythHausBuildInfo.PACKAGE_PATH}/\${RhythHausBuildInfo.FILE_NAME}",
                 "kotlin.srcDir(generatedBuildInfoRoot)",
                 "dependsOn(generateRhythHausBuildInfo)",
                 "tasks.register<VerifyRhythHausVersionOverrideTask>(",
@@ -332,6 +339,8 @@ public class SettingsResourceOwnershipJvmTest {
         const val featureSourcePath = "feature/settings/src/commonMain/kotlin"
         const val conventionBuildPath =
             "build-logic/convention/src/main/kotlin/build-logic.build-info.gradle.kts"
+        const val conventionTasksPath =
+            "build-logic/convention/src/main/kotlin/com/eterocell/gradle/buildinfo/RhythHausBuildInfoTasks.kt"
         const val sharedBuildPath = "shared/build.gradle.kts"
     }
 }

@@ -32,11 +32,13 @@ kotlin {
             api(projects.core.ui)
             api(libs.compose.runtime)
             api(libs.compose.ui)
-            implementation(libs.compose.foundation)
+            // LazyListState is part of this module's public signatures
+            // (SettingsScreen/OpenSourceLibrariesContent), so consumers need it
+            // on their compile classpath.
+            api(libs.compose.foundation)
             implementation(libs.compose.components.resources)
             implementation(libs.compose.material.icons.extended)
             implementation(libs.miuix.ui)
-            implementation(libs.miuix.preference)
             implementation(libs.aboutlibraries.compose.m3)
             implementation(libs.compose.material3)
             implementation(libs.kotlinx.coroutinesCore)

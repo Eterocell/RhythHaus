@@ -2,7 +2,6 @@ package com.eterocell.rhythhaus.search
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -135,6 +134,10 @@ public data class SearchSharedLabels(
  *   by Shared after the Search destination is re-composed.
  * @param initialFirstVisibleItemScrollOffset Pixel offset for that first
  *   visible item.
+ * @param interactive Whether to request initial focus for the query field.
+ *   Callers that restore the screen without user intent (e.g. after a
+ *   configuration change) pass false to avoid stealing focus; results remain
+ *   fully interactive either way.
  */
 @Composable
 public fun SearchContent(
@@ -178,8 +181,10 @@ public fun SearchContent(
             filterSearchTracks(libraryTracks, query)
         }
     val visibleTrackIds = filtered.map(LibraryTrack::id)
+    val currentOnVisibleTrackIdsChanged by rememberUpdatedState(onVisibleTrackIdsChanged)
+    val currentOnScrollPositionChanged by rememberUpdatedState(onScrollPositionChanged)
     LaunchedEffect(visibleTrackIds) {
-        onVisibleTrackIdsChanged(visibleTrackIds)
+        currentOnVisibleTrackIdsChanged(visibleTrackIds)
     }
     LaunchedEffect(interactive) {
         if (interactive && !initialFocusRequested) {
@@ -190,15 +195,12 @@ public fun SearchContent(
     LaunchedEffect(
         resultListState.firstVisibleItemIndex,
         resultListState.firstVisibleItemScrollOffset) {
-            onScrollPositionChanged(
+            currentOnScrollPositionChanged(
                 resultListState.firstVisibleItemIndex,
                 resultListState.firstVisibleItemScrollOffset)
         }
     Box(
-        modifier
-            .fillMaxSize()
-            .background(HausColors.current.background)
-            .clickable(enabled = false, onClick = {})) {
+        modifier.fillMaxSize().background(HausColors.current.background)) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = HausColors.current.background) {
@@ -376,14 +378,17 @@ public fun SearchContent(
 internal fun filterSearchTracks(
     libraryTracks: List<LibraryTrack>,
     query: String
-): List<LibraryTrack> =
-    if (query.isBlank()) emptyList()
-    else
-        libraryTracks.filter { track ->
-            track.title.contains(query, ignoreCase = true) ||
-                track.artist.orEmpty().contains(query, ignoreCase = true) ||
-                track.album.orEmpty().contains(query, ignoreCase = true)
-        }
+): List<LibraryTrack> {
+    // Surrounding whitespace is typing noise, not part of the term: an
+    // untrimmed query would fail to match rows the user can plainly see.
+    val term = query.trim()
+    if (term.isEmpty()) return emptyList()
+    return libraryTracks.filter { track ->
+        track.title.contains(term, ignoreCase = true) ||
+            track.artist.orEmpty().contains(term, ignoreCase = true) ||
+            track.album.orEmpty().contains(term, ignoreCase = true)
+    }
+}
 
 private fun searchOccurrenceKey(index: Int, trackId: String): String =
     "$index\u0000$trackId"

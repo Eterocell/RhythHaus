@@ -38,7 +38,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -476,15 +476,21 @@ public fun SettingsScreen(
     val currentMutationsEnabled by rememberUpdatedState(mutationsEnabled)
     val currentRemoveSource by rememberUpdatedState(onRemoveSource)
     val currentModalCallback by rememberUpdatedState(onExclusiveModalChanged)
-    SideEffect {
-        currentModalCallback(
-            clearLibraryDialog != null || sourcePendingRemoval != null)
+    // Report modal visibility only when it changes; SideEffect would re-run the
+    // callback on every recomposition of this screen.
+    val exclusiveModalVisible =
+        clearLibraryDialog != null || sourcePendingRemoval != null
+    LaunchedEffect(exclusiveModalVisible) {
+        currentModalCallback(exclusiveModalVisible)
     }
     DisposableEffect(Unit) {
         onDispose { currentModalCallback(false) }
     }
     val policy = CompactSettingsLayoutPolicy
-    val effectiveListState = listState ?: rememberLazyListState()
+    // rememberLazyListState is a composition-scoped slot; calling it only when
+    // listState is null would change the slot structure between compositions.
+    val fallbackListState = rememberLazyListState()
+    val effectiveListState = listState ?: fallbackListState
     val clearArtworkCache = rememberArtworkCacheClearAction()
     val cacheScope = rememberCoroutineScope()
     var cacheMessage by remember { mutableStateOf<String?>(null) }
@@ -941,16 +947,24 @@ public fun SettingsScreen(
                                                         cacheBusy = true
                                                         cacheMessage = null
                                                         cacheScope.launch {
-                                                            cacheMessage =
-                                                                when (clearArtworkCache()) {
-                                                                    ArtworkCacheClearResult
-                                                                        .Success ->
-                                                                        cacheSuccessMessage
-                                                                    ArtworkCacheClearResult
-                                                                        .Failure ->
-                                                                        cacheFailureMessage
-                                                                }
-                                                            cacheBusy = false
+                                                            try {
+                                                                cacheMessage =
+                                                                    when (clearArtworkCache()) {
+                                                                        ArtworkCacheClearResult
+                                                                            .Success ->
+                                                                            cacheSuccessMessage
+                                                                        ArtworkCacheClearResult
+                                                                            .Failure ->
+                                                                            cacheFailureMessage
+                                                                    }
+                                                            } finally {
+                                                                // An exception, or a
+                                                                // cancellation that escapes the
+                                                                // action, must not leave the
+                                                                // control disabled for the rest of
+                                                                // the route's lifetime.
+                                                                cacheBusy = false
+                                                            }
                                                         }
                                                     }
                                                 },
@@ -1615,15 +1629,16 @@ private fun CrossfadePreference(
             Column(
                 Modifier.fillMaxWidth().selectableGroup(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    repeat(2) { rowIndex ->
+                    // Row-per-chunk instead of a hard-coded 2x2 grid: adding a
+                    // duration must not index past the enum.
+                    SettingsCrossfadeDuration.entries
+                        .chunked(2)
+                        .forEach { rowDurations ->
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement =
                                 Arrangement.spacedBy(8.dp)) {
-                                for (index in
-                                    rowIndex * 2 until rowIndex * 2 + 2) {
-                                    val duration =
-                                        SettingsCrossfadeDuration.entries[index]
+                                for (duration in rowDurations) {
                                     val label = duration.label()
                                     val isSelected = duration == current
                                     val interaction =
@@ -1856,7 +1871,7 @@ private fun GaplessPreference(
                         liveRegion = LiveRegionMode.Assertive
                         error(message)
                     },
-                    color = HausColors.current.textSecondary,
+                    color = HausColors.current.error,
                     fontSize = 12.sp)
             }
         }

@@ -1,5 +1,6 @@
 package com.eterocell.rhythhaus.settings
 
+import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.theme.RhythHausThemeMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -7,13 +8,10 @@ import kotlin.test.assertEquals
 public class SettingsPolicyTest {
     @Test
     public fun compactSettingsLayoutPolicyHasApprovedValues() {
-        assertEquals(
-            16, CompactSettingsLayoutPolicy.horizontalPagePadding.value.toInt())
-        assertEquals(
-            8, CompactSettingsLayoutPolicy.verticalPagePadding.value.toInt())
-        assertEquals(12, CompactSettingsLayoutPolicy.itemSpacing.value.toInt())
-        assertEquals(
-            8, CompactSettingsLayoutPolicy.bottomContentPadding.value.toInt())
+        assertEquals(16.dp, CompactSettingsLayoutPolicy.horizontalPagePadding)
+        assertEquals(8.dp, CompactSettingsLayoutPolicy.verticalPagePadding)
+        assertEquals(12.dp, CompactSettingsLayoutPolicy.itemSpacing)
+        assertEquals(8.dp, CompactSettingsLayoutPolicy.bottomContentPadding)
     }
 
     @Test

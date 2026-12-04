@@ -773,7 +773,9 @@ public class SettingsScreenSemanticsJvmTest {
             .performTouchInput { swipe(center, Offset(center.x, 12f)) }
         waitForIdle()
         val terminalAfter = terminalTop
-        assertEquals(true, terminalAfter < terminalBefore)
+        assertTrue(
+            terminalAfter < terminalBefore,
+            "terminal stayed at $terminalAfter, not above $terminalBefore")
         repeat(5) {
             onNodeWithTag(SettingsListTestTag, useUnmergedTree = true)
                 .performTouchInput { swipe(center, Offset(center.x, 12f)) }

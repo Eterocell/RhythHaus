@@ -19,7 +19,7 @@
     <string name="playback_position">Playback position</string>
     <string name="playback_position_value_format">%1$s of %2$s</string>
     <string name="playback_status_buffering">Buffering</string>
-    <string name="playback_status_error">Needs a local file</string>
+    <string name="playback_status_error">Playback error</string>
     <string name="playback_status_loading">Loading</string>
     <string name="playback_status_paused">Paused</string>
     <string name="playback_status_playing">Playing</string>
@@ -32,7 +32,7 @@
     <string name="repeat_mode_repeat_one">Repeat mode: single track repeat</string>
     <string name="repeat_mode_repeat_playlist">Repeat mode: playlist repeat</string>
     <string name="repeat_mode_stop_after_current">Repeat mode: play current song then stop</string>
-    <string name="repeat_mode_stop_after_queue">Repeat mode: play list then stop</string>
+    <string name="repeat_mode_stop_after_queue">Repeat mode: stop after queue</string>
     <string name="shuffle_off">Shuffle off</string>
     <string name="shuffle_on">Shuffle on</string>
     <string name="sleep_timer_15_minutes">15 minutes</string>
@@ -49,9 +49,18 @@
     <string name="sleep_timer_fade_on">on</string>
     <string name="sleep_timer_stop_after">Stop after</string>
     <string name="sleep_timer_stop_in">Stop in</string>
-    <string name="sleep_timer_timed_summary_minutes">Stops in %1$d minutes; 10-second fade %2$s</string>
-    <string name="sleep_timer_timed_summary_seconds">Stops in %1$d seconds; 10-second fade %2$s</string>
+    <plurals name="sleep_timer_timed_summary_minutes">
+        <item quantity="one">Stops in %1$d minute; 10-second fade %2$s</item>
+        <item quantity="other">Stops in %1$d minutes; 10-second fade %2$s</item>
+    </plurals>
+    <plurals name="sleep_timer_timed_summary_seconds">
+        <item quantity="one">Stops in %1$d second; 10-second fade %2$s</item>
+        <item quantity="other">Stops in %1$d seconds; 10-second fade %2$s</item>
+    </plurals>
     <string name="sleep_timer_title">Sleep timer</string>
-    <string name="sleep_timer_tracks_summary">Stops after %1$d remaining tracks; 10-second fade %2$s</string>
+    <plurals name="sleep_timer_tracks_summary">
+        <item quantity="one">Stops after %1$d remaining track; 10-second fade %2$s</item>
+        <item quantity="other">Stops after %1$d remaining tracks; 10-second fade %2$s</item>
+    </plurals>
     <string name="track_number_format">Track %1$d</string>
 </resources>

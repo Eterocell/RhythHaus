@@ -7,6 +7,23 @@ import kotlin.test.assertEquals
 
 class SearchFilterTest {
     @Test
+    fun midFieldAndNoMatchQueries() {
+        // A match in the middle of a field guards against a switch from
+        // contains to startsWith.
+        assertEquals(
+            listOf("one"),
+            filterSearchTracks(listOf(track("one", title = "Alpha")), "pha")
+                .map(LibraryTrack::id),
+        )
+        // A non-blank query with no match must be an empty result, not the
+        // whole library.
+        assertEquals(
+            emptyList(),
+            filterSearchTracks(listOf(track("one", title = "Alpha")), "zzz"),
+        )
+    }
+
+    @Test
     fun blankAndWhitespaceQueriesHaveNoResults() {
         assertEquals(emptyList(), filterSearchTracks(listOf(track()), ""))
         assertEquals(emptyList(), filterSearchTracks(listOf(track()), "  "))
@@ -30,7 +47,7 @@ class SearchFilterTest {
     @Test
     fun duplicateIdsAndEmptyMetadataArePreserved() =
         assertEquals(
-            listOf("same", "same"),
+            listOf("match", "MATCH"),
             filterSearchTracks(
                     listOf(
                         track("same", title = "match", artist = "", album = ""),
@@ -38,7 +55,9 @@ class SearchFilterTest {
                     ),
                     "match",
                 )
-                .map(LibraryTrack::id),
+                // Titles differ (id/artist/album do not), so this also proves
+                // the entries were neither duplicated nor reordered.
+                .map(LibraryTrack::title),
         )
 
     private fun track(

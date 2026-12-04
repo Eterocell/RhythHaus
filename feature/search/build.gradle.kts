@@ -33,6 +33,9 @@ kotlin {
             api(libs.compose.ui)
             implementation(projects.core.ui)
             implementation(libs.compose.foundation)
+            // SearchScreen.kt calls withContext/Dispatchers directly; do not
+            // rely on core:ui leaking coroutines transitively.
+            implementation(libs.kotlinx.coroutinesCore)
             implementation(libs.compose.components.resources)
             implementation(libs.compose.material3)
             implementation(libs.miuix.ui)

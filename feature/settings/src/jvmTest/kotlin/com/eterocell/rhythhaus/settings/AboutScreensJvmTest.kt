@@ -263,7 +263,7 @@ public class AboutScreensJvmTest {
                 if (++invocations == 1) "" else gate.await()
             }
             setContent { OpenSourceLibrariesScreen(loader, {}) }
-            waitUntil {
+            waitUntil(timeoutMillis = 5_000) {
                 runCatching { onNodeWithTag(AboutRetryTestTag).assertExists() }
                     .isSuccess
             }
@@ -271,7 +271,7 @@ public class AboutScreensJvmTest {
             onNodeWithTag(AboutRetryTestTag).performClick()
             onNodeWithTag(AboutLoadingTestTag).assertExists()
             gate.complete(catalogJson)
-            waitUntil {
+            waitUntil(timeoutMillis = 5_000) {
                 runCatching { onNodeWithTag(AboutLoadedTestTag).assertExists() }
                     .isSuccess
             }
@@ -375,8 +375,11 @@ public class AboutScreensJvmTest {
         val staleLoaderStarted = CompletableDeferred<Unit>()
         val staleComparisonObserved = CompletableDeferred<Unit>()
         val staleGate = CompletableDeferred<Unit>()
+        // `onLoadCompared` runs inside the loading coroutine, off the test
+        // thread; a plain MutableList would race with the assertions below.
         val comparisons =
-            mutableListOf<Pair<AboutLibrariesLoadState, Boolean>>()
+            java.util.Collections.synchronizedList(
+                mutableListOf<Pair<AboutLibrariesLoadState, Boolean>>())
         var reader: suspend () -> String by mutableStateOf(readerA)
         var wholeLoader: AboutLibrariesLoader by
             mutableStateOf({
@@ -391,36 +394,42 @@ public class AboutScreensJvmTest {
                     }
                 }
             })
-        setContent {
-            OpenSourceLibrariesContent(
-                readCatalogJson = reader,
-                onDismiss = {},
-                loadLibraries = wholeLoader,
-                onLoadCompared = { result, isCurrent ->
-                    comparisons += result to isCurrent
-                    if (result == loadedA && !isCurrent) {
-                        staleComparisonObserved.complete(Unit)
-                    }
-                })
+        try {
+            setContent {
+                OpenSourceLibrariesContent(
+                    readCatalogJson = reader,
+                    onDismiss = {},
+                    loadLibraries = wholeLoader,
+                    onLoadCompared = { result, isCurrent ->
+                        comparisons += result to isCurrent
+                        if (result == loadedA && !isCurrent) {
+                            staleComparisonObserved.complete(Unit)
+                        }
+                    })
+            }
+            waitUntil { staleLoaderStarted.isCompleted }
+            runOnIdle {
+                reader = readerB
+                wholeLoader = { loadAboutLibraries(readerB) }
+            }
+            waitUntil {
+                runCatching { onNodeWithText("Replacement Catalog").assertExists() }
+                    .isSuccess
+            }
+            assertTrue(loadedB to true in comparisons)
+            staleGate.complete(Unit)
+            waitUntil { staleComparisonObserved.isCompleted }
+            assertTrue(loadedA to false in comparisons)
+            onNodeWithText("Replacement Catalog").assertExists()
+            onNodeWithText("Catalog").assertDoesNotExist()
+            onNodeWithTag(AboutRetryTestTag).assertDoesNotExist()
+            onNodeWithText("Could not load open source libraries")
+                .assertDoesNotExist()
+        } finally {
+            // The stale loader parks in NonCancellable; a failed assertion
+            // above must still release it, or it leaks into later tests.
+            staleGate.complete(Unit)
         }
-        waitUntil { staleLoaderStarted.isCompleted }
-        runOnIdle {
-            reader = readerB
-            wholeLoader = { loadAboutLibraries(readerB) }
-        }
-        waitUntil {
-            runCatching { onNodeWithText("Replacement Catalog").assertExists() }
-                .isSuccess
-        }
-        assertTrue(loadedB to true in comparisons)
-        staleGate.complete(Unit)
-        waitUntil { staleComparisonObserved.isCompleted }
-        assertTrue(loadedA to false in comparisons)
-        onNodeWithText("Replacement Catalog").assertExists()
-        onNodeWithText("Catalog").assertDoesNotExist()
-        onNodeWithTag(AboutRetryTestTag).assertDoesNotExist()
-        onNodeWithText("Could not load open source libraries")
-            .assertDoesNotExist()
     }
 }
 

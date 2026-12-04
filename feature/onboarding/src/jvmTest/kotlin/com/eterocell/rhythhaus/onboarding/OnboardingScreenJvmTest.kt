@@ -132,7 +132,21 @@ class OnboardingScreenJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun firstRunFirstPageOmitsInactiveBackActions() = runComposeUiTest {
+    fun firstRunFirstPageOmitsInactiveBackActions() {
+        // The assertions below use the English content description, so pin the
+        // default locale as the guidance tests do.
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            runFirstRunFirstPageOmitsInactiveBackActions()
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun runFirstRunFirstPageOmitsInactiveBackActions() =
+        runComposeUiTest {
         setContent {
             OnboardingScreen(
                 0,
@@ -156,7 +170,19 @@ class OnboardingScreenJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun inactivePagesExposeNoSemantics() = runComposeUiTest {
+    fun inactivePagesExposeNoSemantics() {
+        // The negative assertion uses an English heading literal.
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            runInactivePagesExposeNoSemantics()
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun runInactivePagesExposeNoSemantics() = runComposeUiTest {
         setContent {
             OnboardingScreen(
                 0,
@@ -245,7 +271,19 @@ class OnboardingScreenJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun completionErrorUsesLocalizedFeatureCopy() = runComposeUiTest {
+    fun completionErrorUsesLocalizedFeatureCopy() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            runCompletionErrorUsesLocalizedFeatureCopy()
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun runCompletionErrorUsesLocalizedFeatureCopy() =
+        runComposeUiTest {
         setContent {
             OnboardingScreen(
                 3,
@@ -262,6 +300,13 @@ class OnboardingScreenJvmTest {
         }
         onNodeWithTag(OnboardingErrorTestTag).assertIsDisplayed()
         onNodeWithTag(OnboardingRetryTestTag).assertIsDisplayed()
+        // The test name promises localized copy, so assert it rather than only
+        // the container: a hard-coded title would otherwise pass.
+        onNodeWithText(
+                "We could not save your choices. Try again.",
+                useUnmergedTree = true)
+            .assertExists()
+        onNodeWithText("detail", useUnmergedTree = true).assertExists()
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -450,8 +495,9 @@ class OnboardingScreenJvmTest {
                 onNodeWithTag(OnboardingRootTestTag)
                     .fetchSemanticsNode()
                     .boundsInRoot
-            assertEquals(390f, root.width)
-            assertEquals(640f, root.height)
+            // Compare with a tolerance: dp-to-px conversion can round.
+            assertEquals(390f, root.width, 0.5f)
+            assertEquals(640f, root.height, 0.5f)
             onNodeWithTag(OnboardingSkipTestTag)
                 .performScrollTo()
                 .assertIsDisplayed()

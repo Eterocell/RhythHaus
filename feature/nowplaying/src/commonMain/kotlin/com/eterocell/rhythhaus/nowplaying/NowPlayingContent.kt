@@ -224,7 +224,8 @@ public fun NowPlayingContent(
         Brush.linearGradient(
             listOf(Color(track.accent.start), Color(track.accent.end)))
     val durationMillis =
-        playbackState.durationMillis ?: track.durationSeconds * 1_000L
+        (playbackState.durationMillis ?: track.durationSeconds * 1_000L)
+            .coerceAtLeast(0L)
     val uiState =
         NowPlayingUiState(
             durationMillis = durationMillis,
@@ -847,25 +848,13 @@ private fun CompactNowPlayingLayout(
                     .then(controlsDismissGestureModifier),
             )
             Spacer(Modifier.height(18.dp))
-            // The error-only recovery section can outgrow the bounded compact
-            // viewport; keep the pane scrollable so the scrubber and transport
-            // controls below it stay reachable. Outside error the pane keeps
-            // its fixed natural height and gains no scroll semantics.
-            val controlsModifier =
-                if (playbackState.errorRecoveryVisible) {
-                    Modifier.fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                } else {
-                    Modifier.fillMaxWidth()
-                }
             NowPlayingControlsPane(
                 track,
                 playbackState,
                 playbackController,
                 labels,
                 uiState,
-                controlsModifier,
+                Modifier.fillMaxWidth(),
                 favoriteTrackIds,
                 onSetTrackFavorite,
                 isCurrentTrackAvailableInLibrary,

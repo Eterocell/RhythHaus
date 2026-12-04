@@ -214,8 +214,13 @@ public fun SettingsAboutScreen(
                                 item {
                                     Button(
                                         onClick = {
-                                            uriHandler.openUri(
-                                                RhythHausSourceUrl)
+                                            // No browser installed (or the
+                                            // handler is disabled) must not
+                                            // crash the settings screen.
+                                            runCatching {
+                                                uriHandler.openUri(
+                                                    RhythHausSourceUrl)
+                                            }
                                         },
                                         modifier =
                                             Modifier.fillMaxWidth()

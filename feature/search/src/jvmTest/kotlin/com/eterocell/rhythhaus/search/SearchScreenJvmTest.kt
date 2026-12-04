@@ -26,6 +26,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -116,7 +117,10 @@ class SearchScreenJvmTest {
                 queryField.assertTextContains("Song")
                 onNode(hasScrollToIndexAction()).performScrollToIndex(20)
                 waitForIdle()
-                assertTrue(scrollPositions.last().first >= 20)
+                assertTrue(
+                    scrollPositions.lastOrNull()?.first?.let { it >= 20 } ==
+                        true,
+                    "expected the list to stay past index 20: $scrollPositions")
 
                 width = 840.dp
                 pageMargin = 24.dp
@@ -126,7 +130,10 @@ class SearchScreenJvmTest {
                 queryField.assertLeftPositionInRootIsEqualTo(24.dp)
                 queryField.assertTopPositionInRootIsEqualTo(16.dp)
                 queryField.assertTextContains("Song")
-                assertTrue(scrollPositions.last().first >= 20)
+                assertTrue(
+                    scrollPositions.lastOrNull()?.first?.let { it >= 20 } ==
+                        true,
+                    "expected the list to stay past index 20: $scrollPositions")
                 onNode(hasText("Clear", substring = false))
                     .assertHeightIsAtLeast(48.dp)
 
@@ -137,9 +144,21 @@ class SearchScreenJvmTest {
                 queryField.assertLeftPositionInRootIsEqualTo(32.dp)
                 queryField.assertTopPositionInRootIsEqualTo(16.dp)
                 queryField.assertTextContains("Song")
-                assertTrue(scrollPositions.last().first >= 20)
+                assertTrue(
+                    scrollPositions.lastOrNull()?.first?.let { it >= 20 } ==
+                        true,
+                    "expected the list to stay past index 20: $scrollPositions")
 
                 onNode(hasText("Clear", substring = false)).performClick()
+                // If Clear did nothing, the old query would still be in the
+                // field and the no-match state below would be reached anyway.
+                assertEquals(
+                    "",
+                    queryField
+                        .fetchSemanticsNode()
+                        .config[SemanticsProperties.EditableText]
+                        .text,
+                    "Clear left the previous query in the field")
                 queryField.performTextInput("No matching local track")
                 waitForIdle()
                 onNodeWithTag(
@@ -628,7 +647,9 @@ class SearchScreenJvmTest {
             }
         }
         return ByteArrayOutputStream().use { output ->
-            ImageIO.write(image, "png", output)
+            assertTrue(
+                ImageIO.write(image, "png", output),
+                "no PNG writer available for the artwork fixture")
             output.toByteArray()
         }
     }

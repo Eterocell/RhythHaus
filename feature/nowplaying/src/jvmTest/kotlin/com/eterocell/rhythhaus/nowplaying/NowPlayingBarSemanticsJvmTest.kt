@@ -32,6 +32,17 @@ private val lightHausPalette = hausPalette(HausPaletteId.Moss, isDark = false)
 public class NowPlayingBarSemanticsJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
+    public fun swipeWithUnmeasuredScreenHeightExpandsPlayer(): Unit =
+        runComposeUiTest {
+            var expansions = 0
+            setContent { bar(interactive = true, onExpand = { expansions += 1 }) }
+            onNodeWithTag(NowPlayingBarRootTestTag).performTouchInput { swipeUp() }
+            waitForIdle()
+            assertEquals(1, expansions)
+        }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     public fun unmeasuredNowPlayingBarExposesNoActions(): Unit =
         runComposeUiTest {
             setContent { bar(interactive = false) }

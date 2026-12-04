@@ -75,7 +75,7 @@ internal fun scrubberPositionForFraction(
     durationMillis: Long
 ): Long {
     if (durationMillis <= 0L) return 0L
-    return (durationMillis * fraction.coerceIn(0f, 1f))
+    return (durationMillis.toDouble() * fraction.coerceIn(0f, 1f).toDouble())
         .toLong()
         .coerceIn(0L, durationMillis)
 }
@@ -269,7 +269,7 @@ internal fun MusicProgressScrubber(
                 Modifier.fillMaxWidth()
                     .height(44.dp)
                     .onSizeChanged { widthPx = it.width.toFloat() }
-                    .pointerInput(durationMillis) {
+                    .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             focusRequester.requestFocus()

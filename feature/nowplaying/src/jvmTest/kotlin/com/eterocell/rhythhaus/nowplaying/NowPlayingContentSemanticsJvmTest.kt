@@ -71,6 +71,27 @@ private val darkHausPalette = hausPalette(HausPaletteId.Moss, isDark = true)
 public class NowPlayingContentSemanticsJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
+    public fun negativePlaybackDurationStillShowsTransport(): Unit =
+        runComposeUiTest {
+            val controller = PlaybackController(ImmediatePlaybackEngine())
+            try {
+                setContent {
+                    mountedRecoveryNowPlaying(
+                        track = displayTrack(),
+                        playbackState = PlaybackState(durationMillis = -1L),
+                        controller = controller,
+                    )
+                }
+                onNodeWithTag(NowPlayingPlayPauseTestTag)
+                    .performScrollTo()
+                    .assertIsDisplayed()
+            } finally {
+                controller.release()
+            }
+        }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     public fun pulseBackedControlsUseDarkPaletteOnPulseForeground(): Unit =
         runComposeUiTest {
             val palette = darkHausPalette

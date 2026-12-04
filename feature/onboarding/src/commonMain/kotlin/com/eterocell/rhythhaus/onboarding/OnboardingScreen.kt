@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -69,10 +68,16 @@ internal enum class OnboardingPage {
 
 internal val onboardingPages = OnboardingPage.entries
 
+/**
+ * Page navigation clamps at both ends: callers may pass an index from a
+ * restored gesture or a stale back stack, and an out-of-range page would
+ * compose an empty screen.
+ */
 internal fun nextOnboardingPage(index: Int) =
-    (index + 1).coerceAtMost(onboardingPages.lastIndex)
+    (index + 1).coerceIn(0, onboardingPages.lastIndex)
 
-internal fun previousOnboardingPage(index: Int) = (index - 1).coerceAtLeast(0)
+internal fun previousOnboardingPage(index: Int) =
+    (index - 1).coerceIn(0, onboardingPages.lastIndex)
 
 /** Stable semantics tag for the onboarding root. */
 public const val OnboardingRootTestTag: String = "onboarding-root"
@@ -136,13 +141,23 @@ public fun OnboardingScreen(
         color = HausColors.current.background,
         modifier = modifier.fillMaxSize().testTag(OnboardingRootTestTag)) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(contentPadding),
+                modifier = Modifier.fillMaxSize(),
+                // Content padding instead of an outer padding modifier: the
+                // final item must be able to scroll clear of system insets
+                // rather than being clipped by them.
+                contentPadding = contentPadding,
                 verticalArrangement = Arrangement.spacedBy(HausSpacing.lg),
             ) {
                 item {
                     RhythHausTopAppBar(
                         title,
-                        onBack = onBack.takeIf { backAvailable },
+                        // Keep the affordance visible so the header does not
+                        // jump, but never navigate away mid-save: the footer
+                        // Back is disabled for the same reason.
+                        onBack =
+                            onBack.takeIf { backAvailable }?.let { navigateBack ->
+                                { if (!saving) navigateBack() }
+                            },
                     )
                 }
                 item {
@@ -169,7 +184,7 @@ public fun OnboardingScreen(
                                 color = HausColors.current.textPrimary,
                                 style = HausTypography.pageTitle)
                             Text(
-                                pageBody(page, platform),
+                                pageBody(page),
                                 Modifier.padding(top = HausSpacing.sm),
                                 color = HausColors.current.textPrimary,
                                 style = HausTypography.body)
@@ -186,10 +201,7 @@ public fun OnboardingScreen(
                                                 HausShapes.group),
                                         )
                                         .padding(HausSpacing.md)
-                                        .testTag(OnboardingGuidanceTestTag)
-                                        .semantics {
-                                            contentDescription = guidance
-                                        },
+                                        .testTag(OnboardingGuidanceTestTag),
                                     color = HausColors.current.textSecondary,
                                     style = HausTypography.secondary)
                             }
@@ -205,7 +217,10 @@ public fun OnboardingScreen(
                                     RoundedCornerShape(HausShapes.group),
                                 )
                                 .padding(HausSpacing.md)
-                                .testTag(OnboardingErrorTestTag)) {
+                                .testTag(OnboardingErrorTestTag)
+                                .semantics {
+                                    liveRegion = LiveRegionMode.Assertive
+                                }) {
                                 Text(
                                     stringResource(Res.string.error_save),
                                     color = HausColors.current.error,
@@ -256,7 +271,7 @@ public fun OnboardingScreen(
                             if (page > 0)
                                 action(
                                     onBack,
-                                    true,
+                                    !saving,
                                     OnboardingBackTestTag,
                                     stringResource(Res.string.action_back),
                                     primary = false)
@@ -266,14 +281,19 @@ public fun OnboardingScreen(
                                     !saving,
                                     OnboardingNextTestTag,
                                     stringResource(Res.string.action_next),
-                                    primary = true)
+                                    primary = true,
+                                    // The row must fit narrow screens and long
+                                    // localized labels: only the primary action
+                                    // grows, the rest size to their content.
+                                    modifier = Modifier.weight(1f))
                             if (page == onboardingPages.lastIndex)
                                 action(
                                     onFinish,
                                     !saving,
                                     OnboardingFinishTestTag,
                                     stringResource(Res.string.action_finish),
-                                    primary = true)
+                                    primary = true,
+                                    modifier = Modifier.weight(1f))
                             action(
                                 onSkip,
                                 !saving,
@@ -299,13 +319,7 @@ private fun action(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier =
-            modifier
-                .heightIn(min = 48.dp)
-                .testTag(tag)
-                .then(
-                    if (!enabled) Modifier.semantics { disabled() }
-                    else Modifier),
+        modifier = modifier.heightIn(min = 48.dp).testTag(tag),
         cornerRadius = HausShapes.control,
         colors =
             ButtonDefaults.buttonColors(
@@ -341,7 +355,7 @@ private fun pageHeading(page: Int): String =
         })
 
 @Composable
-private fun pageBody(page: Int, platform: OnboardingPlatformGuidance): String {
+private fun pageBody(page: Int): String {
     val body =
         when (onboardingPages[page]) {
             OnboardingPage.LocalFirst -> Res.string.body_local_first

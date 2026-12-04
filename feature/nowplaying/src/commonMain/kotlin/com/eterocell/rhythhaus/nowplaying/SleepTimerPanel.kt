@@ -37,6 +37,7 @@ import com.eterocell.rhythhaus.SleepTimerMode
 import com.eterocell.rhythhaus.SleepTimerState
 import com.eterocell.rhythhaus.theme.HausColors
 import com.eterocell.rhythhaus.ui.hausClickable
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import rhythhaus.feature.nowplaying.generated.resources.Res
 import rhythhaus.feature.nowplaying.generated.resources.sleep_timer_15_minutes
@@ -99,10 +100,8 @@ internal fun SleepTimerPanel(
     var nextTimerFadeEnabled by remember {
         mutableStateOf(sleepTimerState.fadeEnabled)
     }
-    LaunchedEffect(sleepTimerState.mode, sleepTimerState.fadeEnabled) {
-        if (sleepTimerState.mode != null) {
-            nextTimerFadeEnabled = sleepTimerState.fadeEnabled
-        }
+    LaunchedEffect(sleepTimerState.fadeEnabled) {
+        nextTimerFadeEnabled = sleepTimerState.fadeEnabled
     }
     val fadeOn = stringResource(Res.string.sleep_timer_fade_on)
     val fadeOff = stringResource(Res.string.sleep_timer_fade_off)
@@ -344,26 +343,31 @@ internal fun sleepTimerActiveSummary(
     return when (state.mode) {
         SleepTimerMode.Timed -> {
             val remainingMillis = state.remainingMillis ?: return null
-            if (remainingMillis > 60_000L) {
-                stringResource(
-                    Res.string.sleep_timer_timed_summary_minutes,
-                    remainingMillis.roundedUpBy(60_000L),
+            if (remainingMillis >= 60_000L) {
+                val minutes = remainingMillis.roundedUpBy(60_000L)
+                pluralStringResource(
+                    Res.plurals.sleep_timer_timed_summary_minutes,
+                    minutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    minutes,
                     fadeLabel,
                 )
             } else {
-                stringResource(
-                    Res.string.sleep_timer_timed_summary_seconds,
-                    remainingMillis.roundedUpBy(1_000L),
+                val seconds = remainingMillis.roundedUpBy(1_000L)
+                pluralStringResource(
+                    Res.plurals.sleep_timer_timed_summary_seconds,
+                    seconds.toInt(),
+                    seconds,
                     fadeLabel,
                 )
             }
         }
 
         SleepTimerMode.TrackCount -> {
-            val remainingTracks = state.remainingTracks ?: return null
-            stringResource(
-                Res.string.sleep_timer_tracks_summary,
-                remainingTracks.coerceAtLeast(0),
+            val remainingTracks = state.remainingTracks?.coerceAtLeast(0) ?: return null
+            pluralStringResource(
+                Res.plurals.sleep_timer_tracks_summary,
+                remainingTracks,
+                remainingTracks,
                 fadeLabel,
             )
         }

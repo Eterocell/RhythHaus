@@ -6,6 +6,14 @@ import kotlin.test.assertNull
 
 class MusicProgressScrubberTest {
     @Test
+    fun longDurationSeekingDoesNotLoseMillisToFloatMultiplication() {
+        assertEquals(
+            8_388_609L,
+            scrubberPositionForFraction(0.5f, 16_777_219L),
+        )
+    }
+
+    @Test
     fun offsetMappingClampsToTrackBounds() {
         assertEquals(
             0f, scrubberFractionForOffset(offsetX = -10f, widthPx = 200f))
