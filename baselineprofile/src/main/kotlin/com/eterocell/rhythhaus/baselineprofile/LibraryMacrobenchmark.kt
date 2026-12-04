@@ -11,6 +11,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+private const val STARTUP_ITERATIONS = 10
+private const val FRAME_ITERATIONS = 5
+
 @RunWith(AndroidJUnit4::class)
 class LibraryMacrobenchmark {
     @get:Rule val benchmark = MacrobenchmarkRule()
@@ -29,7 +32,7 @@ class LibraryMacrobenchmark {
             metrics = listOf(StartupTimingMetric()),
             compilationMode = compilation,
             startupMode = StartupMode.COLD,
-            iterations = 10,
+            iterations = STARTUP_ITERATIONS,
             setupBlock = { pressHome() },
         ) { launchReadyLibrary() }
 
@@ -38,17 +41,15 @@ class LibraryMacrobenchmark {
             packageName = targetPackage(),
             metrics = listOf(FrameTimingMetric()),
             compilationMode = compilation,
-            iterations = 5,
+            iterations = FRAME_ITERATIONS,
             setupBlock = {
                 killProcess()
+                pressHome()
                 launchReadyLibrary()
                 prepareSongs()
             },
         ) { flingSongs() }
 
     private fun profileRequired(): CompilationMode =
-        CompilationMode.Partial(
-            baselineProfileMode = BaselineProfileMode.Require,
-            warmupIterations = 0,
-        )
+        CompilationMode.Partial(baselineProfileMode = BaselineProfileMode.Require)
 }

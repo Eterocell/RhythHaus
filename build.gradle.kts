@@ -50,11 +50,12 @@ abstract class SyncIosVersionXcconfigTask : DefaultTask() {
         outputFile
             .get()
             .asFile
+            .apply { parentFile?.mkdirs() }
             .writeText(
                 """
             // Generated from root gradle.properties by ./gradlew syncIosVersionXcconfig.
             // Edit rhythhaus.versionName and rhythhaus.versionCode in ../../gradle.properties.
-            RHYTHHAUS_VERSION_NAME = ${versionName.get()}
+            RHYTHHAUS_VERSION_NAME = ${validatedVersionName(versionName.get())}
             RHYTHHAUS_VERSION_CODE = $code
             """
                     .trimIndent() + "\n",
@@ -77,17 +78,18 @@ tasks.register<SyncIosVersionXcconfigTask>("syncIosVersionXcconfig") {
         layout.projectDirectory.file("iosApp/Configuration/Version.xcconfig"))
 }
 
+private val STABLE_KEYWORDS = listOf("RELEASE", "FINAL", "GA")
+private val STABLE_VERSION_PATTERN = "^[0-9,.v-]+(-r)?$".toRegex()
+
 fun isNonStable(version: String): Boolean {
-    val stableKeyword =
-        listOf("RELEASE", "FINAL", "GA").any {
-            version.uppercase().contains(it)
-        }
-    val regex = "^[0-9,.v-]+(-r)?$".toRegex()
-    val isStable = stableKeyword || regex.matches(version)
+    val upperCased = version.uppercase()
+    val stableKeyword = STABLE_KEYWORDS.any(upperCased::contains)
+    val isStable = stableKeyword || STABLE_VERSION_PATTERN.matches(version)
     return isStable.not()
 }
 
 tasks.withType<DependencyUpdatesTask> {
+    // Full group:name coordinates: the candidate module alone never matches a coordinate.
     val nonStableModuleAllowList = listOf("androidx.security:security-state")
     val nonStableGroupAllowList =
         listOf(
@@ -98,11 +100,12 @@ tasks.withType<DependencyUpdatesTask> {
         )
 
     rejectVersionIf {
-        if (candidate.moduleIdentifier.toString() == "com.google.guava:guava") {
+        val identifier = candidate.moduleIdentifier
+        if (identifier.toString() == "com.google.guava:guava") {
             return@rejectVersionIf "-jre" in candidate.version
         }
-        !nonStableGroupAllowList.contains(candidate.group) &&
-            !nonStableModuleAllowList.contains(candidate.module) &&
+        !nonStableGroupAllowList.contains(identifier.group) &&
+            !nonStableModuleAllowList.contains(identifier.toString()) &&
             isNonStable(candidate.version)
     }
 }

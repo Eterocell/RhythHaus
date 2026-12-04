@@ -46,7 +46,7 @@ val rhythHausVersionName =
                 throw GradleException(
                     "Missing required Gradle property 'rhythhaus.versionName'")
             })
-val rhythHausVersionCode =
+val rhythHausVersionCodeRaw =
     providers
         .gradleProperty("rhythhaus.versionCode")
         .orElse(
@@ -54,9 +54,22 @@ val rhythHausVersionCode =
                 throw GradleException(
                     "Missing required Gradle property 'rhythhaus.versionCode'")
             })
+// Single validated provider: Android requires 1..2100000000, and packaging
+// accepts a value outside it only to fail much later.
+val rhythHausVersionCode =
+    rhythHausVersionCodeRaw.map { raw ->
+        val code = raw.toIntOrNull()
+            ?: throw GradleException(
+                "Gradle property 'rhythhaus.versionCode' must be an integer, was '$raw'")
+        if (code !in 1..2_100_000_000) {
+            throw GradleException(
+                "Gradle property 'rhythhaus.versionCode' must be between 1 and 2100000000, was '$raw'")
+        }
+        code
+    }
 val androidAbiContract =
     extensions.getByType<RhythHausAndroidAbiContractExtension>()
-val splitApkEnabled =
+val splitApksRequested =
     shouldConfigureSplitApks(
         androidAbiContract.splitApkEnabled.get(),
         gradle.startParameter.taskNames,
@@ -72,10 +85,7 @@ android {
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         buildConfigField("boolean", "PROFILE_JOURNEYS", "false")
-        versionCode =
-            rhythHausVersionCode.get().toIntOrNull()
-                ?: throw GradleException(
-                    "Gradle property 'rhythhaus.versionCode' must be an integer, was '${rhythHausVersionCode.get()}'")
+        versionCode = rhythHausVersionCode.get()
         versionName = rhythHausVersionName.get()
     }
     packaging {
@@ -85,8 +95,8 @@ android {
     }
     splits {
         abi {
-            isEnable = splitApkEnabled
-            if (splitApkEnabled) {
+            isEnable = splitApksRequested
+            if (splitApksRequested) {
                 reset()
                 include(*supportedAndroidAbis.toTypedArray())
                 isUniversalApk = true
@@ -125,7 +135,9 @@ val androidComponents =
 val profilingBuildTypes = setOf("nonMinifiedRelease", "benchmarkRelease")
 androidComponents.finalizeDsl { extension ->
     profilingBuildTypes.forEach { name ->
-        extension.buildTypes.named(name) {
+        // Lenient: the baseline-profile plugin creates these build types, and
+        // their registration order relative to finalizeDsl is not contractual.
+        extension.buildTypes.maybeCreate(name).apply {
             signingConfig = extension.signingConfigs.getByName("debug")
             buildConfigField("boolean", "PROFILE_JOURNEYS", "true")
         }
@@ -133,7 +145,7 @@ androidComponents.finalizeDsl { extension ->
 }
 androidComponents.beforeVariants { variant ->
     if (variant.buildType !in profilingBuildTypes) {
-        (variant as HasUnitTestBuilder).enableUnitTest = true
+        (variant as? HasUnitTestBuilder)?.enableUnitTest = true
     }
 }
 val androidSdkDirectory = androidComponents.sdkComponents.sdkDirectory
@@ -144,12 +156,13 @@ val resolvedApkAnalyzer = androidSdkDirectory.map {
     resolveApkAnalyzer(it.asFile)
 }
 val resolvedApkSigner =
-    androidSdkDirectory
-        .map {
-            resolveApkSigner(it.asFile, androidExtension.buildToolsVersion)
-        }
-        .filter { it != null }
-        .map { it!! }
+    androidSdkDirectory.map {
+        resolveApkSigner(it.asFile, androidExtension.buildToolsVersion)
+            ?: throw GradleException(
+                "Android SDK apksigner is unavailable for Build-Tools " +
+                    "${androidExtension.buildToolsVersion}; install a matching " +
+                    "Android SDK Build-Tools package.")
+    }
 
 androidComponents.onVariants(
     androidComponents.selector().withBuildType("release")) { variant ->
@@ -158,17 +171,13 @@ androidComponents.onVariants(
             builtArtifactsLoader.set(
                 variant.artifacts.getBuiltArtifactsLoader())
             supportedAbis.set(androidAbiContract.abis)
-            splitApkEnabled.set(androidAbiContract.splitApkEnabled)
+            // Mirror the value applied to the `splits` block: for an
+            // AAB-oriented invocation the split APKs and universal APK are
+            // never produced, so the verifier must expect ordinary packaging.
+            splitApkEnabled.set(splitApksRequested)
             expectedApplicationId.set("com.eterocell.rhythhaus")
             expectedVersionName.set(rhythHausVersionName)
-            expectedVersionCode.set(
-                rhythHausVersionCode.map {
-                    it.toIntOrNull()
-                        ?: throw GradleException(
-                            "Gradle property 'rhythhaus.versionCode' must be an integer, was '$it'",
-                        )
-                },
-            )
+            expectedVersionCode.set(rhythHausVersionCode)
             releaseSigningConfigured.set(
                 androidExtension.buildTypes
                     .getByName("release")
@@ -183,14 +192,7 @@ androidComponents.onVariants(
             aabFile.set(variant.artifacts.get(SingleArtifact.BUNDLE))
             expectedApplicationId.set("com.eterocell.rhythhaus")
             expectedVersionName.set(rhythHausVersionName)
-            expectedVersionCode.set(
-                rhythHausVersionCode.map {
-                    it.toIntOrNull()
-                        ?: throw GradleException(
-                            "Gradle property 'rhythhaus.versionCode' must be an integer, was '$it'",
-                        )
-                },
-            )
+            expectedVersionCode.set(rhythHausVersionCode)
             aapt2Executable.set(layout.file(resolvedAapt2))
             apkAnalyzerExecutable.set(layout.file(resolvedApkAnalyzer))
             reportFile.set(

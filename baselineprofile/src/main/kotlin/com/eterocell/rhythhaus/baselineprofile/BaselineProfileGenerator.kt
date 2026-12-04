@@ -13,7 +13,7 @@ class BaselineProfileGenerator {
     @Test
     fun coldStartup() {
         val target = targetPackage()
-        profile.collect(target, outputFilePrefix = "cold-startup", includeInStartupProfile = false) {
+        profile.collect(target, outputFilePrefix = "cold-startup", includeInStartupProfile = true) {
             pressHome()
             launchReadyLibrary()
         }
