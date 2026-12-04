@@ -1,5 +1,4 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "document": "RhythHaus platform-adaptive redesign color tokens",
   "status": "Design values proposed for joint design and implementation-plan approval",
   "version": 1,
@@ -24,7 +23,7 @@
   "canonicalResolution": {
     "authority": "One resolved Haus scheme containing paletteId, requested appearance mode, resolved isDark, effective source, and the complete semantic roles below",
     "modeResolution": "Resolve system/light/dark once. Reuse resolved isDark for the selected curated palette or Android dynamic light/dark scheme; never infer darkness by comparing palette colors.",
-    "dynamicResolution": "Android dynamic colors are an input to this same Haus scheme. Preserve the last curated palette as fallback. Warning and success semantics remain curated and do not change with wallpaper colors."
+    "dynamicResolution": "Android dynamic colors are an input to this same Haus scheme. Preserve the last curated palette as fallback. The platform primary role supplies both primaryAction and focus. Warning and success semantics remain curated and do not change with wallpaper colors."
   },
   "androidDynamicSchemeToHaus": {
     "background": "background",
@@ -40,12 +39,10 @@
     "onPrimaryContainer": "onSelectedSurface",
     "outlineVariant": "divider",
     "outline": "essentialBoundary",
-    "primary (focus indicator)": "focus",
     "error": "error",
     "onError": "onError",
     "errorContainer": "errorContainer",
-    "onErrorContainer": "onErrorContainer",
-    "warning and success roles": "Use the fixed semantic status roles from the selected curated palette; do not derive these from wallpaper hues."
+    "onErrorContainer": "onErrorContainer"
   },
   "miuixColorSchemeMapping": {
     "primary": "primaryAction",
@@ -82,7 +79,7 @@
     "error/onError": "error/onError",
     "errorContainer/onErrorContainer": "errorContainer/onErrorContainer",
     "inverseSurface/inverseOnSurface": "textPrimary/textInverse",
-    "inversePrimary": "primaryAction"
+    "inversePrimary": "textInverse"
   },
   "contrastEvidence": {
     "method": "Computed from the opaque sRGB hex role values using WCAG relative luminance. Alpha overlays and Android dynamic colors require separate composited/device validation.",
@@ -125,8 +122,9 @@
     "error", "onError", "errorContainer", "onErrorContainer",
     "warning", "onWarning", "warningContainer", "onWarningContainer",
     "success", "onSuccess", "successContainer", "onSuccessContainer",
-    "scrimColor", "scrimAlpha"
+    "scrimColor"
   ],
+  "scalarRoles": ["scrimAlpha"],
   "palettes": {
     "moss": {
       "label": "苔绿",
