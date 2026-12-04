@@ -99,10 +99,19 @@ class AndroidAbiContractTest {
     }
 
     @Test
-    fun splitModeRequiresExactLowercaseTrue() {
+    fun splitModeAcceptsOnlyLowercaseBooleanAndRejectsTypos() {
         assertTrue(isRhythHausSplitApkEnabled("true"))
-        listOf(null, "", "TRUE", "True", " true", "true ", "1", "yes").forEach { value ->
+        listOf(null, "", "false").forEach { value ->
             assertFalse(isRhythHausSplitApkEnabled(value))
+        }
+        listOf("TRUE", "True", " true", "true ", "1", "yes", "ture").forEach { value ->
+            val error = assertFailsWith<IllegalArgumentException> {
+                isRhythHausSplitApkEnabled(value)
+            }
+            assertTrue(
+                error.message.orEmpty().contains("must be 'true' or 'false'"),
+                error.message,
+            )
         }
     }
 

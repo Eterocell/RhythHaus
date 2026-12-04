@@ -15,6 +15,9 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.mpp.Framework
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
+private const val APP_PROJECT = ":androidApp"
+private const val PROFILING_PROJECT = ":baselineprofile"
+
 public class ArchitectureCheckPlugin : Plugin<Project> {
     override fun apply(project: Project) {
         require(project == project.rootProject) { "build-logic.architecture-check must be applied to the root project" }
@@ -36,31 +39,35 @@ public class ArchitectureCheckPlugin : Plugin<Project> {
             architectureCheck.configure {
                 val projects = project.allprojects.sortedBy(Project::getPath)
                 val registry = ArchitectureModelRegistry.forRoot(project).snapshot()
+                // The snapshot is immutable here: precompute the lookup keys once so edge
+                // collection cannot degrade to a scan per dependency.
+                val kspRegistrations = registry.kspRegistrations
+                    .mapTo(mutableSetOf()) { Triple(it.module, it.configuration, it.processor) }
+                val androidTestConfigurations = registry.androidTestConfigurations
+                    .mapTo(mutableSetOf()) { it.module to it.configuration }
                 dependencyEdges.set(projects.flatMap { consumer ->
                     consumer.configurations.sortedBy { it.name }.flatMap { configuration ->
-                        val directSelfDependencyCount = configuration.dependencies
-                            .withType(ProjectDependency::class.java)
-                            .count { dependency -> dependency.path == consumer.path }
-                        configuration.dependencies.withType(ProjectDependency::class.java)
+                        val projectDependencies =
+                            configuration.dependencies
+                                .withType(ProjectDependency::class.java)
+                        val directSelfDependencyCount =
+                            projectDependencies.count { it.path == consumer.path }
+                        projectDependencies
                             .filterNot { dependency ->
                                 val isVersionsPluginAggregation = dependency in versionsPluginAggregationDependencies
-                                val isKspRegistration = registry.kspRegistrations.any { registration ->
-                                    dependency.path == registration.processor &&
-                                        consumer.path == registration.module &&
-                                        configuration.name == registration.configuration
-                                }
-                                val isAndroidSyntheticSelfDependency = registry
-                                    .suppressesAndroidSyntheticSelfDependency(
-                                        consumerPath = consumer.path,
-                                        configurationName = configuration.name,
-                                        providerPath = dependency.path,
-                                        directSelfDependencyCount = directSelfDependencyCount,
-                                    )
+                                val isKspRegistration =
+                                    Triple(consumer.path, configuration.name, dependency.path) in kspRegistrations
+                                val isAndroidSyntheticSelfDependency =
+                                    dependency.path == consumer.path &&
+                                        directSelfDependencyCount == 1 &&
+                                        (consumer.path to configuration.name) in androidTestConfigurations
                                 // Profiles flow to the app; APKs flow to the device-test module.
                                 // Neither artifact configuration adds a source dependency.
                                 val isProfilingArtifact = when (configuration.name) {
-                                    "baselineProfile" -> consumer.path == ":androidApp" && dependency.path == ":baselineprofile"
-                                    "testedApks" -> consumer.path == ":baselineprofile" && dependency.path == ":androidApp"
+                                    "baselineProfile" ->
+                                        consumer.path == APP_PROJECT && dependency.path == PROFILING_PROJECT
+                                    "testedApks" ->
+                                        consumer.path == PROFILING_PROJECT && dependency.path == APP_PROJECT
                                     else -> false
                                 }
                                 isVersionsPluginAggregation || isKspRegistration || isAndroidSyntheticSelfDependency || isProfilingArtifact
@@ -119,25 +126,27 @@ public class ArchitectureCheckPlugin : Plugin<Project> {
 
     private fun Project.standardResourceRoots(): List<ResourceRoot> {
         val normalizedBuildDirectory = layout.buildDirectory.get().asFile.toPath().toAbsolutePath().normalize()
+        fun Collection<File>.authoredRoots(): List<File> =
+            filterNot { root ->
+                root.toPath().toAbsolutePath().normalize().startsWith(normalizedBuildDirectory)
+            }
         val multiplatform = extensions.findByType(KotlinMultiplatformExtension::class.java)
         if (multiplatform != null) {
             return multiplatform.sourceSets
                 .filter { it.name.endsWith("Main") }
                 .flatMap { sourceSet ->
-                    val standard = sourceSet.resources.srcDirs
-                        .filterNot { root ->
-                            root.toPath().toAbsolutePath().normalize().startsWith(normalizedBuildDirectory)
-                        }
-                        .map { root ->
-                            ResourceRoot(sourceSet.name, "KOTLIN", root, "")
-                        }
-                    standard
+                    sourceSet.resources.srcDirs.authoredRoots().map { root ->
+                        ResourceRoot(sourceSet.name, "KOTLIN", root, "")
+                    }
                 }
         }
+        // Generated output directories are recorded by their plugins, never as authored roots,
+        // so the JVM branch filters them exactly like the multiplatform branch does.
         return extensions.findByType(SourceSetContainer::class.java)
             ?.findByName("main")
             ?.resources
             ?.srcDirs
+            ?.authoredRoots()
             ?.map { ResourceRoot("main", "JVM", it, "") }
             .orEmpty()
     }
@@ -147,7 +156,8 @@ public class ArchitectureCheckPlugin : Plugin<Project> {
         val kotlin = project.extensions.findByType(KotlinMultiplatformExtension::class.java) ?: return emptyList()
         return kotlin.targets.withType(KotlinNativeTarget::class.java).flatMap { target ->
             target.binaries.withType(Framework::class.java).flatMap { framework ->
-                val exports = project.configurations.getByName(framework.exportConfigurationName).dependencies.withType(ProjectDependency::class.java).map { "${project.path}|${it.path}" }
+                val exportConfiguration = project.configurations.findByName(framework.exportConfigurationName) ?: return@flatMap emptyList()
+                val exports = exportConfiguration.dependencies.withType(ProjectDependency::class.java).map { "${project.path}|${it.path}" }
                 if (framework.transitiveExport) exports + "${project.path}|<transitive export>" else exports
             }
         }

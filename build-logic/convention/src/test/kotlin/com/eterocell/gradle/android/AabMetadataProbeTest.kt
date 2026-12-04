@@ -163,7 +163,7 @@ class AabMetadataProbeTest {
         val actual = expected.copy(versionCode = 101)
 
         val error = assertFailsWith<IllegalArgumentException> {
-            validateReleaseAabIdentity(actual, expected)
+            validateReleaseArtifactIdentity(actual, expected, source = "AAB")
         }
 
         assertTrue(error.message.orEmpty().contains("expected $expected"))

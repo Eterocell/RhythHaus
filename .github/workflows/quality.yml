@@ -108,6 +108,11 @@ jobs:
           distribution: temurin
           java-version: "25"
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # actions/setup-java exports JAVA_HOME, which the Xcode "Compile Kotlin Framework"
+      # phase needs before it can invoke ./gradlew.
       - name: Build iOS app for Simulator
         run: >-
           xcodebuild build

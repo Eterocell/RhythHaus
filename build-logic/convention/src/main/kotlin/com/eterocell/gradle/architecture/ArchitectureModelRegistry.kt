@@ -16,11 +16,13 @@ public class ArchitectureModelRegistry private constructor(
     private val androidTestConfigurations: MutableSet<AndroidTestConfiguration> = sortedSetOf()
 
     public fun publishResources(records: Iterable<ResourceRecord>) {
+        // Materialize now: a lazy/one-shot Iterable would otherwise be re-evaluated per read.
         publishResources(providers.provider { records.toList().distinct().sorted() })
     }
 
     public fun publishResources(records: Provider<out Iterable<ResourceRecord>>) {
-        resourceProviders += records.map { it.toList().distinct().sorted() }
+        val distinctRecords = records.map { it.toList().distinct().sorted() }
+        synchronized(this) { resourceProviders += distinctRecords }
     }
 
     public fun publishSqlDelight(
@@ -28,30 +30,51 @@ public class ArchitectureModelRegistry private constructor(
         roots: Iterable<SqlDelightRootRecord>,
         isOwner: Boolean,
     ) {
-        sqlDelightRoots += roots
-        if (isOwner) sqlDelightOwners += owner
+        synchronized(this) {
+            sqlDelightRoots += roots
+            if (isOwner) sqlDelightOwners += owner
+        }
     }
 
     public fun publishKspRegistration(registration: KspRegistration) {
-        kspRegistrations += registration
+        synchronized(this) { kspRegistrations += registration }
     }
 
     public fun publishAndroidTestConfiguration(project: Project, configuration: Configuration) {
-        androidTestConfigurations += AndroidTestConfiguration(
-            module = project.path,
-            configuration = configuration.name,
-        )
+        val published =
+            AndroidTestConfiguration(
+                module = project.path,
+                configuration = configuration.name,
+            )
+        synchronized(this) { androidTestConfigurations += published }
     }
 
-    public fun snapshot(): Snapshot = Snapshot(
-        resources = resourceProviders.fold(providers.provider { emptyList() }) { accumulated, next ->
-            accumulated.zip(next) { previous, current -> (previous + current).distinct().sorted() }
-        },
-        sqlDelightRoots = sqlDelightRoots.toList(),
-        sqlDelightOwners = sqlDelightOwners.toSet(),
-        kspRegistrations = kspRegistrations.toSet(),
-        androidTestConfigurations = androidTestConfigurations.toList(),
-    )
+    public fun snapshot(): Snapshot {
+        val publishedResources: List<Provider<List<ResourceRecord>>>
+        val sqlDelightRootList: List<SqlDelightRootRecord>
+        val sqlDelightOwnerSet: Set<String>
+        val kspRegistrationSet: Set<KspRegistration>
+        val androidTestConfigurationList: List<AndroidTestConfiguration>
+        synchronized(this) {
+            publishedResources = resourceProviders.toList()
+            sqlDelightRootList = sqlDelightRoots.toList()
+            sqlDelightOwnerSet = sqlDelightOwners.toSet()
+            kspRegistrationSet = kspRegistrations.toSet()
+            androidTestConfigurationList = androidTestConfigurations.toList()
+        }
+        // One merge provider instead of a nested zip chain: each published list is resolved once.
+        val resources =
+            providers.provider {
+                publishedResources.flatMap { it.get() }.distinct().sorted()
+            }
+        return Snapshot(
+            resources = resources,
+            sqlDelightRoots = sqlDelightRootList,
+            sqlDelightOwners = sqlDelightOwnerSet,
+            kspRegistrations = kspRegistrationSet,
+            androidTestConfigurations = androidTestConfigurationList,
+        )
+    }
 
     public data class ResourceRecord(
         val module: String,
@@ -60,7 +83,16 @@ public class ArchitectureModelRegistry private constructor(
         val root: File,
         val namespace: String,
     ) : Comparable<ResourceRecord> {
-        override fun compareTo(other: ResourceRecord): Int = toString().compareTo(other.toString())
+        override fun compareTo(other: ResourceRecord): Int =
+            compareValuesBy(
+                this,
+                other,
+                ResourceRecord::module,
+                ResourceRecord::sourceSet,
+                ResourceRecord::kind,
+                { it.root.path },
+                ResourceRecord::namespace,
+            )
     }
 
     public data class SqlDelightRootRecord(
@@ -69,7 +101,15 @@ public class ArchitectureModelRegistry private constructor(
         val root: File,
         val status: String,
     ) : Comparable<SqlDelightRootRecord> {
-        override fun compareTo(other: SqlDelightRootRecord): Int = toString().compareTo(other.toString())
+        override fun compareTo(other: SqlDelightRootRecord): Int =
+            compareValuesBy(
+                this,
+                other,
+                SqlDelightRootRecord::module,
+                SqlDelightRootRecord::database,
+                { it.root.path },
+                SqlDelightRootRecord::status,
+            )
     }
 
     public data class KspRegistration(
@@ -77,14 +117,27 @@ public class ArchitectureModelRegistry private constructor(
         val configuration: String,
         val processor: String,
     ) : Comparable<KspRegistration> {
-        override fun compareTo(other: KspRegistration): Int = toString().compareTo(other.toString())
+        override fun compareTo(other: KspRegistration): Int =
+            compareValuesBy(
+                this,
+                other,
+                KspRegistration::module,
+                KspRegistration::configuration,
+                KspRegistration::processor,
+            )
     }
 
     public data class AndroidTestConfiguration(
         val module: String,
         val configuration: String,
     ) : Comparable<AndroidTestConfiguration> {
-        override fun compareTo(other: AndroidTestConfiguration): Int = toString().compareTo(other.toString())
+        override fun compareTo(other: AndroidTestConfiguration): Int =
+            compareValuesBy(
+                this,
+                other,
+                AndroidTestConfiguration::module,
+                AndroidTestConfiguration::configuration,
+            )
     }
 
     public data class Snapshot(
@@ -102,10 +155,10 @@ public class ArchitectureModelRegistry private constructor(
         ): Boolean =
             providerPath == consumerPath &&
                 directSelfDependencyCount == 1 &&
-                androidTestConfigurations.any { identity ->
-                    identity.module == consumerPath &&
-                        identity.configuration == configurationName
-                }
+                (consumerPath to configurationName) in androidTestConfigurationKeys
+
+        private val androidTestConfigurationKeys: Set<Pair<String, String>> =
+            androidTestConfigurations.mapTo(mutableSetOf()) { it.module to it.configuration }
     }
 
     public companion object {
@@ -113,9 +166,12 @@ public class ArchitectureModelRegistry private constructor(
 
         public fun forRoot(project: Project): ArchitectureModelRegistry {
             val root = project.rootProject
-            return root.extensions.extraProperties.let { properties ->
-                if (properties.has(KEY)) properties.get(KEY) as ArchitectureModelRegistry
-                else ArchitectureModelRegistry(project.providers).also { properties.set(KEY, it) }
+            val properties = root.extensions.extraProperties
+            // Convention plugins publish concurrently under parallel project configuration; the
+            // check-then-set below must be atomic or a freshly created registry silently wins.
+            synchronized(properties) {
+                (properties.properties[KEY] as? ArchitectureModelRegistry)?.let { return it }
+                return ArchitectureModelRegistry(project.providers).also { properties.set(KEY, it) }
             }
         }
     }

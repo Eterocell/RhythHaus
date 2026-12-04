@@ -49,7 +49,10 @@ jobs:
           --configuration-cache
 
       - name: Reject uncommitted attribution changes
-        run: >-
-          git diff --exit-code --
-          shared/src/commonMain/composeResources/files/aboutlibraries.json
-          shared/config
+        run: |
+          paths=(
+            shared/src/commonMain/composeResources/files/aboutlibraries.json
+            shared/config
+          )
+          git add -A -- "${paths[@]}"
+          git diff --cached --exit-code -- "${paths[@]}"

@@ -1,7 +1,6 @@
 import com.eterocell.gradle.architecture.ArchitectureCheckPlugin
-import java.net.URI
+import java.util.Properties
 import org.gradle.api.tasks.testing.Test
-import org.gradle.internal.os.OperatingSystem
 
 plugins {
     id("build-logic.root-project.base")
@@ -25,26 +24,38 @@ tasks.named("check") {
 
 allprojects {
     qualityCheck.configure {
-        dependsOn(tasks.named("detekt"))
-        dependsOn(tasks.named("spotlessCheck"))
+        // Tolerant providers: a project without the Detekt/Spotless conventions must not break
+        // task realization for the whole build.
+        dependsOn(tasks.matching { it.name == "detekt" })
+        dependsOn(tasks.matching { it.name == "spotlessCheck" })
     }
 }
 
+private val isMacOs: Boolean =
+    System.getProperty("os.name").orEmpty().startsWith("Mac", ignoreCase = true)
+
 subprojects {
     tasks.withType<Test>().configureEach {
-        if (OperatingSystem.current().isMacOsX &&
-            System.getProperty("skiko.renderApi") == null) {
+        if (isMacOs && System.getProperty("skiko.renderApi") == null) {
             systemProperty("skiko.renderApi", "SOFTWARE")
         }
     }
 }
 
+// The committed gradle/wrapper/gradle-wrapper.properties is the single source of truth: this task
+// reuses its version and checksum instead of pinning a second, drifting copy or hitting the network
+// during configuration.
+val wrapperPropertiesFile = rootProject.file("gradle/wrapper/gradle-wrapper.properties")
+
 tasks.named<Wrapper>("wrapper") {
-    gradleVersion = "9.9.0"
     distributionType = Wrapper.DistributionType.ALL
-    val sha256 =
-        URI.create("$distributionUrl.sha256").toURL().openStream().use {
-            it.reader().readText().trim()
+    if (wrapperPropertiesFile.isFile) {
+        val committed =
+            Properties().apply { wrapperPropertiesFile.inputStream().use(::load) }
+        committed.getProperty("distributionUrl")?.let { url ->
+            distributionUrl = url
+            gradleVersion = url.substringAfter("gradle-", "").substringBefore("-")
         }
-    distributionSha256Sum = sha256
+        committed.getProperty("distributionSha256Sum")?.let { distributionSha256Sum = it }
+    }
 }

@@ -10,14 +10,15 @@ public open class ControlledComposeResourcesExtension(
 
     public fun namespace(value: String) {
         val normalizedValue = value.trim()
+        // A blank value declares nothing: keeping it would poison the state and make every
+        // later legitimate declaration fail as a redeclaration.
+        if (normalizedValue.isEmpty()) return
 
         val existingNamespace = declaredNamespace
         when {
             existingNamespace == null -> {
                 declaredNamespace = normalizedValue
-                if (normalizedValue.isNotBlank()) {
-                    declareNamespace(normalizedValue)
-                }
+                declareNamespace(normalizedValue)
             }
             existingNamespace == normalizedValue -> Unit
             else ->

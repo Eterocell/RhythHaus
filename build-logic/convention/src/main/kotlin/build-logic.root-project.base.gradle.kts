@@ -1,3 +1,3 @@
 require(project == rootProject) {
-    "This script must be apply to the root project."
+    "build-logic.root-project.base must be applied to the root project, but was applied to '${project.path}'."
 }

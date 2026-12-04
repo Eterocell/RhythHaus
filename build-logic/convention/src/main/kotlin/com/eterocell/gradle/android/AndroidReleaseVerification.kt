@@ -1,7 +1,13 @@
 package com.eterocell.gradle.android
 
+import java.io.File
 import java.nio.file.Path
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.cert.Certificate
+import java.util.Locale
 import java.util.zip.ZipFile
+import org.gradle.api.GradleException
 
 data class ReleaseArtifactIdentity(
     val applicationId: String,
@@ -68,6 +74,11 @@ fun validateApkTagLibEntries(
     descriptor: ReleaseApkDescriptor,
     supportedAbis: List<String>,
 ): Set<String> {
+    if (descriptor.abi != null) {
+        require(descriptor.abi in supportedAbis) {
+            "Release APK ABI filter '${descriptor.abi}' is not one of the supported ABIs $supportedAbis."
+        }
+    }
     val expected = expectedTagLibEntries(descriptor.abi, supportedAbis)
     val actual = readTagLibEntries(descriptor.path)
     require(actual == expected) {
@@ -102,18 +113,12 @@ fun releaseArtifactIdentityFromAgpMetadata(
     return ReleaseArtifactIdentity(applicationId, versionName, versionCode)
 }
 
-fun validateAgpReleaseArtifactIdentity(
-    actual: ReleaseArtifactIdentity,
-    expected: ReleaseArtifactIdentity,
-) {
-    require(actual == expected) { "Release APK metadata identity mismatch: expected $expected, actual $actual." }
-}
-
 fun validateReleaseArtifactIdentity(
     actual: ReleaseArtifactIdentity,
     expected: ReleaseArtifactIdentity,
+    source: String = "APK",
 ) {
-    require(actual == expected) { "Release APK identity mismatch: expected $expected, actual $actual." }
+    require(actual == expected) { "Release $source identity mismatch: expected $expected, actual $actual." }
 }
 
 fun releaseSigningStatus(
@@ -121,17 +126,90 @@ fun releaseSigningStatus(
     toolAvailable: Boolean,
     verificationSucceeded: Boolean,
 ): String {
-    if (toolAvailable && verificationSucceeded) return "verified"
-    if (!signingConfigured) return "unsigned local release"
-    require(toolAvailable) { "Release signing is configured but apksigner is unavailable." }
-    require(verificationSucceeded) { "Release signing is configured but apksigner verification failed." }
-    return "verified"
+    return when {
+        toolAvailable && verificationSucceeded -> "verified"
+        !signingConfigured -> "unsigned local release"
+        !toolAvailable ->
+            throw IllegalArgumentException("Release signing is configured but apksigner is unavailable.")
+        else ->
+            throw IllegalArgumentException(
+                "Release signing is configured but apksigner verification failed.",
+            )
+    }
 }
 
-fun sanitizedToolFailure(toolName: String, ignoredOutput: String): Nothing {
-    ignoredOutput.length
-    throw IllegalArgumentException("$toolName failed; rerun the tool locally for diagnostic output.")
+/**
+ * SHA-256 digest of the signing certificate identified by [alias] in [keystore].
+ *
+ * Only the resulting digest is ever exposed; the password is used here and never
+ * becomes a task input, log line, or configuration-cache value.
+ */
+fun releaseSignerCertificateSha256(
+    keystore: File,
+    alias: String,
+    storePassword: String,
+): String {
+    val keyStore = try {
+        KeyStore.getInstance(keystore, storePassword.toCharArray())
+    } catch (failure: Exception) {
+        throw GradleException(
+            "Release keystore '${keystore.name}' could not be opened with the configured credentials.",
+            failure,
+        )
+    }
+    val certificate = try {
+        keyStore.getCertificate(alias)
+    } catch (failure: Exception) {
+        throw GradleException(
+            "Release keystore '${keystore.name}' has no certificate for alias '$alias'.",
+            failure,
+        )
+    } ?: throw GradleException(
+        "Release keystore '${keystore.name}' has no certificate for alias '$alias'.",
+    )
+    return certificateSha256(certificate)
 }
+
+/** Lowercase, colon-free SHA-256 digest of a certificate's encoded form. */
+fun certificateSha256(certificate: Certificate): String =
+    MessageDigest.getInstance("SHA-256")
+        .digest(certificate.encoded)
+        .joinToString(separator = "") { byte -> "%02x".format(Locale.ROOT, byte.toInt() and 0xff) }
+
+/** Signer certificate digests reported by `apksigner verify --print-certs`. */
+fun parseApkSignerCertificateSha256(printCertsOutput: String): List<String> {
+    val marker = "certificate SHA-256 digest:"
+    return printCertsOutput.lineSequence()
+        .mapNotNull { line ->
+            val index = line.indexOf(marker, ignoreCase = true)
+            if (index < 0) {
+                null
+            } else {
+                line.substring(index + marker.length).trim().lowercase(Locale.ROOT)
+                    .replace(":", "")
+                    .takeIf(String::isNotEmpty)
+            }
+        }
+        .toList()
+}
+
+/** Fails unless every signer of the verified APK carries the expected certificate. */
+fun verifyApkSignerCertificate(
+    expectedSha256: String,
+    signerDigests: List<String>,
+) {
+    val expected = expectedSha256.lowercase(Locale.ROOT).replace(":", "")
+    require(signerDigests.isNotEmpty()) { "apksigner reported no signer certificate digests." }
+    val foreign = signerDigests.filterNot { it == expected }
+    require(foreign.isEmpty()) {
+        "Release APK signer certificate mismatch: expected SHA-256 $expected, " +
+            "found ${signerDigests.joinToString()}."
+    }
+}
+
+@Suppress("UNUSED_PARAMETER")
+fun sanitizedToolFailure(toolName: String, toolOutput: String): Nothing =
+    throw IllegalArgumentException("$toolName failed; rerun the tool locally for diagnostic output.")
 
 private fun formatFilters(filters: List<String?>): String =
     filters.joinToString(prefix = "[", postfix = "]") { it ?: "unfiltered" }

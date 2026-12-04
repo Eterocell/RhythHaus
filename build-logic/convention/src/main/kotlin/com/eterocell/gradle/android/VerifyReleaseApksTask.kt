@@ -7,7 +7,6 @@ import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
-import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFile
@@ -17,6 +16,7 @@ import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.UntrackedTask
 import org.gradle.process.ExecOperations
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -24,7 +24,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import javax.inject.Inject
 
-@CacheableTask
+@UntrackedTask(because = "SDK tool launchers can delegate to untracked implementations that change independently")
 abstract class VerifyReleaseApksTask : DefaultTask() {
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -50,6 +50,11 @@ abstract class VerifyReleaseApksTask : DefaultTask() {
 
     @get:Input
     abstract val releaseSigningConfigured: Property<Boolean>
+
+    /** Lowercase SHA-256 of the release certificate; set only when the signing config names one. */
+    @get:Input
+    @get:Optional
+    abstract val expectedSignerSha256: Property<String>
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
@@ -87,7 +92,8 @@ abstract class VerifyReleaseApksTask : DefaultTask() {
             require(Files.isRegularFile(path) && Files.size(path) > 0L) {
                 "Release APK metadata references a missing or empty output."
             }
-            validateAgpReleaseArtifactIdentity(
+            validateReleaseArtifactIdentity(
+                source = "APK metadata",
                 actual = releaseArtifactIdentityFromAgpMetadata(
                     applicationId = builtArtifacts.applicationId,
                     versionName = artifact.versionName,
@@ -101,6 +107,7 @@ abstract class VerifyReleaseApksTask : DefaultTask() {
 
         val apkanalyzer = apkAnalyzerExecutable.get().asFile
         val apksigner = apkSignerExecutable.orNull?.asFile
+        val expectedSigner = expectedSignerSha256.orNull
         val entriesByFilter = linkedMapOf<String, Set<String>>()
         var allSignaturesVerified = apksigner != null
         descriptors.sortedWith(compareBy({ it.abi == null }, { it.abi.orEmpty() })).forEach { descriptor ->
@@ -114,8 +121,27 @@ abstract class VerifyReleaseApksTask : DefaultTask() {
                 expected = expectedIdentity,
             )
             if (apksigner != null) {
-                allSignaturesVerified = allSignaturesVerified &&
-                    runToolForSuccess(apksigner, "verify", "--verbose", "-Werr", descriptor.path.toString())
+                if (expectedSigner == null) {
+                    allSignaturesVerified = allSignaturesVerified &&
+                        runToolForSuccess(
+                            apksigner, "verify", "--verbose", "-Werr", descriptor.path.toString())
+                } else {
+                    val printCerts = runToolOrNull(
+                        apksigner,
+                        "verify",
+                        "--print-certs",
+                        "--verbose",
+                        "-Werr",
+                        descriptor.path.toString(),
+                    )
+                    allSignaturesVerified = allSignaturesVerified && printCerts != null
+                    if (printCerts != null) {
+                        verifyApkSignerCertificate(
+                            expectedSha256 = expectedSigner,
+                            signerDigests = parseApkSignerCertificateSha256(printCerts),
+                        )
+                    }
+                }
             }
         }
         val signingStatus = releaseSigningStatus(
@@ -135,6 +161,7 @@ abstract class VerifyReleaseApksTask : DefaultTask() {
             add("versionName: ${expectedIdentity.versionName}")
             add("versionCode: ${expectedIdentity.versionCode}")
             add("signed: $signingStatus")
+            expectedSigner?.let { add("signer certificate SHA-256: $it") }
         }.joinToString(separator = "\n", postfix = "\n")
         reportFile.get().asFile.apply {
             parentFile.mkdirs()
@@ -157,6 +184,20 @@ abstract class VerifyReleaseApksTask : DefaultTask() {
         }
         if (result.exitValue != 0) sanitizedToolFailure(executable.name, errorOutput.toString())
         return standardOutput.toString()
+    }
+
+    private fun runToolOrNull(executable: File, vararg arguments: String): String? = try {
+        val standardOutput = ByteArrayOutputStream()
+        val errorOutput = ByteArrayOutputStream()
+        val result = execOperations.exec {
+            commandLine(executable, *arguments)
+            isIgnoreExitValue = true
+            this.standardOutput = standardOutput
+            this.errorOutput = errorOutput
+        }
+        if (result.exitValue == 0) standardOutput.toString(Charsets.UTF_8) else null
+    } catch (failure: Exception) {
+        null
     }
 
     private fun runToolForSuccess(executable: File, vararg arguments: String): Boolean = try {

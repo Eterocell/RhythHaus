@@ -2,12 +2,10 @@ import com.diffplug.spotless.kotlin.KtfmtStep
 import com.eterocell.gradle.dsl.androidXml
 import com.eterocell.gradle.dsl.cAndCpp
 import com.eterocell.gradle.dsl.configureSpotless
-import com.eterocell.gradle.dsl.copyrightForKts
-import com.eterocell.gradle.dsl.copyrightForXml
 import com.eterocell.gradle.dsl.gradleVersionCatalogs
 import com.eterocell.gradle.dsl.intelliJIDEARunConfiguration
-import com.eterocell.gradle.dsl.kotlin
 import com.eterocell.gradle.dsl.kotlinGradle
+import com.eterocell.gradle.dsl.kotlinSources
 import com.eterocell.gradle.dsl.libs
 
 plugins {
@@ -15,80 +13,33 @@ plugins {
     id("com.diffplug.spotless")
 }
 
-val ktfmtVersion: String = libs.findVersion("ktfmt").get().requiredVersion
-val genCopyright = false
+val ktfmtVersion: String =
+    libs.findVersion("ktfmt").orElseThrow {
+        IllegalStateException("The 'ktfmt' version is missing from gradle/libs.versions.toml.")
+    }.requiredVersion
+
+val ktfmtOptions: KtfmtStep.KtfmtFormattingOptions.() -> Unit = {
+    setMaxWidth(80)
+    setBlockIndent(4)
+    setContinuationIndent(4)
+    setTrailingCommaManagementStrategy(KtfmtStep.TrailingCommaManagementStrategy.NONE)
+}
 
 allprojects {
     configureSpotless {
-        if (genCopyright) {
-            copyrightForKts(
-                excludeTargets =
-                    setOf("**/build/**/*.kts", "**/spotless/copyright.kts"),
-                licenseHeaderFile =
-                    rootProject
-                        .file("spotless/copyright.kt")
-                        .takeIf(File::exists),
-                licenseHeaderConfig = {
-                    updateYearWithLatest(true)
-                    yearSeparator("-")
-                },
-            )
-
-            copyrightForXml(
-                excludeTargets =
-                    setOf(
-                        "**/build/**/*.xml",
-                        "**/spotless/copyright.xml",
-                        "**/.idea/**/*.xml",
-                    ),
-                licenseHeaderFile =
-                    rootProject
-                        .file("spotless/copyright.xml")
-                        .takeIf(File::exists),
-                licenseHeaderConfig = {
-                    updateYearWithLatest(true)
-                    yearSeparator("-")
-                },
-            )
-        }
-
         cAndCpp()
 
         androidXml()
         intelliJIDEARunConfiguration()
         gradleVersionCatalogs()
 
-        kotlin(
-            licenseHeaderFile =
-                if (genCopyright) {
-                    rootProject
-                        .file("spotless/copyright.kt")
-                        .takeIf(File::exists)
-                } else {
-                    null
-                },
-            excludeTargets = listOf("**/spotless/copyright.kt", "*.kts"),
-            licenseHeaderConfig = {
-                updateYearWithLatest(true)
-                yearSeparator("-")
-            },
+        kotlinSources(
             ktfmtVersion = ktfmtVersion,
-            ktfmtConfig = {
-                setMaxWidth(80)
-                setBlockIndent(4)
-                setContinuationIndent(4)
-                setTrailingCommaManagementStrategy(
-                    KtfmtStep.TrailingCommaManagementStrategy.NONE)
-            },
+            ktfmtConfig = ktfmtOptions,
         )
         kotlinGradle(
             ktfmtVersion = ktfmtVersion,
-            ktfmtConfig = {
-                setMaxWidth(80)
-                setBlockIndent(4)
-                setContinuationIndent(4)
-                setTrailingCommaManagementStrategy(
-                    KtfmtStep.TrailingCommaManagementStrategy.NONE)
-            })
+            ktfmtConfig = ktfmtOptions,
+        )
     }
 }

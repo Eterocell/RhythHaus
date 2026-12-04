@@ -60,6 +60,14 @@ abstract class SyncIosVersionXcconfigTask : DefaultTask() {
                     .trimIndent() + "\n",
             )
     }
+
+    /** xcconfig treats `//` as a comment start and newlines split the value. */
+    private fun validatedVersionName(raw: String): String {
+        require(raw.isNotBlank() && raw.none { it.isWhitespace() } && "//" !in raw && "/" != raw.first().toString()) {
+            "Gradle property 'rhythhaus.versionName' is not safe for an xcconfig value: '$raw'"
+        }
+        return raw
+    }
 }
 
 tasks.register<SyncIosVersionXcconfigTask>("syncIosVersionXcconfig") {

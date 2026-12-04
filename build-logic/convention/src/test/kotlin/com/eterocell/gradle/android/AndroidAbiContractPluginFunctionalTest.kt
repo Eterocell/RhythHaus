@@ -62,7 +62,7 @@ class AndroidAbiContractPluginFunctionalTest {
     }
 
     @Test
-    fun uppercaseTrueDoesNotEnableSplitApkMode() {
+    fun nonBooleanSplitApkValueFailsConfigurationInsteadOfSilentlyDisabling() {
         val projectDir = fixture(
             """
             rhythhaus.android.abis=arm64-v8a,armeabi-v7a,x86_64
@@ -70,9 +70,14 @@ class AndroidAbiContractPluginFunctionalTest {
             """.trimIndent(),
         )
 
-        val result = runner(projectDir).build()
+        val result = runner(projectDir).buildAndFail()
 
-        assertTrue(result.output.contains("ABI_CONTRACT_SPLIT=false"))
+        assertTrue(
+            result.output.contains(
+                "Gradle property 'rhythhaus.android.splitApk' must be 'true' or 'false', was 'TRUE'.",
+            ),
+            result.output,
+        )
     }
 
     @Test

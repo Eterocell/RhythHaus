@@ -1,15 +1,22 @@
 package com.eterocell.gradle.scaffold
 
+import java.io.File
 import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.options.Option
 import org.gradle.kotlin.dsl.register
-import java.io.File
+
+private val PACKAGE_PATTERN = Regex("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*")
+private val CONTRACT_PATTERN = Regex("[A-Z][A-Za-z0-9_]*")
+private val MODULE_NAME_PATTERN = Regex("[a-z][a-z0-9]*")
 
 /**
  * Generates a real requested feature-module structure and nothing else. The task creates the
@@ -31,84 +38,125 @@ public abstract class GenerateFeatureModuleTask : DefaultTask() {
     @get:Option(option = "api-contract", description = "Optional API contract name; generates an API module when present.")
     public abstract val apiContract: Property<String>
 
+    /** Captured at configuration time: `project` may not be touched from a task action. */
+    @get:Internal public abstract val rootDirectory: DirectoryProperty
+
     @TaskAction
     public fun generate() {
-        val name = moduleName.get().trim()
-        val pkg = packageName.get().trim()
-        require(name.isNotBlank()) { "module name is required" }
-        require(pkg.isNotBlank()) { "package name is required" }
-        require(name.all { it.isLowerCase() || it.isDigit() }) {
-            "module name must be lowercase alphanumeric, got: $name"
+        val name = moduleName.orNull?.trim()
+            ?: throw GradleException("--module-name is required.")
+        val pkg = packageName.orNull?.trim()
+            ?: throw GradleException("--package-name is required.")
+        require(name.isNotEmpty()) { "module name is required" }
+        require(pkg.isNotEmpty()) { "package name is required" }
+        require(MODULE_NAME_PATTERN.matches(name)) {
+            "moduleName must be lowercase alphanumeric, got: $name"
+        }
+        require(PACKAGE_PATTERN.matches(pkg)) {
+            "packageName must be a lowercase Kotlin package, got: $pkg"
         }
 
-        val moduleDir = project.rootDir.resolve("feature/$name")
+        val rootDir = rootDirectory.get().asFile
+        val moduleDir = rootDir.resolve("feature/$name")
         val pkgPath = pkg.replace('.', '/')
 
-        moduleDir.resolve("build.gradle.kts").apply {
-            parentFile.mkdirs()
-            writeText(
+        moduleDir.writeFile(
+            "build.gradle.kts",
+            """
+            plugins {
+                id("build-logic.kmp.feature.impl")
+                id("build-logic.android.kmp.library")
+            }
+
+            kotlin {
+                android {
+                    namespace = "$pkg"
+                    compileSdk = libs.versions.android.compileSdk.get().toInt()
+                    minSdk = libs.versions.android.minSdk.get().toInt()
+                    withHostTest {}
+                    androidResources { enable = true }
+                }
+                jvm()
+                iosArm64()
+                iosSimulatorArm64()
+            }
+            """,
+        )
+        moduleDir.writeFile(
+            "src/commonMain/kotlin/$pkgPath/Feature.kt",
+            """
+            package $pkg
+
+            /** Public surface placeholder for the `$name` feature. */
+            public object Feature
+            """,
+        )
+        moduleDir.writeFile("README.md", "# $name\n\nReal requested `$name` feature module.\n")
+
+        val contract = apiContract.orNull?.trim()
+        if (contract != null) {
+            require(contract.isNotEmpty()) { "api-contract must be a non-blank name when supplied" }
+            require(CONTRACT_PATTERN.matches(contract)) {
+                "api-contract must be a Kotlin type name, got: $contract"
+            }
+            val apiDir = rootDir.resolve("feature/$name-api")
+            val apiPackage = "$pkg.api"
+            apiDir.writeFile(
+                "build.gradle.kts",
                 """
                 plugins {
-                    id("build-logic.kmp.feature.impl")
+                    id("build-logic.kmp.feature.api")
                     id("build-logic.android.kmp.library")
                 }
 
                 kotlin {
                     android {
-                        namespace = "$pkg"
-                        compileSdk = 37
-                        minSdk = 29
+                        namespace = "$apiPackage"
+                        compileSdk = libs.versions.android.compileSdk.get().toInt()
+                        minSdk = libs.versions.android.minSdk.get().toInt()
                         withHostTest {}
-                        androidResources { enable = true }
                     }
                     jvm()
                     iosArm64()
                     iosSimulatorArm64()
                 }
-                """.trimIndent(),
+                """,
             )
-        }
-
-        moduleDir.resolve("src/commonMain/kotlin/$pkgPath/Feature.kt").apply {
-            parentFile.mkdirs()
-            writeText(
+            apiDir.writeFile(
+                "src/commonMain/kotlin/$pkgPath/$contract.kt",
                 """
                 package $pkg
 
-                /** Public surface placeholder for the `$name` feature. */
-                public object Feature
-                """.trimIndent(),
+                /** Requested API contract. */
+                public interface $contract
+                """,
             )
         }
 
-        moduleDir.resolve("README.md").writeText("# $name\n\nReal requested `$name` feature module.\n")
-
-        val contract = apiContract.getOrNull()?.trim()
-        if (contract != null) {
-            require(contract.isNotBlank()) { "api-contract must be a non-blank name when supplied" }
-            val apiDir = project.rootDir.resolve("feature/$name-api")
-            apiDir.resolve("build.gradle.kts").apply {
-                parentFile.mkdirs()
-                writeText(
-                    """
-                    plugins {
-                        id("build-logic.kmp.feature.api")
-                    }
-                    """.trimIndent(),
-                )
-            }
-            apiDir.resolve("src/commonMain/kotlin/$pkgPath/$contract.kt").apply {
-                parentFile.mkdirs()
-                writeText(
-                    """
-                    package $pkg
-
-                    /** Requested API contract. */
-                    public interface $contract
-                    """.trimIndent(),
-                )
-            }
+        val settings = rootDir.resolve("settings.gradle.kts")
+        val includes = buildList {
+            add(":feature:$name")
+            if (contract != null) add(":feature:$name-api")
         }
+        val missing = includes.filterNot { include -> "include(\"$include\")" in settings.readText() }
+        if (missing.isNotEmpty()) {
+            // Registration stays a human decision, but the omission must not be silent.
+            logger.warn(
+                "Generated $moduleDir but settings.gradle.kts does not include it yet. " +
+                    "Add: " + missing.joinToString { "include(\"$it\")" },
+            )
+        }
+    }
+
+    private fun File.writeFile(relativePath: String, content: String) {
+        val target = resolve(relativePath)
+        if (target.exists()) {
+            throw GradleException(
+                "Refusing to overwrite $target; remove it first to regenerate the module.",
+            )
+        }
+        target.parentFile?.mkdirs()
+        target.writeText(content.trimIndent() + "\n")
     }
 }
 
@@ -119,6 +167,7 @@ public class FeatureScaffoldPlugin : Plugin<Project> {
         project.tasks.register<GenerateFeatureModuleTask>("generateFeatureModule") {
             group = "scaffold"
             description = "Generates a real requested feature-module structure."
+            rootDirectory.set(project.layout.projectDirectory)
         }
     }
 }

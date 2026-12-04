@@ -70,6 +70,18 @@ class KmpConventionPluginsFunctionalTest {
         )
 
     @Test
+    fun architectureProcessorChecksLateProductionSourcesInAllConventions() {
+        for (plugin in listOf("build-logic.kmp.core", "build-logic.kmp.feature.api", "build-logic.kmp.feature.impl")) {
+            assertFeatureProcessorFailure(
+                source = "package outside.feature\n/** Invalid package. */\npublic class LateFeature",
+                expectedDiagnostic = "ARCH-PACKAGE :feature:nowplaying:LateFeature.kt (outside.feature)",
+                sourceFile = "src/late/kotlin/LateFeature.kt",
+                pluginId = plugin,
+            )
+        }
+    }
+
+    @Test
     fun featureImplementationConventionExternalProcessorRejectsUndocumentedPublicDeclaration() =
         assertFeatureProcessorFailure(
             source = "package com.eterocell.rhythhaus.nowplaying\npublic class MissingFeatureKDoc",
@@ -116,7 +128,7 @@ class KmpConventionPluginsFunctionalTest {
         return projectDir
     }
 
-    private fun featureImplementationFixture(): File {
+    private fun featureImplementationFixture(pluginId: String = "build-logic.kmp.feature.impl"): File {
         val projectDir = Files.createTempDirectory("feature-implementation-convention").toFile()
         projectDir.resolve("settings.gradle.kts").writeText(
             """
@@ -141,7 +153,7 @@ class KmpConventionPluginsFunctionalTest {
                 import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 
                 plugins {
-                    id("build-logic.kmp.feature.impl")
+                    id("$pluginId")
                     id("build-logic.android.kmp.library")
                 }
 
@@ -156,6 +168,10 @@ class KmpConventionPluginsFunctionalTest {
                     jvm()
                     iosArm64()
                     iosSimulatorArm64()
+                }
+
+                afterEvaluate {
+                    kotlin.sourceSets.getByName("commonMain").kotlin.srcDir("src/late/kotlin")
                 }
 
                 tasks.register("verifyFeatureImplementationConvention") {
@@ -199,11 +215,16 @@ class KmpConventionPluginsFunctionalTest {
         return projectDir
     }
 
-    private fun assertFeatureProcessorFailure(source: String, expectedDiagnostic: String) {
+    private fun assertFeatureProcessorFailure(
+        source: String,
+        expectedDiagnostic: String,
+        sourceFile: String = "src/commonMain/kotlin/InvalidFeature.kt",
+        pluginId: String = "build-logic.kmp.feature.impl",
+    ) {
         val processorJar = externallyProvidedProcessorJar()
-        val projectDir = featureImplementationFixture()
+        val projectDir = featureImplementationFixture(pluginId)
         val featureProject = projectDir.resolve("feature/nowplaying")
-        featureProject.resolve("src/commonMain/kotlin/InvalidFeature.kt").apply {
+        featureProject.resolve(sourceFile).apply {
             parentFile.mkdirs()
             writeText(source)
         }

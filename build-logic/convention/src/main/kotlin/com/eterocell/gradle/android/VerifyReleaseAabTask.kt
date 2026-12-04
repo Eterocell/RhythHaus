@@ -12,13 +12,13 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
-import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.UntrackedTask
 import org.gradle.process.ExecOperations
 
 data class AabProtoEntry(
@@ -45,33 +45,38 @@ fun aabProtoEntryMappings(entryNames: List<String>): List<AabProtoEntry> {
     }
     val resources = entryNames.asSequence()
         .filterNot { it.endsWith('/') }
-        .filter { it == "base/res" || it.startsWith("base/res/") || it.startsWith("base/res\\") }
+        .filter { it.startsWith("base/res/") }
         .map { sourceName -> AabProtoEntry(sourceName, safeAabResourceTarget(sourceName)) }
         .sortedBy(AabProtoEntry::sourceName)
         .toList()
     return required + resources
 }
 
-fun sanitizedAabToolFailure(toolName: String, ignoredOutput: String): Nothing {
-    ignoredOutput.length
+@Suppress("UNUSED_PARAMETER")
+fun sanitizedAabToolFailure(toolName: String, toolOutput: String): Nothing =
     throw IllegalArgumentException("$toolName failed; rerun the tool locally for diagnostic output.")
-}
-
-fun validateReleaseAabIdentity(
-    actual: ReleaseArtifactIdentity,
-    expected: ReleaseArtifactIdentity,
-) {
-    require(actual == expected) { "Release AAB identity mismatch: expected $expected, actual $actual." }
-}
 
 fun resolveAapt2(sdkDirectory: File, buildToolsRevision: String): File =
-    sdkDirectory.resolve("build-tools/$buildToolsRevision/aapt2")
-        .takeIf { it.isFile && it.canExecute() }
+    resolveSdkExecutable(sdkDirectory, "build-tools/$buildToolsRevision", "aapt2")
         ?: throw GradleException(
             "Android SDK aapt2 is unavailable for build tools $buildToolsRevision.",
         )
 
-@CacheableTask
+/** Resolves an SDK tool launcher, accepting the Windows `.exe`/`.bat` variants. */
+internal fun resolveSdkExecutable(sdkDirectory: File, relativeDirectory: String, name: String): File? =
+    windowsExecutableSuffixes()
+        .asSequence()
+        .map { sdkDirectory.resolve("$relativeDirectory/$name$it") }
+        .firstOrNull { it.isFile && it.canExecute() }
+
+internal fun windowsExecutableSuffixes(): List<String> =
+    if (System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)) {
+        listOf(".exe", ".bat", "")
+    } else {
+        listOf("")
+    }
+
+@UntrackedTask(because = "SDK tool launchers can delegate to untracked implementations that change independently")
 abstract class VerifyReleaseAabTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -141,17 +146,18 @@ abstract class VerifyReleaseAabTask : DefaultTask() {
             versionNameOutput = runTool(analyzer, "manifest", "version-name", convertedApk.absolutePath),
             versionCodeOutput = runTool(analyzer, "manifest", "version-code", convertedApk.absolutePath),
         )
-        validateReleaseAabIdentity(actual, expected)
+        validateReleaseArtifactIdentity(actual, expected, source = "AAB")
         reportFile.get().asFile.apply {
-            parentFile.mkdirs()
+            parentFile?.mkdirs()
             writeText(
                 buildString {
                     appendLine("outputs: 1")
-                    appendLine("resources: ${mappings.size - 2}")
+                    appendLine("resources: ${mappings.count { it.sourceName.startsWith("base/res/") }}")
                     appendLine("applicationId: ${actual.applicationId}")
                     appendLine("versionName: ${actual.versionName}")
                     appendLine("versionCode: ${actual.versionCode}")
                 },
+                Charsets.UTF_8,
             )
         }
     }
@@ -167,10 +173,12 @@ abstract class VerifyReleaseAabTask : DefaultTask() {
                 this.errorOutput = errorOutput
             }
         } catch (failure: Exception) {
-            throw GradleException("${executable.name} could not be executed.")
+            throw GradleException("${executable.name} could not be executed.", failure)
         }
-        if (result.exitValue != 0) sanitizedAabToolFailure(executable.name, errorOutput.toString())
-        return standardOutput.toString()
+        if (result.exitValue != 0) {
+            sanitizedAabToolFailure(executable.name, errorOutput.toString(Charsets.UTF_8))
+        }
+        return standardOutput.toString(Charsets.UTF_8)
     }
 }
 

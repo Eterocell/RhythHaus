@@ -243,6 +243,18 @@ class ArchitectureCheckPluginFunctionalTest {
     }
 
     @Test
+    fun resourceDiagnosticPreservesDelimiterInRoot() {
+        val projectDir = composeFixture(namespace = "", customRoot = "src/commonMain/extra|resources")
+        val result = runner(projectDir).buildAndFail()
+        assertTrue(
+            result.output.contains(
+                "ARCH-RESOURCE :shared [commonMain] root=shared/src/commonMain/extra|resources namespace=<invalid>",
+            ),
+            result.output,
+        )
+    }
+
+    @Test
     fun composeConventionSupportsRegisteredCustomRootsAndRejectsExternalRoots() {
         val supported = composeFixture(namespace = "com.example.resources", customRoot = "src/commonMain/extraResources")
         resource(supported, ":shared", "src/commonMain/extraResources/values.xml")
@@ -438,6 +450,19 @@ class ArchitectureCheckPluginFunctionalTest {
     fun sqlDelightConventionSupportsDefaultAndExplicitProductionRoots() {
         runner(fixture()).build()
         runner(fixture(Mutation.ExplicitSupportedSqlDelightRoot)).build()
+    }
+
+    @Test
+    fun sqlDelightProductionRootMayContainRecordDelimiter() {
+        val projectDir = fixture()
+        val root = "src/commonMain/sql|extra"
+        append(
+            projectDir,
+            ":core:database",
+            "sqldelight { databases.named(\"RhythHausDatabase\") { srcDirs.from(file(\"$root\")) } }",
+        )
+        resource(projectDir, ":core:database", "$root/fixture.sq")
+        runner(projectDir).build()
     }
 
     @Test

@@ -37,7 +37,9 @@ public abstract class ArchitectureCheckTask : DefaultTask() {
             .filterNot { ArchitectureAllowList.isAllowed(it.from, it.configuration, it.to) }
             .forEach { violations += "ARCH-EDGE ${it.from} [${it.configuration}] -> ${it.to}" }
         resourceRecords.get().sorted().forEach { record ->
-            val (module, sourceSet, kind, root, namespace) = record.split("|", limit = 5)
+            val (module, sourceSet, kind, rootAndNamespace) = record.split("|", limit = 4)
+            val root = rootAndNamespace.substringBeforeLast('|')
+            val namespace = rootAndNamespace.substringAfterLast('|')
             if (kind == "UNSUPPORTED") {
                 violations += "ARCH-RESOURCE $module [$sourceSet] root=$root unsupported"
             } else if ((kind == "COMPOSE" || kind == "ANDROID") && namespace == "<invalid>") {
@@ -111,7 +113,9 @@ public abstract class ArchitectureCheckTask : DefaultTask() {
     }
 
     private fun decodeSqlDelightRecord(value: String): SqlDelightRecord {
-        val (module, database, root, status) = value.split("|", limit = 4)
+        val (module, database, rootAndStatus) = value.split("|", limit = 3)
+        val root = rootAndStatus.substringBeforeLast('|')
+        val status = rootAndStatus.substringAfterLast('|')
         return SqlDelightRecord(module, database, root, status)
     }
 

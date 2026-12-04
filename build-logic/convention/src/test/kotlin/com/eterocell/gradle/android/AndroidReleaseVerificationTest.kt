@@ -1,5 +1,6 @@
 package com.eterocell.gradle.android
 
+import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.zip.ZipEntry
@@ -181,7 +182,8 @@ class AndroidReleaseVerificationTest {
     @Test
     fun agpMetadataApplicationIdMismatchIsRejected() {
         assertFailsWith<IllegalArgumentException> {
-            validateAgpReleaseArtifactIdentity(
+            validateReleaseArtifactIdentity(
+                source = "APK metadata",
                 actual = releaseArtifactIdentityFromAgpMetadata("example.invalid", "0.1.0", 100),
                 expected = ReleaseArtifactIdentity("com.eterocell.rhythhaus", "0.1.0", 100),
             )
@@ -191,7 +193,8 @@ class AndroidReleaseVerificationTest {
     @Test
     fun agpMetadataVersionNameMismatchIsRejected() {
         assertFailsWith<IllegalArgumentException> {
-            validateAgpReleaseArtifactIdentity(
+            validateReleaseArtifactIdentity(
+                source = "APK metadata",
                 actual = releaseArtifactIdentityFromAgpMetadata("com.eterocell.rhythhaus", "9.9.9", 100),
                 expected = ReleaseArtifactIdentity("com.eterocell.rhythhaus", "0.1.0", 100),
             )
@@ -201,7 +204,8 @@ class AndroidReleaseVerificationTest {
     @Test
     fun agpMetadataVersionCodeMismatchIsRejected() {
         assertFailsWith<IllegalArgumentException> {
-            validateAgpReleaseArtifactIdentity(
+            validateReleaseArtifactIdentity(
+                source = "APK metadata",
                 actual = releaseArtifactIdentityFromAgpMetadata("com.eterocell.rhythhaus", "0.1.0", 101),
                 expected = ReleaseArtifactIdentity("com.eterocell.rhythhaus", "0.1.0", 100),
             )
@@ -267,4 +271,100 @@ class AndroidReleaseVerificationTest {
             }
         }
     }
+
+    @Test
+    fun releaseSignerDigestMatchesKeytoolFingerprintForTheConfiguredAlias() {
+        val keystore = newSigningKeystore("release")
+        assertEquals(
+            keytoolSha256Fingerprint(keystore, "release"),
+            releaseSignerCertificateSha256(keystore, "release", KEYSTORE_PASSWORD),
+        )
+    }
+
+    @Test
+    fun apkSignerPinningRejectsForeignCertificateAndAcceptsExpectedOne() {
+        val expected = "0f".repeat(32)
+        val foreign = "a1".repeat(32)
+
+        verifyApkSignerCertificate(expected, listOf(expected))
+        val error = assertFailsWith<IllegalArgumentException> {
+            verifyApkSignerCertificate(expected, listOf(foreign))
+        }
+        assertTrue(error.message.orEmpty().contains("signer certificate mismatch"), error.message)
+        assertFalse(error.message.orEmpty().contains(KEYSTORE_PASSWORD), error.message)
+    }
+
+    @Test
+    fun apkSignerPrintCertsOutputIsParsedAndMissingSignersFailClosed() {
+        val digest =
+            "05:d9:ec:a2:57:a1:26:d1:ab:2f:78:fc:41:f4:0d:6b:89:" +
+                "e1:49:75:95:10:3b:97:8f:0a:fb:71:71:fb:4c:d3"
+        val output =
+            """
+            Verified using v1 scheme (JAR signing): false
+            Signer #1 certificate DN: CN=RhythHaus
+            Signer #1 certificate SHA-256 digest: $digest
+            """.trimIndent()
+
+        assertEquals(listOf(digest.replace(":", "")), parseApkSignerCertificateSha256(output))
+        assertTrue(parseApkSignerCertificateSha256("Verified using v1 scheme: false").isEmpty())
+        assertFailsWith<IllegalArgumentException> {
+            verifyApkSignerCertificate("0f".repeat(32), parseApkSignerCertificateSha256(""))
+        }
+    }
+
+    @Test
+    fun missingKeystoreAliasFailsClosed() {
+        val keystore = newSigningKeystore("release")
+        assertFailsWith<org.gradle.api.GradleException> {
+            releaseSignerCertificateSha256(keystore, "missing-alias", KEYSTORE_PASSWORD)
+        }
+    }
+
+    private fun newSigningKeystore(alias: String): File {
+        val directory = Files.createTempDirectory("rhythhaus-signer").toFile()
+        val keystore = directory.resolve("release.p12")
+        runKeytool(
+            "-genkeypair",
+            "-alias", alias,
+            "-keyalg", "RSA",
+            "-keysize", "2048",
+            "-validity", "36500",
+            "-dname", "CN=RhythHaus Test Signer, O=RhythHaus, C=US",
+            "-storetype", "PKCS12",
+            "-keystore", keystore.absolutePath,
+            "-storepass", KEYSTORE_PASSWORD,
+            "-keypass", KEYSTORE_PASSWORD,
+        )
+        return keystore
+    }
+
+    private fun keytoolSha256Fingerprint(keystore: File, alias: String): String =
+        runKeytool(
+            "-list",
+            "-v",
+            "-alias", alias,
+            "-keystore", keystore.absolutePath,
+            "-storepass", KEYSTORE_PASSWORD,
+        ).lineSequence()
+            .first { it.contains("SHA256:") }
+            .substringAfter("SHA256:")
+            .trim()
+            .replace(":", "")
+            .lowercase()
+
+    private fun runKeytool(vararg arguments: String): String {
+        val keytool = File(System.getProperty("java.home"), "bin/keytool")
+        val process = ProcessBuilder(listOf(keytool.absolutePath) + arguments)
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader().readText()
+        check(process.waitFor() == 0) { "keytool failed: $output" }
+        return output
+    }
+
+    private companion object {
+        const val KEYSTORE_PASSWORD = "fixture" + "Pass-" + "2026"
+    }
+
 }
