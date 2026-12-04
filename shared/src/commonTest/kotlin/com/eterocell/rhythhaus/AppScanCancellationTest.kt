@@ -36,6 +36,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
@@ -142,10 +143,12 @@ class AppScanCancellationTest {
                     it?.content?.playHistory?.get("carplay")?.playCount == 1L
                 }
             }
+            val content = assertNotNull(
+                process.initial.value.content,
+                "Initial library content was not published",
+            )
             lifecycle.restoreOnce(
-                process.initial.value.content!!.tracks.map {
-                    it.toPlayableTrack()
-                })
+                content.tracks.map { it.toPlayableTrack() })
             assertEquals(1, restoreCount)
             assertEquals(1L, repository.playHistory()["carplay"]?.playCount)
         } finally {
@@ -438,19 +441,57 @@ class AppScanCancellationTest {
     @Test
     fun mutationPreemptionLetsScannerPersistTerminalStateBeforeAdmission() =
         runBlocking {
-            var cancellationRequested = false
-            var scannerObservedCancellation = false
-            val coordinator = AppLibraryOperationCoordinator {
-                cancellationRequested = true
-                yield()
-                scannerObservedCancellation = cancellationRequested
+            val scanSuspension = CompletableDeferred<Unit>()
+            val scanStarted = CompletableDeferred<Unit>()
+            val terminalPersistenceStarted = CompletableDeferred<Unit>()
+            val allowTerminalPersistence = CompletableDeferred<Unit>()
+            var terminalStatePersisted = false
+            var scannerJob: kotlinx.coroutines.Job? = null
+            val coordinator =
+                AppLibraryOperationCoordinator {
+                    val job = checkNotNull(scannerJob)
+                    job.cancel()
+                    job.join()
+                }
+
+            coroutineScope {
+                scannerJob =
+                    launch {
+                        try {
+                            scanStarted.complete(Unit)
+                            scanSuspension.await()
+                        } finally {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                                terminalPersistenceStarted.complete(Unit)
+                                allowTerminalPersistence.await()
+                                terminalStatePersisted = true
+                            }
+                        }
+                    }
+
+                val scan = coordinator.admitScan()
+                assertTrue(scan is LibraryOperationAdmission.Admitted)
+                kotlinx.coroutines.withTimeout(5_000) { scanStarted.await() }
+
+                val mutation =
+                    async { coordinator.admitMutation(LibraryOperationKind.Clear) }
+                try {
+                    kotlinx.coroutines.withTimeout(5_000) {
+                        terminalPersistenceStarted.await()
+                    }
+                    assertFalse(mutation.isCompleted)
+                } finally {
+                    allowTerminalPersistence.complete(Unit)
+                }
+
+                val admission =
+                    kotlinx.coroutines.withTimeout(5_000) { mutation.await() }
+                assertTrue(terminalStatePersisted)
+                assertTrue(admission is LibraryOperationAdmission.Admitted)
+                coordinator.complete(
+                    (admission as LibraryOperationAdmission.Admitted).token,
+                )
             }
-
-            coordinator.admitScan()
-            val mutation = coordinator.admitMutation(LibraryOperationKind.Clear)
-
-            assertTrue(scannerObservedCancellation)
-            assertTrue(mutation is LibraryOperationAdmission.Admitted)
         }
 
     @Test
@@ -510,6 +551,39 @@ class AppScanCancellationTest {
 
             assertEquals(
                 listOf(ScanStatus.Scanning, ScanStatus.Completed), published)
+        }
+
+    @Test
+    fun suspendingScanProgressPublicationsStaySerializedUntilCompletion() =
+        runBlocking {
+            val published = mutableListOf<ScanStatus>()
+            var inFlight = 0
+            var maxInFlight = 0
+            val callbacks =
+                OrderedScanProgressCallbacks(this) { progress ->
+                    inFlight++
+                    maxInFlight = maxOf(maxInFlight, inFlight)
+                    // Main-thread publication suspends while the scan coroutine
+                    // keeps offering progress, as in the real callback path.
+                    yield()
+                    published += requireNotNull(progress.session).status
+                    inFlight--
+                }
+
+            callbacks.offer(ScanProgress(testScanSession(ScanStatus.Scanning)))
+            callbacks.offer(ScanProgress(testScanSession(ScanStatus.Scanning)))
+            callbacks.offer(ScanProgress(testScanSession(ScanStatus.Completed)))
+            callbacks.awaitPublished()
+
+            assertEquals(1, maxInFlight)
+            assertEquals(
+                listOf(
+                    ScanStatus.Scanning,
+                    ScanStatus.Scanning,
+                    ScanStatus.Completed,
+                ),
+                published,
+            )
         }
 
     @Test
@@ -1048,6 +1122,27 @@ class AppScanCancellationTest {
         }
 
     @Test
+    fun scanCancellationRetainsRecoveryPublicationFailure() = runBlocking {
+        val cancellation = CancellationException("scan cancelled")
+        val failure = IllegalStateException("recovery could not publish")
+        val thrown = assertFailsWith<CancellationException> {
+            publishScanContentAfterReconcile(
+                reconciler = PlaybackSessionReconciler { throw cancellation },
+                playlistStateOwner =
+                    PlaylistStateOwner(
+                        EmptyPlaylistRepository, Dispatchers.Default),
+                content = LibraryContentState(emptyList(), emptyList()),
+                session = testScanSession(ScanStatus.Scanning),
+                ownerIsActive = { true },
+                publish = { throw failure },
+            )
+        }
+
+        assertSame(cancellation, thrown)
+        assertEquals(listOf(failure), thrown.suppressedExceptions)
+    }
+
+    @Test
     fun scanPublicationLoadsErrorsAsPartOfTerminalPublication() = runBlocking {
         val errors = listOf(testScanError())
         val publications = mutableListOf<ScanPublicationState>()
@@ -1200,6 +1295,16 @@ class AppScanCancellationTest {
                 errors = errors,
             ),
         )
+        // A missing session must not keep errors from an earlier scan on
+        // screen just because both session ids are null.
+        assertEquals(
+            RestoredTerminalScanState(progress = null, errors = emptyList()),
+            restoredTerminalScanState(
+                session = null,
+                sources = listOf(testSource()),
+                errors = errors,
+            ),
+        )
     }
 
     @Test
@@ -1315,9 +1420,8 @@ class AppScanCancellationTest {
                     platformAccess = EmptyPlatformSourceAccess,
                     trackId = "favorite",
                     favorite = true,
-                    expectedRevision = initial.revision,
                     ioDispatcher = Dispatchers.Default,
-                    publish = { published = it },
+                    publish = { _, publication -> published = publication },
                 ),
             )
 
@@ -1383,7 +1487,7 @@ class AppScanCancellationTest {
                             trackId = id,
                             favorite = true,
                             ioDispatcher = Dispatchers.Default,
-                            publish = { publications += it },
+                            publish = { _, publication -> publications += publication },
                         )
                     }
                 }
@@ -1567,9 +1671,8 @@ class AppScanCancellationTest {
                 platformAccess = EmptyPlatformSourceAccess,
                 trackId = "favorite",
                 favorite = true,
-                expectedRevision = initial.revision,
                 ioDispatcher = Dispatchers.Default,
-                publish = { publicationCalls++ },
+                publish = { _, _ -> publicationCalls++ },
             ),
         )
 
@@ -1612,9 +1715,10 @@ class AppScanCancellationTest {
                             platformAccess = EmptyPlatformSourceAccess,
                             trackId = "favorite",
                             favorite = true,
-                            expectedRevision = initial.revision,
                             ioDispatcher = Dispatchers.Default,
-                            publish = { visible = it.content },
+                            publish = { _, publication ->
+                                visible = publication.content
+                            },
                         )
                     }
                 mutation.invokeOnCompletion(completionCause::complete)
@@ -1638,7 +1742,65 @@ class AppScanCancellationTest {
         }
 
     @Test
-    fun favoriteMutationIsSerializedWithDestructiveLibraryOperations() =
+    fun destructiveAdmissionSupersedesFavoritePublicationBlockedBeforeCommit() =
+        runBlocking {
+            val backing =
+                InMemoryLibraryRepository().apply {
+                    upsertSource(testSource())
+                    upsertTrack(testTrack("favorite"))
+                }
+            val repository = BlockingFavoriteWriteRepository(backing)
+            val owner = AuthoritativeLibraryPublicationOwner()
+            owner.publish(
+                loadLibraryContent(repository, EmptyPlatformSourceAccess))
+            val orchestrator =
+                AppLibraryOrchestrator(
+                    coordinator = AppLibraryOperationCoordinator {},
+                    publishError = {},
+                )
+            var favoritePublished = false
+
+            coroutineScope {
+                // The favorite blocks inside the (off-lock) mutation before its
+                // revision is assigned, so the gate-checked publication has not
+                // run yet.
+                val favoriteMutation = async {
+                    setTrackFavoriteAndPublish(
+                        orchestrator = orchestrator,
+                        publicationOwner = owner,
+                        repository = repository,
+                        platformAccess = EmptyPlatformSourceAccess,
+                        trackId = "favorite",
+                        favorite = true,
+                        ioDispatcher = Dispatchers.Default,
+                        publish = { _, _ -> favoritePublished = true },
+                    )
+                }
+
+                repository.favoriteWriteStarted.await()
+                var destructiveMutationRan = false
+                val destructiveMutation = async {
+                    // Report #1239: the destructive operation is admitted while
+                    // the favorite is still in flight (favorites no longer hold
+                    // `current`) and supersedes the favorite token.
+                    orchestrator.launch(LibraryOperationKind.Clear) {
+                        destructiveMutationRan = true
+                    }
+                }
+                destructiveMutation.await()
+                assertTrue(destructiveMutationRan)
+
+                repository.releaseFavoriteWrite.complete(Unit)
+                favoriteMutation.await()
+            }
+
+            // The favorite's stale projection is dropped instead of
+            // resurrecting the library the Clear already removed.
+            assertFalse(favoritePublished)
+        }
+
+    @Test
+    fun destructiveAdmissionDuringFavoritePublishSuspensionRejectsStaleCommit() =
         runBlocking {
             val repository =
                 InMemoryLibraryRepository().apply {
@@ -1646,16 +1808,15 @@ class AppScanCancellationTest {
                     upsertTrack(testTrack("favorite"))
                 }
             val owner = AuthoritativeLibraryPublicationOwner()
-            val initial =
-                owner.publish(
-                    loadLibraryContent(repository, EmptyPlatformSourceAccess))
+            owner.publish(loadLibraryContent(repository, EmptyPlatformSourceAccess))
             val orchestrator =
                 AppLibraryOrchestrator(
                     coordinator = AppLibraryOperationCoordinator {},
                     publishError = {},
                 )
-            val publicationStarted = CompletableDeferred<Unit>()
-            val releasePublication = CompletableDeferred<Unit>()
+            val publishStarted = CompletableDeferred<Unit>()
+            val resumePublish = CompletableDeferred<Unit>()
+            var favoritePublished = false
 
             coroutineScope {
                 val favoriteMutation = async {
@@ -1666,29 +1827,25 @@ class AppScanCancellationTest {
                         platformAccess = EmptyPlatformSourceAccess,
                         trackId = "favorite",
                         favorite = true,
-                        expectedRevision = initial.revision,
                         ioDispatcher = Dispatchers.Default,
-                        publish = {
-                            publicationStarted.complete(Unit)
-                            releasePublication.await()
+                        publish = { token, _ ->
+                            publishStarted.complete(Unit)
+                            resumePublish.await()
+                            favoritePublished =
+                                orchestrator.commitIfCurrent(token) {
+                                    favoritePublished = true
+                                }
                         },
                     )
                 }
 
-                publicationStarted.await()
-                var destructiveMutationRan = false
-                val destructiveMutation = async {
-                    orchestrator.launch(LibraryOperationKind.Clear) {
-                        destructiveMutationRan = true
-                    }
-                }
-
-                assertFalse(destructiveMutationRan)
-                releasePublication.complete(Unit)
-                assertTrue(favoriteMutation.await())
-                destructiveMutation.await()
-                assertTrue(destructiveMutationRan)
+                publishStarted.await()
+                assertTrue(orchestrator.launch(LibraryOperationKind.Clear) {})
+                resumePublish.complete(Unit)
+                favoriteMutation.await()
             }
+
+            assertFalse(favoritePublished)
         }
 }
 
@@ -1807,6 +1964,24 @@ private class CancellationAfterFavoriteWriteRepository(
         delegate.setTrackFavorite(trackId, favorite).also { accepted ->
             if (accepted) cancelMutation()
         }
+}
+
+/**
+ * Blocks the favorite repository write until released so a test can admit a
+ * destructive operation while the favorite mutation is still in flight,
+ * before its revision-guarded publication is assigned.
+ */
+private class BlockingFavoriteWriteRepository(
+    private val delegate: LibraryRepository,
+) : LibraryRepository by delegate {
+    val favoriteWriteStarted = CompletableDeferred<Unit>()
+    val releaseFavoriteWrite = CompletableDeferred<Unit>()
+
+    override fun setTrackFavorite(trackId: String, favorite: Boolean): Boolean {
+        favoriteWriteStarted.complete(Unit)
+        kotlinx.coroutines.runBlocking { releaseFavoriteWrite.await() }
+        return delegate.setTrackFavorite(trackId, favorite)
+    }
 }
 
 private class BarrierRecordingLibraryRepository : LibraryRepository {

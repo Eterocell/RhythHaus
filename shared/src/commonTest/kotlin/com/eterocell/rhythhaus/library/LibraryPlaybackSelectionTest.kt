@@ -243,7 +243,7 @@ class LibraryPlaybackSelectionTest {
             require(gain.isFinite() && gain in 0f..1f)
         }
 
-        suspend fun awaitLoad() = loadSignal.await()
+        suspend fun awaitLoad() = withTimeout(5_000) { loadSignal.await() }
 
         fun clearEvents() {
             while (events.tryReceive().isSuccess) {}

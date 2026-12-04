@@ -307,9 +307,78 @@ internal constructor(
         onResult: (CarPlayCommandResult) -> Unit,
     ) {
         processScope.launch {
-            val result = stateMutex.withLock {
-                selectEntryLocked(entryId, expectedRevision)
+            val admission = stateMutex.withLock {
+                if (expectedRevision != snapshotState.value.revision) {
+                    CarPlaySelectionAdmission.Rejected(
+                        CarPlayCommandResult.StaleSnapshot,
+                    )
+                } else {
+                    val currentEntry = findEntry(currentCatalog, entryId)
+                    val selection = currentCatalog.selectionContexts[entryId]
+                    when {
+                        currentEntry == null ->
+                            CarPlaySelectionAdmission.Rejected(
+                                CarPlayCommandResult.StaleEntry,
+                            )
+                        selection == null ->
+                            CarPlaySelectionAdmission.Rejected(
+                                CarPlayCommandResult.Unavailable,
+                            )
+                        !currentEntry.isPlayable ->
+                            CarPlaySelectionAdmission.Rejected(
+                                CarPlayCommandResult.Unavailable,
+                            )
+                        else ->
+                            CarPlaySelectionAdmission.Ready(
+                                revision = expectedRevision,
+                                selection = selection,
+                            )
+                    }
+                }
             }
+            val result =
+                when (admission) {
+                    is CarPlaySelectionAdmission.Rejected -> admission.result
+                    is CarPlaySelectionAdmission.Ready ->
+                        when (val resolution = resolveSelection(admission.selection)) {
+                            CarPlaySelectionResolution.StaleEntry ->
+                                CarPlayCommandResult.StaleEntry
+                            CarPlaySelectionResolution.Unavailable ->
+                                CarPlayCommandResult.Unavailable
+                            is CarPlaySelectionResolution.Ready ->
+                                stateMutex.withLock {
+                                    if (snapshotState.value.revision !=
+                                        admission.revision) {
+                                        CarPlayCommandResult.StaleSnapshot
+                                    } else {
+                                        val currentEntry =
+                                            findEntry(currentCatalog, entryId)
+                                        when {
+                                            currentEntry == null ||
+                                                currentCatalog.selectionContexts[
+                                                    entryId] != admission.selection ->
+                                                CarPlayCommandResult.StaleEntry
+                                            !currentEntry.isPlayable ->
+                                                CarPlayCommandResult.Unavailable
+                                            else -> {
+                                                val before =
+                                                    playbackController.state.value
+                                                selectDynamicOccurrenceForPlayback(
+                                                    playbackController,
+                                                    resolution.occurrences,
+                                                    admission.selection.selectedOccurrenceId,
+                                                )
+                                                if (playbackController.state.value == before) {
+                                                    CarPlayCommandResult.Unavailable
+                                                } else {
+                                                    CarPlayCommandResult.Applied
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                        }
+                }
             onResult(result)
         }
     }
@@ -435,6 +504,12 @@ internal constructor(
             val appliedRevision = currentLibraryRevision
             if (appliedRevision != null && libraryRevision < appliedRevision)
                 return@withLock
+            if (libraryRevision != appliedRevision &&
+                lastProjectedSourceTrack?.artworkBytes == null
+            ) {
+                lastProjectedSourceTrack = null
+                lastProjectedTrack = null
+            }
             val playback = playbackController.state.value
             if (libraryRevision != currentLibraryRevision ||
                 projection != currentCatalog) {
@@ -464,24 +539,9 @@ internal constructor(
         }
     }
 
-    private suspend fun selectEntryLocked(
-        entryId: String,
-        expectedRevision: Long,
-    ): CarPlayCommandResult {
-        if (expectedRevision != snapshotState.value.revision)
-            return CarPlayCommandResult.StaleSnapshot
-        val currentEntry =
-            currentCatalog.categories
-                .asSequence()
-                .flatMap { it.entries.asSequence() }
-                .flatMap { sequenceOf(it) + it.children.asSequence() }
-                .firstOrNull { it.id == entryId }
-                ?: return CarPlayCommandResult.StaleEntry
-        val selection =
-            currentCatalog.selectionContexts[entryId]
-                ?: return CarPlayCommandResult.Unavailable
-        if (!currentEntry.isPlayable) return CarPlayCommandResult.Unavailable
-
+    private fun resolveSelection(
+        selection: CarPlaySelectionContext,
+    ): CarPlaySelectionResolution {
         val tracksById =
             libraryRepository.tracks().associateBy(LibraryTrack::id)
         val availableSourceIds =
@@ -495,24 +555,25 @@ internal constructor(
             selection.queue.map { item ->
                 val track =
                     tracksById[item.trackId]
-                        ?: return CarPlayCommandResult.StaleEntry
+                        ?: return CarPlaySelectionResolution.StaleEntry
                 if (track.sourceId !in availableSourceIds)
-                    return CarPlayCommandResult.Unavailable
+                    return CarPlaySelectionResolution.Unavailable
                 QueueOccurrence(item.occurrenceId, track.toPlayableTrack())
             }
         if (occurrences.none { it.id == selection.selectedOccurrenceId })
-            return CarPlayCommandResult.StaleEntry
-
-        val before = playbackController.state.value
-        selectDynamicOccurrenceForPlayback(
-            playbackController,
-            occurrences,
-            selection.selectedOccurrenceId,
-        )
-        return if (playbackController.state.value == before)
-            CarPlayCommandResult.Unavailable
-        else CarPlayCommandResult.Applied
+            return CarPlaySelectionResolution.StaleEntry
+        return CarPlaySelectionResolution.Ready(occurrences)
     }
+
+    private fun findEntry(
+        catalog: CarPlayCatalogProjection,
+        entryId: String,
+    ): CarPlayLibraryEntry? =
+        catalog.categories
+            .asSequence()
+            .flatMap { it.entries.asSequence() }
+            .flatMap { sequenceOf(it) + it.children.asSequence() }
+            .firstOrNull { it.id == entryId }
 
     private fun dispatchTransport(
         expectedRevision: Long,
@@ -884,6 +945,27 @@ internal constructor(
         val queue: List<CarPlayQueueItem>,
         val selectedOccurrenceId: String,
     )
+
+    private sealed interface CarPlaySelectionAdmission {
+        data class Ready(
+            val revision: Long,
+            val selection: CarPlaySelectionContext,
+        ) : CarPlaySelectionAdmission
+
+        data class Rejected(
+            val result: CarPlayCommandResult,
+        ) : CarPlaySelectionAdmission
+    }
+
+    private sealed interface CarPlaySelectionResolution {
+        data class Ready(
+            val occurrences: List<QueueOccurrence>,
+        ) : CarPlaySelectionResolution
+
+        data object StaleEntry : CarPlaySelectionResolution
+
+        data object Unavailable : CarPlaySelectionResolution
+    }
 
     private data class CarPlayQueueItem(
         val occurrenceId: String,

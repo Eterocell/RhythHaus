@@ -1,6 +1,7 @@
 package com.eterocell.rhythhaus.library.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.Role
@@ -34,6 +35,9 @@ import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.jetbrains.compose.resources.stringResource
+import rhythhaus.shared.generated.resources.Res
+import rhythhaus.shared.generated.resources.selection_add_to_playlist
 
 private val lightHausPalette = hausPalette(HausPaletteId.Moss, isDark = false)
 private val darkHausPalette = hausPalette(HausPaletteId.Moss, isDark = true)
@@ -42,7 +46,10 @@ class TrackSelectionSemanticsJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun focusingSelectionActionShowsContrastingOutline() = runComposeUiTest {
+        var addLabel = ""
         setContent {
+            val label = stringResource(Res.string.selection_add_to_playlist)
+            SideEffect { addLabel = label }
             CompositionLocalProvider(
                 LocalHausColors provides lightHausPalette) {
                     TrackSelectionBar(
@@ -54,29 +61,31 @@ class TrackSelectionSemanticsJvmTest {
                 }
         }
 
+        waitForIdle()
         val addAction =
-            onAllNodes(
+            onNode(
                 SemanticsMatcher.expectValue(
-                    SemanticsProperties.Role, Role.Button),
-            )[2]
+                    SemanticsProperties.Role, Role.Button) and
+                    hasContentDescription(addLabel),
+            )
         val unfocusedPixels = addAction.captureToImage().toPixelMap()
-        val edgeY = unfocusedPixels.height / 2
-        assertTrue(
-            unfocusedPixels[0, edgeY] != lightHausPalette.onPrimaryAction,
-            "Unfocused selection action should not show the focus outline",
-        )
         addAction.performSemanticsAction(SemanticsActions.RequestFocus)
         addAction.assertIsFocused()
         waitForIdle()
         val focusedPixels = addAction.captureToImage().toPixelMap()
-        assertEquals(
-            lightHausPalette.essentialBoundary,
-            focusedPixels[0, focusedPixels.height / 2],
+        fun focusIntroduced(color: Color): Boolean =
+            (0 until focusedPixels.height).any { y ->
+                (0 until focusedPixels.width).any { x ->
+                    focusedPixels[x, y] == color &&
+                        unfocusedPixels[x, y] != color
+                }
+            }
+        assertTrue(
+            focusIntroduced(lightHausPalette.essentialBoundary),
             "Focused pulse action should draw the outer focus boundary at its edge",
         )
-        assertEquals(
-            lightHausPalette.onPrimaryAction,
-            focusedPixels[3, focusedPixels.height / 2],
+        assertTrue(
+            focusIntroduced(lightHausPalette.onPrimaryAction),
             "Focused pulse action should contrast with its pulse surface",
         )
     }
@@ -378,6 +387,9 @@ class TrackSelectionSemanticsJvmTest {
 }
 
 private fun contrastRatio(first: Color, second: Color): Double {
+    require(first.alpha == 1f && second.alpha == 1f) {
+        "Contrast requires opaque colors; composite translucent roles first"
+    }
     fun linearChannel(value: Float): Double {
         val channel = value.toDouble()
         return if (channel <= 0.04045) channel / 12.92

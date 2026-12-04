@@ -18,6 +18,11 @@ internal class AppLibraryOrchestrator(
         publication: suspend () -> T,
     ): T? = coordinator.publishIfCurrent(token, publication)
 
+    suspend fun commitIfCurrent(
+        token: LibraryOperationToken,
+        commit: () -> Unit,
+    ): Boolean = coordinator.commitIfCurrent(token, commit)
+
     suspend fun launch(
         kind: LibraryOperationKind,
         operation: suspend (LibraryOperationToken) -> Unit,
@@ -37,7 +42,7 @@ internal class AppLibraryOrchestrator(
             operation(token)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (failure: Throwable) {
+        } catch (failure: Exception) {
             publishIfCurrent(token) {
                 publishError(failure.appFailureMessage())
             }

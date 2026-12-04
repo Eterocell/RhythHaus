@@ -28,8 +28,8 @@ import com.eterocell.rhythhaus.LibrarySnapshot
 import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.PlaybackController
 import com.eterocell.rhythhaus.PlaybackState
+import com.eterocell.rhythhaus.ReplayGainMode
 import com.eterocell.rhythhaus.Track
-import com.eterocell.rhythhaus.albumIdentity
 import com.eterocell.rhythhaus.library.LibraryPlatformKind
 import com.eterocell.rhythhaus.library.LibrarySource
 import com.eterocell.rhythhaus.library.LibraryTrack
@@ -49,6 +49,7 @@ import com.eterocell.rhythhaus.library.toPlayableTrack
 import com.eterocell.rhythhaus.mediastore.MediaStoreAudioPermissionState
 import com.eterocell.rhythhaus.notificationpermission.MediaNotificationPermissionState
 import com.eterocell.rhythhaus.onboarding.OnboardingScreen
+import com.eterocell.rhythhaus.playback.AutomaticResumePolicy
 import com.eterocell.rhythhaus.LocalStartupLibraryReady
 import com.eterocell.rhythhaus.MarkAppStartupDrawn
 import com.eterocell.rhythhaus.onboarding.currentOnboardingPlatform
@@ -66,8 +67,10 @@ import com.eterocell.rhythhaus.settings.MediaStoreAudioRecovery
 import com.eterocell.rhythhaus.settings.OpenSourceLibrariesScreen
 import com.eterocell.rhythhaus.settings.SettingsAboutScreen
 import com.eterocell.rhythhaus.settings.SettingsAppearanceState
+import com.eterocell.rhythhaus.settings.SettingsAutomaticResumePolicy
 import com.eterocell.rhythhaus.settings.SettingsCrossfadeDuration
 import com.eterocell.rhythhaus.settings.SettingsGaplessMode
+import com.eterocell.rhythhaus.settings.SettingsReplayGainMode
 import com.eterocell.rhythhaus.settings.SettingsScreen
 import com.eterocell.rhythhaus.settings.SettingsSharedLabels
 import com.eterocell.rhythhaus.settings.SettingsSourceItem
@@ -368,14 +371,22 @@ internal fun LibraryRouteScreen(
                     onDynamicColorSelected = onDynamicColorSelected,
                     onRetryAppearanceSave = onRetryAppearanceSave,
                     replayGainMode =
-                        com.eterocell.rhythhaus.settings.SettingsReplayGainMode
-                            .valueOf(replayGainState.selectedMode.name),
+                        when (replayGainState.selectedMode) {
+                            ReplayGainMode.Off -> SettingsReplayGainMode.Off
+                            ReplayGainMode.Track -> SettingsReplayGainMode.Track
+                            ReplayGainMode.Album -> SettingsReplayGainMode.Album
+                        },
                     replayGainBusy = replayGainState.isBusy,
                     replayGainError = replayGainState.saveFailed,
                     onReplayGainModeSelected = { mode ->
                         onReplayGainModeSelected(
-                            com.eterocell.rhythhaus.ReplayGainMode.valueOf(
-                                mode.name))
+                            when (mode) {
+                                SettingsReplayGainMode.Off -> ReplayGainMode.Off
+                                SettingsReplayGainMode.Track ->
+                                    ReplayGainMode.Track
+                                SettingsReplayGainMode.Album ->
+                                    ReplayGainMode.Album
+                            })
                     },
                     crossfadeDuration =
                         when (crossfadeState.selectedDuration) {
@@ -410,9 +421,13 @@ internal fun LibraryRouteScreen(
                                     .Off)
                     },
                     automaticResumePolicy =
-                        com.eterocell.rhythhaus.settings
-                            .SettingsAutomaticResumePolicy
-                            .valueOf(automaticResumeState.selectedPolicy.name),
+                        when (automaticResumeState.selectedPolicy) {
+                            AutomaticResumePolicy.FollowSystemRecommendation ->
+                                SettingsAutomaticResumePolicy
+                                    .FollowSystemRecommendation
+                            AutomaticResumePolicy.Never ->
+                                SettingsAutomaticResumePolicy.Never
+                        },
                     automaticResumeBusy = automaticResumeState.isBusy,
                     automaticResumeError = automaticResumeState.saveFailed,
                     outputStatus =
@@ -423,9 +438,14 @@ internal fun LibraryRouteScreen(
                             ?.joinToString(),
                     onAutomaticResumePolicySelected = { policy ->
                         onAutomaticResumePolicySelected(
-                            com.eterocell.rhythhaus.playback
-                                .AutomaticResumePolicy
-                                .valueOf(policy.name))
+                            when (policy) {
+                                SettingsAutomaticResumePolicy
+                                    .FollowSystemRecommendation ->
+                                    AutomaticResumePolicy
+                                        .FollowSystemRecommendation
+                                SettingsAutomaticResumePolicy.Never ->
+                                    AutomaticResumePolicy.Never
+                            })
                     },
                     onCrossfadeDurationSelected = { duration ->
                         onCrossfadeDurationSelected(
@@ -485,9 +505,11 @@ internal fun LibraryRouteScreen(
                         }
                     },
                     activeScanContent =
-                        if (scanProgress?.isActive == true) {
+                        scanProgress
+                            ?.takeIf { it.isActive }
+                            ?.session
+                            ?.let { session ->
                             {
-                                val session = scanProgress.session!!
                                 ScanningCard(
                                     foldersVisited = session.foldersVisited,
                                     filesVisited = session.filesVisited,
@@ -497,8 +519,6 @@ internal fun LibraryRouteScreen(
                                     onCancel = onCancelScan,
                                 )
                             }
-                        } else {
-                            null
                         },
                     scanOutcomeContent = scanOutcomeContent,
                     onExclusiveModalChanged = onSettingsExclusiveModalChanged,
@@ -909,7 +929,7 @@ private fun albumDetailTracks(
 ): List<Track> =
     tracks
         .filter {
-            it.album == album && it.albumIdentity.albumArtist == albumArtist
+            it.matchesAlbumRoute(album, albumArtist)
         }
         .sortedWith(
             compareBy<Track> { it.discNumber ?: 0 }

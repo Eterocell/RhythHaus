@@ -19,7 +19,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import rhythhaus.shared.generated.resources.playlists
 
 internal fun resolveMutationScanErrors(
     currentScanErrors: List<ScanError>,
@@ -40,7 +39,9 @@ internal suspend fun removeSourceInBackground(
         withContext(ioDispatcher) {
             val source = repository.sources().firstOrNull { it.id == sourceId }
             repository.removeSource(sourceId)
-            source?.let(platformAccess::releaseAccess)
+            // A failing permission release must not skip the content reload
+            // after the source row is already gone.
+            source?.let { runCatching { platformAccess.releaseAccess(it) } }
             loadLibraryContent(repository, platformAccess)
         }
     publishLibraryContentAfterReconcileFailureSafe(
@@ -74,23 +75,20 @@ internal suspend fun removeMissingTracksInBackground(
                 }
         }
     val (result, content) = resultAndContent
-    val errorMessage =
-        when (result) {
-            is RemoveMissingTracksResult.Removed -> null
-            is RemoveMissingTracksResult.Rejected ->
-                removeMissingTracksRejectionMessage(result.reason)
-        }
     if (result is RemoveMissingTracksResult.Rejected) {
         publish(
             LibraryMutationPublication(
-                null, null, errorMessage, scanErrors = null))
+                content = null,
+                playlists = null,
+                errorMessage = removeMissingTracksRejectionMessage(result.reason),
+                scanErrors = null,
+            ))
     } else {
         publishLibraryContentAfterReconcileFailureSafe(
             reconciler = reconciler,
             content = requireNotNull(content),
             ownerIsActive = ownerIsActive,
             playlistStateOwner = playlistStateOwner,
-            initialError = errorMessage,
             publish = publish,
         )
     }
@@ -109,7 +107,19 @@ internal suspend fun clearLibraryInBackground(
         withContext(ioDispatcher) {
             val sources = repository.sources()
             repository.clearAll()
-            sources.forEach(platformAccess::releaseAccess)
+            // Release every revoked grant even if one release fails, then
+            // surface the first failure so the caller does not publish.
+            var releaseFailure: Throwable? = null
+            sources.forEach { source ->
+                try {
+                    platformAccess.releaseAccess(source)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    if (releaseFailure == null) releaseFailure = failure
+                }
+            }
+            releaseFailure?.let { throw it }
             loadLibraryContent(repository, platformAccess)
         }
     publishLibraryContentAfterReconcileFailureSafe(
@@ -126,7 +136,6 @@ private suspend fun publishLibraryContentAfterReconcileFailureSafe(
     content: LibraryContentState,
     ownerIsActive: suspend () -> Boolean,
     playlistStateOwner: PlaylistStateOwner,
-    initialError: String? = null,
     publish: suspend (LibraryMutationPublication) -> Unit,
 ) {
     suspend fun publishAuthoritativeContent(errorMessage: String? = null) {
@@ -139,8 +148,10 @@ private suspend fun publishLibraryContentAfterReconcileFailureSafe(
             reconciler.reconcile(content.tracks)
             null
         } catch (cancelled: CancellationException) {
-            if (ownerIsActive()) {
-                withContext(NonCancellable) {
+            // The owner check is suspend too: running it from the cancelled
+            // coroutine would throw before the recovery publication is written.
+            withContext(NonCancellable) {
+                if (ownerIsActive()) {
                     runCatching {
                         publishAuthoritativeContent(
                             cancelled.appFailureMessage())
@@ -148,10 +159,10 @@ private suspend fun publishLibraryContentAfterReconcileFailureSafe(
                 }
             }
             throw cancelled
-        } catch (failure: Throwable) {
+        } catch (failure: Exception) {
             failure.appFailureMessage()
         }
-    publishAuthoritativeContent(reconciliationError ?: initialError)
+    publishAuthoritativeContent(reconciliationError)
 }
 
 internal fun removeMissingTracksRejectionMessage(
@@ -177,24 +188,64 @@ internal data class LibraryPickerTerminalAction(
     val holdsFollowUpScanGate: Boolean = false,
 )
 
-/** App effects resolved from one validated desktop drop. */
+internal sealed interface DesktopDropScanResult {
+    data class Finished(
+        val sessions: List<ScanSession>,
+        val cancelled: Boolean,
+    ) : DesktopDropScanResult
+
+    data class PublicationFailed(val failure: Exception) : DesktopDropScanResult
+
+    data class ScanAborted(
+        val source: LibrarySource,
+        val failure: Exception,
+    ) : DesktopDropScanResult
+}
+
+/**
+ * Registers all dropped sources and publishes them before scanning in input
+ * order. Post-registration failures leave sources available for retry.
+ * Cooperative cancellation retains completed sessions; job cancellation propagates.
+ */
 internal suspend fun registerAndScanDesktopSources(
     sources: List<LibrarySource>,
     repository: LibraryRepository,
     publishRegistered: suspend () -> Unit,
     scan: suspend (LibrarySource) -> ScanSession,
     cancellationRequested: () -> Boolean,
-): List<ScanSession> {
-    withContext(NonCancellable) {
+): DesktopDropScanResult {
+    val publicationFailure = withContext(NonCancellable) {
         sources.forEach(repository::upsertSource)
-        publishRegistered()
+        try {
+            publishRegistered()
+            null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            failure
+        }
+    }
+    if (publicationFailure != null) {
+        return DesktopDropScanResult.PublicationFailed(publicationFailure)
     }
     val outcomes = mutableListOf<ScanSession>()
     for (source in sources) {
-        if (cancellationRequested()) break
-        outcomes += scan(source)
+        if (cancellationRequested()) {
+            return DesktopDropScanResult.Finished(outcomes, cancelled = true)
+        }
+        val session = try {
+            scan(source)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            return DesktopDropScanResult.ScanAborted(source, failure)
+        }
+        outcomes += session
+        if (session.status == ScanStatus.Cancelled) {
+            return DesktopDropScanResult.Finished(outcomes, cancelled = true)
+        }
     }
-    return outcomes
+    return DesktopDropScanResult.Finished(outcomes, cancelled = false)
 }
 
 /** App effects resolved from one validated desktop drop. */
@@ -384,8 +435,11 @@ internal fun restoredTerminalScanState(
     val progress = restoredTerminalScanProgress(session, sources)
     return RestoredTerminalScanState(
         progress = progress,
+        // A missing session must not keep stale errors: only a session that
+        // was actually restored owns them.
         errors =
-            if (progress?.session?.id == session?.id) errors else emptyList(),
+            if (session != null && progress?.session?.id == session.id) errors
+            else emptyList(),
     )
 }
 
@@ -408,12 +462,3 @@ internal fun removeMissingTracksPublication(
 
 internal fun Throwable.appFailureMessage(): String =
     message?.takeIf(String::isNotBlank) ?: "Playback session unavailable"
-
-private fun ScanSession.terminalAfterFailure(failure: Throwable): ScanSession =
-    if (status == ScanStatus.Scanning || status == ScanStatus.Cancelling) {
-        copy(
-            status = ScanStatus.Failed,
-            terminalMessage = failure.appFailureMessage())
-    } else {
-        this
-    }

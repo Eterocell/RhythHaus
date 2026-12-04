@@ -77,7 +77,6 @@ import com.eterocell.rhythhaus.PlaybackController
 import com.eterocell.rhythhaus.PlaybackState
 import com.eterocell.rhythhaus.SleepTimerState
 import com.eterocell.rhythhaus.Track
-import com.eterocell.rhythhaus.albumIdentity
 import com.eterocell.rhythhaus.library.LibrarySource
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.PlatformFolderPickerLauncher
@@ -452,15 +451,7 @@ fun LibraryHomeScreen(
             playerWasOpened = false
         }
     }
-    val albums =
-        remember(snapshot.tracks) {
-            snapshot.tracks.sortedWith(
-                compareBy<Track> { it.discNumber ?: 0 }
-                    .thenBy { it.trackNumber ?: 0 }
-                    .thenBy { it.title.lowercase() },
-            )
-        }
-    val artists =
+    val detailTracks =
         remember(snapshot.tracks) {
             snapshot.tracks.sortedWith(
                 compareBy<Track> { it.discNumber ?: 0 }
@@ -483,9 +474,16 @@ fun LibraryHomeScreen(
             selectionState = trackSelectionState,
             isNowPlayingVisible = appState.isNowPlayingBarVisible,
             hasSelectedTrack = selectedTrack != null,
+            browseMode = appState.browseMode,
         )
     val density = LocalDensity.current
     val artworkLoader = LocalTrackArtworkLoader.current
+    // One identity-stable adapter: feature artwork state reloads when this
+    // lambda's identity changes, so it must change only with the provider.
+    val artworkBytesLoader: suspend (String) -> ByteArray? =
+        remember(artworkLoader) {
+            { trackId: String -> artworkLoader(trackId)?.bytes }
+        }
     fun dispatchTrackSelection(action: TrackSelectionAction) {
         if (action is TrackSelectionAction.ReconcileVisible) {
             when (action.pageKey) {
@@ -589,14 +587,11 @@ fun LibraryHomeScreen(
         when (pageKey) {
             TrackSelectionPageKey.HomeSongs -> homeVisibleTrackIds
             is TrackSelectionPageKey.Album ->
-                albums
-                    .filter {
-                        it.album == pageKey.album &&
-                            it.albumIdentity.albumArtist == pageKey.albumArtist
-                    }
+                detailTracks
+                    .filter { it.matchesAlbumRoute(pageKey.album, pageKey.albumArtist) }
                     .map(Track::id)
             is TrackSelectionPageKey.Artist ->
-                artists.filter { it.artist == pageKey.artist }.map(Track::id)
+                detailTracks.filter { it.artist == pageKey.artist }.map(Track::id)
             TrackSelectionPageKey.Search -> searchVisibleTrackIds
         }
     fun openSelectedTracksPicker() {
@@ -639,13 +634,21 @@ fun LibraryHomeScreen(
             (desktopDropTarget.isActive || desktopDropTarget.feedback != null)
     val desktopDropSurfaceVisible =
         desktopDropBannerVisible || desktopDropStatusVisible
+    // Only treat a surface as foreground when it actually renders: a stale
+    // flag whose overlay draws nothing must not swallow input for the shell.
+    val nowPlayingVisible = appState.showNowPlaying && selectedTrack != null
+    val playlistBrowserVisible =
+        playlistState.browser?.let { browser ->
+            playlistState.confirmedSnapshot.playlist(browser.playlistId) !=
+                null
+        } == true
     val foregroundLayerVisible =
-        appState.showNowPlaying ||
+        nowPlayingVisible ||
             settingsExclusiveModal ||
             metadataEditor != null ||
             appState.hasExclusiveFeatureSurface ||
             playlistState.picker != null ||
-            playlistState.browser != null
+            playlistBrowserVisible
     val appShellInteractive =
         !foregroundLayerVisible && expandProgress.value <= 0.001f
     val latestDropAvailability =
@@ -661,8 +664,7 @@ fun LibraryHomeScreen(
         return when (route) {
             is LibraryRoute.AlbumDetail ->
                 snapshot.tracks.none {
-                    it.album == route.album &&
-                        it.albumIdentity.albumArtist == route.albumArtist
+                    it.matchesAlbumRoute(route.album, route.albumArtist)
                 }
             is LibraryRoute.ArtistDetail ->
                 snapshot.tracks.none { it.artist == route.artist }
@@ -911,7 +913,7 @@ fun LibraryHomeScreen(
             onExpandNowPlaying = ::expandNowPlaying,
             onScrollPositionChanged =
                 appState::updateNowPlayingBarVisibilityForScroll,
-            artworkLoader = { id -> artworkLoader(id)?.bytes },
+            artworkLoader = artworkBytesLoader,
             trackSelectionState = trackSelectionState,
             onTrackSelectionAction = ::dispatchTrackSelection,
             bottomContentPadding = bottomContentPadding,
@@ -982,7 +984,7 @@ fun LibraryHomeScreen(
                     onBrowseSourceIdChange = appState::setBrowseSourceId,
                     labels = librarySharedLabels(),
                     homeBackdrop = rememberRhythHausBackdrop(),
-                    artworkLoader = { id -> artworkLoader(id)?.bytes },
+                    artworkLoader = artworkBytesLoader,
                     onBrowseModeChange = { next ->
                         dispatchHomeBrowseModeChange(
                             appState.browseMode,
@@ -1392,9 +1394,7 @@ fun LibraryHomeScreen(
                                     presentation = presentation,
                                     selectedTrack = selectedTrack,
                                     playbackState = playbackState,
-                                    artworkLoader = { trackId ->
-                                        artworkLoader(trackId)?.bytes
-                                    },
+                                    artworkLoader = artworkBytesLoader,
                                     onCancelSelection = {
                                         dispatchTrackSelection(
                                             TrackSelectionAction.Cancel)
@@ -1456,10 +1456,14 @@ fun LibraryHomeScreen(
                                         contentDescription = "$title $hint"
                                         stateDescription = hint
                                     } else {
-                                        val status =
-                                            requireNotNull(statusDescription)
-                                        contentDescription = status
-                                        stateDescription = status
+                                        // An inactive, feedback-free target has
+                                        // no status to announce; degrading to
+                                        // "no label" beats crashing on an
+                                        // invariant the UI cannot enforce.
+                                        statusDescription?.let { status ->
+                                            contentDescription = status
+                                            stateDescription = status
+                                        }
                                     }
                                 }) {
                                 if (desktopDropBannerVisible) {
@@ -1525,9 +1529,7 @@ fun LibraryHomeScreen(
                     onPlaylistMutation = onPlaylistMutation,
                     playlistDestination = activePlaylistDestination,
                     playlistAppearanceSource = activePlaylistAppearanceSource,
-                    artworkLoader = { trackId ->
-                        artworkLoader(trackId)?.bytes
-                    },
+                    artworkLoader = artworkBytesLoader,
                     isVisible = appState.showNowPlaying,
                     expandProgress = expandProgress,
                     screenHeightPx = screenHeightPx,

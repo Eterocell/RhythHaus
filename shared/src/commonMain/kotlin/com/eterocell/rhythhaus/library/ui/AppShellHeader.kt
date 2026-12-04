@@ -67,7 +67,6 @@ internal fun AppShellHeader(
     val headerHeight = appShellHeaderHeight(layout)
     val titleStyle = appShellHeaderTitleStyle(layout)
     val moreActionsLabel = stringResource(Res.string.more_actions)
-    var overflowExpanded by remember { mutableStateOf(false) }
 
     Row(
         modifier =
@@ -126,12 +125,15 @@ internal fun AppShellHeader(
                 Icon(
                     imageVector = action.icon,
                     contentDescription = action.label,
-                    tint = HausColors.current.textPrimary,
+                    tint =
+                        if (action.enabled) HausColors.current.textPrimary
+                        else HausColors.current.disabledContent,
                 )
             }
         }
 
         if (model.actions.size > VisibleHeaderActionCount) {
+            var overflowExpanded by remember { mutableStateOf(false) }
             HausIconButton(
                 onClick = { overflowExpanded = true },
                 modifier =

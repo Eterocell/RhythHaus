@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -140,25 +141,31 @@ class SearchRouteAdapterJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun sharedLabelsUseStructuredFormatting() = runComposeUiTest {
-        setContent { searchOverlay(TrackSelectionState(), mutableListOf()) }
-        onNode(hasSetTextAction()).performTextInput("selected")
-        waitForIdle()
+        val previousLocale = Locale.getDefault()
+        Locale.setDefault(Locale.SIMPLIFIED_CHINESE)
+        try {
+            setContent { searchOverlay(TrackSelectionState(), mutableListOf()) }
+            onNode(hasSetTextAction()).performTextInput("selected")
+            waitForIdle()
 
-        onNode(searchRow("song selected"), useUnmergedTree = true)
-            .assert(
-                SemanticsMatcher.expectValue(
-                    SemanticsProperties.ContentDescription,
-                    listOf("song selected"),
-                ),
-            )
-            .assert(
-                SemanticsMatcher(
-                    "Search retains a separately localized Select action") {
-                        it.config
-                            .getOrNull(SemanticsActions.OnLongClick)
-                            ?.label == "选择曲目 song selected"
-                    },
-            )
+            onNode(searchRow("song selected"), useUnmergedTree = true)
+                .assert(
+                    SemanticsMatcher.expectValue(
+                        SemanticsProperties.ContentDescription,
+                        listOf("song selected"),
+                    ),
+                )
+                .assert(
+                    SemanticsMatcher(
+                        "Search retains a separately localized Select action") {
+                            it.config
+                                .getOrNull(SemanticsActions.OnLongClick)
+                                ?.label == "选择曲目 song selected"
+                        },
+                )
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -325,8 +332,8 @@ class SearchRouteAdapterJvmTest {
     fun searchRouteLoadsPersistedArtworkByTrackIdWithDecorativeFallbacks() {
         val previousLocale = Locale.getDefault()
         Locale.setDefault(Locale.ENGLISH)
-        val harness = openArtworkRouteHarness()
         try {
+            openArtworkRouteHarness().use { harness ->
             val knownArtworkColor = Color(0xFFFF3355)
             harness.seedTrack(
                 "alpha",
@@ -366,10 +373,11 @@ class SearchRouteAdapterJvmTest {
                 waitForIdle()
 
                 fun artworkSlotArgb(): Int =
-                    onAllNodes(
-                            hasTestTag(SearchArtworkSlotTag),
+                    onNode(
+                            hasTestTag(SearchArtworkSlotTag) and
+                                hasAnyAncestor(searchRow("Song Alpha")),
                             useUnmergedTree = true,
-                        )[0]
+                        )
                         .captureToImage()
                         .toPixelMap()
                         .let { pixels ->
@@ -406,8 +414,8 @@ class SearchRouteAdapterJvmTest {
                 waitForIdle()
                 assertEquals("alpha", controller.state.value.currentTrack?.id)
             }
+            }
         } finally {
-            harness.close()
             Locale.setDefault(previousLocale)
         }
     }
@@ -624,8 +632,11 @@ private class ArtworkRouteHarness(
     }
 
     override fun close() {
-        stopKoin()
-        database.driver.close()
+        try {
+            stopKoin()
+        } finally {
+            database.driver.close()
+        }
     }
 }
 
@@ -638,24 +649,36 @@ private fun openArtworkRouteHarness(): ArtworkRouteHarness {
                 deleteOnExit()
             }
     val database = LibraryDatabase(databaseFile)
-    val application = startKoin {
-        allowOverride(true)
-        modules(
-            libraryImplementationModule(),
-            module { single<LibraryDatabase> { database } },
+    val application =
+        try {
+            startKoin {
+                allowOverride(true)
+                modules(
+                    libraryImplementationModule(),
+                    module { single<LibraryDatabase> { database } },
+                )
+            }
+        } catch (failure: Throwable) {
+            database.driver.close()
+            throw failure
+        }
+    return try {
+        val repository = application.koin.get<LibraryRepository>()
+        repository.upsertSource(
+            LibrarySource(
+                id = ArtworkRouteSourceId,
+                platformKind = LibraryPlatformKind.JvmFolder,
+                displayName = "Artwork source",
+                handle = "/artwork",
+                createdAtEpochMillis = 1L,
+            ),
         )
+        ArtworkRouteHarness(database, repository)
+    } catch (failure: Throwable) {
+        application.close()
+        database.driver.close()
+        throw failure
     }
-    val repository = application.koin.get<LibraryRepository>()
-    repository.upsertSource(
-        LibrarySource(
-            id = ArtworkRouteSourceId,
-            platformKind = LibraryPlatformKind.JvmFolder,
-            displayName = "Artwork source",
-            handle = "/artwork",
-            createdAtEpochMillis = 1L,
-        ),
-    )
-    return ArtworkRouteHarness(database, repository)
 }
 
 /** A solid-color PNG so the rendered pixel assertion is deterministic. */
@@ -673,4 +696,3 @@ private fun solidArtwork(color: Color): ByteArray {
     }
 }
 
-// Library extraction

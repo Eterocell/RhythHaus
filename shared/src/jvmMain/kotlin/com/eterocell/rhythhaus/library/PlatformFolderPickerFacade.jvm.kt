@@ -1,6 +1,7 @@
 package com.eterocell.rhythhaus.library
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 
 /**
  * Creates the JVM native folder picker launcher.
@@ -11,13 +12,16 @@ import androidx.compose.runtime.Composable
 actual fun rememberPlatformFolderPickerLauncher(
     onResult: (PlatformFolderPickResult) -> Unit,
     onRecoveryResult: (String, LibrarySource) -> Unit,
-): PlatformFolderPickerLauncher =
-    rememberJvmPlatformFolderPickerLauncher { result ->
+): PlatformFolderPickerLauncher {
+    val currentOnResult = rememberUpdatedState(onResult)
+    val currentOnRecoveryResult = rememberUpdatedState(onRecoveryResult)
+    return rememberJvmPlatformFolderPickerLauncher { result ->
         val success = result as? PlatformFolderPickResult.Success
         val recoverySourceId = success?.recoverySourceId
-        if (success != null && recoverySourceId != null) {
-            onRecoveryResult(recoverySourceId, success.source)
+        if (success != null && !recoverySourceId.isNullOrBlank()) {
+            currentOnRecoveryResult.value(recoverySourceId, success.source)
         } else {
-            onResult(result)
+            currentOnResult.value(result)
         }
     }
+}

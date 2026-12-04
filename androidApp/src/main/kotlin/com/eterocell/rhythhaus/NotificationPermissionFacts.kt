@@ -31,9 +31,7 @@ internal fun classifyMediaNotificationPermission(
         !facts.sdkAtLeastTiramisu ->
             MediaNotificationPermissionState.Unavailable
         facts.permissionGranted -> MediaNotificationPermissionState.Granted
-        !facts.hasRequestedBefore ->
-            MediaNotificationPermissionState.Requestable
-        facts.shouldShowRationale ->
+        !facts.hasRequestedBefore || facts.shouldShowRationale ->
             MediaNotificationPermissionState.Requestable
         else -> MediaNotificationPermissionState.SettingsRequired
     }
@@ -48,9 +46,9 @@ internal fun shouldRequestOnLaunch(
     requestInFlight: Boolean,
 ): Boolean =
     !requestInFlight &&
-        !facts.hasRequestedBefore &&
         classifyMediaNotificationPermission(facts) ==
-            MediaNotificationPermissionState.Requestable
+            MediaNotificationPermissionState.Requestable &&
+        !facts.hasRequestedBefore
 
 /**
  * Re-requesting is allowed only while the state is
@@ -61,13 +59,12 @@ internal fun canRequestPermission(
 ): Boolean = state == MediaNotificationPermissionState.Requestable
 
 /**
- * The application notification settings intent may be opened only for a
- * settings-required denial and only when the intent actually resolves, so the
- * host never launches an unresolvable settings route.
+ * The application notification settings route may be opened only for a
+ * settings-required denial. Resolving the implicit settings intent in advance
+ * is unreliable (`resolveActivity` returns null for undeclared packages on
+ * API 30+), so the host catches `ActivityNotFoundException` at launch instead.
  */
 internal fun shouldOpenNotificationSettings(
     state: MediaNotificationPermissionState,
-    settingsIntentResolvable: Boolean,
 ): Boolean =
-    state == MediaNotificationPermissionState.SettingsRequired &&
-        settingsIntentResolvable
+    state == MediaNotificationPermissionState.SettingsRequired

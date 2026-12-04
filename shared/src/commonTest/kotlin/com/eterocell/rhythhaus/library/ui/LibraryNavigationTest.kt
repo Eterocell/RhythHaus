@@ -1671,6 +1671,43 @@ class LibraryNavigationTest {
         assertEquals(route, state.navigation.current)
         assertNull(state.pendingBackSession)
     }
+
+    @Test
+    fun detailPaneWidthsNeverGoNegativeBelowTheCombinedMinimums() {
+        val narrow = libraryDetailPaneWidthsFor(500f)
+        assertEquals(320f, narrow.browsingWidthDp)
+        assertEquals(156f, narrow.detailWidthDp)
+
+        val tiny = libraryDetailPaneWidthsFor(300f)
+        assertEquals(276f, tiny.browsingWidthDp)
+        assertEquals(0f, tiny.detailWidthDp)
+    }
+
+    @Test
+    fun albumRouteMatchesTracksThroughNormalizedIdentity() {
+        val padded =
+            testTrack("padded").copy(
+                album = "  Night  ",
+                artist = "  Miles Davis  ",
+                albumArtist = "  Miles Davis  ",
+            )
+        val trimmed =
+            testTrack("trimmed").copy(
+                album = "Night",
+                artist = "Miles Davis",
+            )
+        val album = "Night"
+        val albumArtist = "Miles Davis"
+
+        assertTrue(padded.matchesAlbumRoute(album, albumArtist))
+        assertTrue(trimmed.matchesAlbumRoute(album, albumArtist))
+        assertFalse(
+            padded.copy(album = "  Day  ")
+                .matchesAlbumRoute(album, albumArtist))
+        assertFalse(
+            padded.copy(albumArtist = "  John Coltrane  ")
+                .matchesAlbumRoute(album, albumArtist))
+    }
 }
 
 private enum class AdapterBackCase {

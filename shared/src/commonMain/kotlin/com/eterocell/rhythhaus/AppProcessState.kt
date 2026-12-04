@@ -9,9 +9,11 @@ import com.eterocell.rhythhaus.library.toPlayableTrack
 import com.eterocell.rhythhaus.library.ui.PlaylistSnapshot
 import com.eterocell.rhythhaus.library.ui.PlaylistStateOwner
 import com.eterocell.rhythhaus.session.PlaybackSessionReconciler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
@@ -69,13 +71,22 @@ internal class AppProcessState(
                 repository = repository,
                 platformAccess = platformAccess,
                 playedAtEpochMillis = ::currentTimeMillis,
-                ioDispatcher = Dispatchers.Default,
+                ioDispatcher = Dispatchers.IO,
                 reportFailure = { historyFailure.value = it },
                 publish = {},
             )
         }
         scope.launch {
-            val labels = loadCategoryLabels()
+            val labels =
+                try {
+                    loadCategoryLabels()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // A failed label lookup must not stop the catalog lane;
+                    // publish with empty section titles instead.
+                    CarPlayCategoryLabels("", "", "", "")
+                }
             val unavailablePlaylists = PlaylistSnapshot()
             combine(
                     publications.publications.filterNotNull(),
@@ -99,8 +110,33 @@ internal class AppProcessState(
                 }
         }
         scope.launch {
-            playlistOwner.refresh()
-            val content = loadLibraryContent(repository, platformAccess)
+            try {
+                playlistOwner.refresh()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Playlists stay reported as unavailable; the library still
+                // publishes.
+            }
+            val content =
+                try {
+                    withContext(Dispatchers.IO) {
+                        loadLibraryContent(repository, platformAccess)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    // Publish the fail-safe state so startup finishes with a
+                    // visible error instead of waiting forever.
+                    initial.value =
+                        InitialLibraryPublicationState()
+                            .failSafe(
+                                LibraryContentState(
+                                    emptyList(), emptyList()),
+                                failure,
+                            )
+                    return@launch
+                }
             publishInitialLibraryContent(lifecycle, reconciler, content) { state
                 ->
                 val revision = state.content?.let { publications.publish(it).revision }

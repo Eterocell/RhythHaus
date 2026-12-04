@@ -1,6 +1,7 @@
 package com.eterocell.rhythhaus.nowplaying
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.eterocell.rhythhaus.PlaybackController
 import com.eterocell.rhythhaus.PlaybackState
@@ -51,6 +52,12 @@ public fun NowPlayingScreen(
     onSetTrackFavorite: (String, Boolean) -> Unit = { _, _ -> },
 ): Unit {
     val artworkLoader = LocalTrackArtworkLoader.current
+    // Identity-stable wrapper: feature artwork state reloads when the loader
+    // identity changes, so it must change only with the underlying loader.
+    val artworkBytesLoader: suspend (String) -> ByteArray? =
+        remember(artworkLoader) {
+            { trackId: String -> artworkLoader(trackId)?.bytes }
+        }
     NowPlayingContent(
         track = track,
         playbackState = playbackState,
@@ -66,7 +73,7 @@ public fun NowPlayingScreen(
                         track.artist,
                         track.album),
             ),
-        artworkLoader = { trackId -> artworkLoader(trackId)?.bytes },
+        artworkLoader = artworkBytesLoader,
         onBack = onBack,
         sleepTimerState = sleepTimerState,
         onArmSleepTimer = onArmSleepTimer,

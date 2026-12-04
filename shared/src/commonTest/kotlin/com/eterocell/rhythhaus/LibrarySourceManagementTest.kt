@@ -5,11 +5,13 @@ import com.eterocell.rhythhaus.library.LibraryPlatformKind
 import com.eterocell.rhythhaus.library.LibrarySource
 import com.eterocell.rhythhaus.library.LibrarySourceAccessStatus
 import com.eterocell.rhythhaus.library.LibraryTrack
+import com.eterocell.rhythhaus.library.PlatformFolderPickResult
 import com.eterocell.rhythhaus.library.PlatformSourceAccess
 import com.eterocell.rhythhaus.library.RemoveMissingTracksResult
 import com.eterocell.rhythhaus.library.ScanProgress
 import com.eterocell.rhythhaus.library.ScanSession
 import com.eterocell.rhythhaus.library.ScanStatus
+import com.eterocell.rhythhaus.library.SourceRebindResult
 import com.eterocell.rhythhaus.library.TrackPlayHistory
 import com.eterocell.rhythhaus.library.androidSafSourceId
 import com.eterocell.rhythhaus.library.emptyLibrarySourceMutationsAllowed
@@ -29,6 +31,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -230,6 +234,8 @@ class LibrarySourceManagementTest {
             val coordinator = AppLibraryOperationCoordinator {}
             val errors = mutableListOf<String>()
             val orchestrator = AppLibraryOrchestrator(coordinator, errors::add)
+            val harness = failingPlaylistReadHarness()
+            var playlistState = harness.initialState
 
             orchestrator.launch(LibraryOperationKind.RemoveSource) { token ->
                 removeSourceInBackground(
@@ -241,17 +247,24 @@ class LibrarySourceManagementTest {
                             PlaybackSessionReconcileResult.Applied
                         },
                     ioDispatcher = Dispatchers.Default,
-                    playlistStateOwner = failingPlaylistReadHarness().owner,
+                    playlistStateOwner = harness.owner,
                     publish = { publication ->
                         orchestrator.publishIfCurrent(token) {
-                            publication.playlists
-                                ?.requireSuccessfulPublication()
+                            publication.playlists?.let { action ->
+                                playlistState =
+                                    reducePlaylistState(
+                                        playlistState,
+                                        action.requireSuccessfulPublication(),
+                                    )
+                            }
                         }
                     },
                 )
             }
 
             assertEquals(listOf("playlist_load_failed"), errors)
+            assertEquals(1, harness.readCount())
+            assertEquals(harness.initialState, playlistState)
             assertEquals(LibraryOperationState.Idle, coordinator.state.value)
         }
 
@@ -333,6 +346,33 @@ class LibrarySourceManagementTest {
         assertEquals(
             picked,
             normalizePickedSource(picked, listOf(source("existing-id"))))
+    }
+
+    @Test
+    fun repickingFormerFolderDoesNotOverwriteItsReboundSource() {
+        val repository = InMemoryLibraryRepository()
+        val originalPath = "/music/original"
+        val original =
+            source(jvmFolderSourceId(originalPath)).copy(handle = originalPath)
+        repository.upsertSource(original)
+        val rebound =
+            assertIs<SourceRebindResult.Rebound>(
+                repository.rebindSource(
+                    original.id, original.copy(handle = "/music/replacement")))
+        val picked = original.copy(createdAtEpochMillis = 99L)
+
+        fun resolvePickedSource() =
+            assertNotNull(
+                resolveLibraryPickerTerminal(
+                    PlatformFolderPickResult.Success(picked),
+                    repository.sources(),
+                ).scanSource)
+
+        val reopened = resolvePickedSource()
+        repository.upsertSource(reopened)
+
+        assertEquals(setOf(rebound.source, reopened), repository.sources().toSet())
+        assertEquals(reopened, resolvePickedSource())
     }
 
     @Test

@@ -16,16 +16,22 @@ class AppStartupDrawnTest {
 
     @Test
     fun emptyHomeMustApplyItsTerminalPublication() {
-        val initial = pending.complete(emptyLibrary).copy(publicationRevision = 2)
+        val completed = pending.complete(emptyLibrary)
+        assertFalse(completed.isAppliedAt(2))
+
+        val initial = completed.copy(publicationRevision = 2)
         assertFalse(initial.isAppliedAt(1))
         assertTrue(initial.isAppliedAt(2))
     }
 
     @Test
     fun recoverableHomeCanUseAnAppliedNewerPublication() {
-        val initial =
+        val failed =
             pending.failSafe(emptyLibrary, IllegalStateException("restore failed"))
-                .copy(publicationRevision = 2)
+        assertFalse(failed.isAppliedAt(3))
+
+        val initial = failed.copy(publicationRevision = 2)
+        assertFalse(initial.isAppliedAt(1))
         assertTrue(initial.isAppliedAt(3))
     }
 }

@@ -21,11 +21,47 @@ import com.eterocell.rhythhaus.session.PlaybackSessionReconciler
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 
 class AppMutationCancellationTest {
+    @Test
+    fun fatalReconciliationErrorEscapesWithoutPublishingFeedback() = runBlocking {
+        val coordinator = AppLibraryOperationCoordinator {}
+        val orchestrator = AppLibraryOrchestrator(coordinator) {
+            error("Fatal reconciliation error reached mutation feedback: $it")
+        }
+        val fatalError = AssertionError("fatal reconciliation error")
+
+        val thrown = assertFailsWith<AssertionError> {
+            orchestrator.launch(LibraryOperationKind.Clear) {
+                clearLibraryOperation()(
+                    PlaybackSessionReconciler { throw fatalError },
+                    successfulPlaylistStateOwner(),
+                ) { error("Fatal reconciliation error published library state") }
+            }
+        }
+
+        assertSame(fatalError, thrown)
+        assertEquals(LibraryOperationState.Idle, coordinator.state.value)
+    }
+
+    @Test
+    fun recoverableReconciliationFailurePublishesClearedLibraryWithError() = runBlocking {
+        val publications = mutableListOf<LibraryMutationPublication>()
+        clearLibraryOperation()(
+            PlaybackSessionReconciler { error("playback unavailable") },
+            successfulPlaylistStateOwner(),
+        ) { publications += it }
+
+        val publication = publications.single()
+        assertEquals(emptyList(), assertNotNull(publication.content).sources)
+        assertEquals("playback unavailable", publication.errorMessage)
+    }
+
     @Test
     fun removeSourceCancellationSurvivesReadFailedPlaylistCleanup() =
         assertCleanupFailureDoesNotReplaceCancellation(
@@ -107,7 +143,7 @@ private fun assertCleanupFailureDoesNotReplaceCancellation(
     expectedPublicationCalls: Int,
     cleanupPublication: suspend (LibraryMutationPublication) -> Unit,
 ) {
-    kotlinx.coroutines.runBlocking {
+    runBlocking {
         val coordinator = AppLibraryOperationCoordinator {}
         val userFacingErrors = mutableListOf<String>()
         val orchestrator =

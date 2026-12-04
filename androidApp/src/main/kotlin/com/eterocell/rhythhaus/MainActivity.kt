@@ -10,18 +10,22 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.tooling.preview.Preview
 
+/**
+ * Android host activity. Both permission controllers are constructed with this
+ * Activity instance and therefore must be recreated with it.
+ */
 class MainActivity : ComponentActivity() {
 
-    private val notificationPermissionController =
-        AndroidNotificationPermissionController(this)
+    private lateinit var notificationPermissionController:
+        AndroidNotificationPermissionController
     private lateinit var mediaStorePermissionController:
         AndroidMediaStoreAudioPermissionController
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        notificationPermissionController = AndroidNotificationPermissionController(this)
         mediaStorePermissionController =
             AndroidMediaStoreAudioPermissionController(this)
         notificationPermissionController.refresh()
@@ -34,17 +38,21 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     private fun RhythHausContent() {
-        val content: @Composable () -> Unit = {
-            App(
-                notificationPermissionController = notificationPermissionController,
-                mediaStorePermissionController = mediaStorePermissionController,
-            )
-        }
         if (BuildConfig.PROFILE_JOURNEYS) {
-            Box(Modifier.semantics { testTagsAsResourceId = true }) { content() }
+            Box(Modifier.semantics { testTagsAsResourceId = true }) {
+                RhythHausApp()
+            }
         } else {
-            content()
+            RhythHausApp()
         }
+    }
+
+    @Composable
+    private fun RhythHausApp() {
+        App(
+            notificationPermissionController = notificationPermissionController,
+            mediaStorePermissionController = mediaStorePermissionController,
+        )
     }
 
     override fun onResume() {
@@ -55,10 +63,4 @@ class MainActivity : ComponentActivity() {
         notificationPermissionController.refresh()
         mediaStorePermissionController.refresh()
     }
-}
-
-@Preview
-@Composable
-fun AppAndroidPreview() {
-    App()
 }

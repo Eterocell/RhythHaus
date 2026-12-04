@@ -8,14 +8,6 @@ import rhythhaus.shared.generated.resources.Res
 
 class AboutLibrariesCatalogTest {
     @Test
-    fun checkedInCatalogParsesAndContainsLibraries() = runBlocking {
-        val json = Res.readBytes("files/aboutlibraries.json").decodeToString()
-        val libraries = Libs.Builder().withJson(json).build()
-
-        assertTrue(libraries.libraries.isNotEmpty())
-    }
-
-    @Test
     fun uiConsumedCatalogJsonParsesAndContainsDisplayableLibraries() =
         runBlocking {
             val json =

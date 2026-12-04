@@ -19,6 +19,17 @@ class TrackSelectionStateTest {
     }
 
     @Test
+    fun startOnAnotherPageReplacesTheExistingSelection() {
+        assertEquals(
+            TrackSelectionState(album, setOf("track-c")),
+            reduceTrackSelection(
+                TrackSelectionState(home, setOf("track-a", "track-b")),
+                TrackSelectionAction.Start(album, "track-c"),
+            ),
+        )
+    }
+
+    @Test
     fun selectIsIdempotentAndStalePagesAreIgnored() {
         val selected =
             reduceTrackSelection(
@@ -32,6 +43,21 @@ class TrackSelectionStateTest {
             reduceTrackSelection(
                 selected, TrackSelectionAction.Select(album, "track-b")),
         )
+    }
+
+    @Test
+    fun selectAllReplacesOnlyTheActivePageAndKeepsValidIds() {
+        val action =
+            TrackSelectionAction.SelectAll(home, listOf("track-b", "", "track-b"))
+        val expected = TrackSelectionState(home, setOf("track-b"))
+        assertEquals(expected, reduceTrackSelection(TrackSelectionState(), action))
+        assertEquals(
+            expected,
+            reduceTrackSelection(
+                TrackSelectionState(home, setOf("track-a")), action),
+        )
+        val otherPage = TrackSelectionState(album, setOf("track-c"))
+        assertEquals(otherPage, reduceTrackSelection(otherPage, action))
     }
 
     @Test
@@ -104,6 +130,18 @@ class TrackSelectionStateTest {
                     TrackSelectionPageKey.Search, listOf("track-b", "track-c")),
             ),
         )
+    }
+
+    @Test
+    fun reconciliationExitsSelectionWhenNoSelectedTrackRemainsVisible() {
+        val active = TrackSelectionState(home, setOf("track-a"))
+        for (visible in listOf(emptyList(), listOf("track-b"))) {
+            assertEquals(
+                TrackSelectionState(),
+                reduceTrackSelection(
+                    active, TrackSelectionAction.ReconcileVisible(home, visible)),
+            )
+        }
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.eterocell.rhythhaus
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,6 +15,8 @@ import com.eterocell.rhythhaus.mediastore.MediaStoreAudioPermissionController
 import com.eterocell.rhythhaus.mediastore.MediaStoreAudioPermissionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import androidx.core.content.edit
+import androidx.core.net.toUri
 
 /** Android host owner for the neutral MediaStore audio permission seam. */
 internal class AndroidMediaStoreAudioPermissionController(
@@ -33,6 +36,10 @@ internal class AndroidMediaStoreAudioPermissionController(
         activity.registerForActivityResult(
             ActivityResultContracts.RequestPermission()) {
                 requestInFlight = false
+                // Record the request only once the system answered: a dialog
+                // that was dismissed or re-presented must not be classified as
+                // a permanent denial.
+                preferences.edit { putBoolean(requestedBeforeKey(), true) }
                 refresh()
             }
 
@@ -45,24 +52,31 @@ internal class AndroidMediaStoreAudioPermissionController(
         _state.value = classifyMediaStoreAudioPermission(facts)
         if (!canRequestMediaStoreAudioPermission(facts, requestInFlight)) return
         requestInFlight = true
-        preferences.edit().putBoolean(requestedBeforeKey(), true).apply()
-        launcher.launch(requiredPermission())
+        try {
+            launcher.launch(requiredPermission())
+        } catch (failure: IllegalStateException) {
+            // The host was not in a state that could launch a request; leave
+            // the single-flight guard usable instead of blocking every later
+            // attempt for the process lifetime.
+            requestInFlight = false
+            throw failure
+        }
     }
 
     override fun openSettings() {
         val facts = currentFacts()
         _state.value = classifyMediaStoreAudioPermission(facts)
+        if (!shouldOpenMediaStoreAudioSettings(facts)) return
         val intent =
             Intent(
                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.parse("package:${activity.packageName}"),
+                "package:${activity.packageName}".toUri(),
             )
-        if (shouldOpenMediaStoreAudioSettings(
-            facts,
-            settingsIntentResolvable =
-                intent.resolveActivity(activity.packageManager) != null,
-        )) {
+        try {
             activity.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            // No settings activity can handle the intent on this build; the
+            // in-app recovery surface stays as the only route.
         }
     }
 
@@ -150,11 +164,16 @@ internal fun canRequestMediaStoreAudioPermission(
         classifyMediaStoreAudioPermission(facts) ==
             MediaStoreAudioPermissionState.Requestable
 
-/** Opens application settings only for a current permanent denial. */
+/**
+ * Opens application settings only for a current permanent denial.
+ *
+ * No intent-resolvability pre-check participates: `resolveActivity` reports
+ * null for implicit intents on API 30+ unless the package is declared in
+ * `<queries>`, which would silently disable recovery. The host guards the
+ * actual launch instead.
+ */
 internal fun shouldOpenMediaStoreAudioSettings(
     facts: MediaStoreAudioPermissionFacts,
-    settingsIntentResolvable: Boolean,
 ): Boolean =
-    settingsIntentResolvable &&
-        classifyMediaStoreAudioPermission(facts) ==
-            MediaStoreAudioPermissionState.SettingsRequired
+    classifyMediaStoreAudioPermission(facts) ==
+        MediaStoreAudioPermissionState.SettingsRequired

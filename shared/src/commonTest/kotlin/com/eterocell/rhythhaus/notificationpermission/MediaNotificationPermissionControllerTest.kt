@@ -30,6 +30,10 @@ class MediaNotificationPermissionControllerTest {
     fun defaultControllerActionsAreNoOpsThatKeepUnavailableState() {
         val controller = UnavailableMediaNotificationPermissionController
         controller.requestPermission()
+        assertEquals(
+            MediaNotificationPermissionState.Unavailable,
+            controller.state.value,
+        )
         controller.openAppNotificationSettings()
         assertEquals(
             MediaNotificationPermissionState.Unavailable,

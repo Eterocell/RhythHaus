@@ -112,11 +112,9 @@ fun reduceTrackSelection(
                 normalized
                     .copy(
                         selectedTrackIds =
-                            normalized.selectedTrackIds
-                                .asSequence()
-                                .filter(String::isNotBlank)
-                                .filter { it in action.visibleTrackIds }
-                                .toSet(),
+                            action.visibleTrackIds.filterTo(mutableSetOf()) {
+                                it in normalized.selectedTrackIds && it.isNotBlank()
+                            },
                     )
                     .normalized()
             }
@@ -135,16 +133,17 @@ fun orderedSelectedTrackIds(
     pageKey: TrackSelectionPageKey,
     visibleTrackIds: List<String>,
 ): List<String> {
-    if (state.pageKey != pageKey) {
+    if (state.pageKey != pageKey || state.selectedTrackIds.isEmpty()) {
         return emptyList()
     }
 
     val selected = state.selectedTrackIds
+    val seen = HashSet<String>()
     return buildList {
         visibleTrackIds.forEach { trackId ->
             if (trackId.isNotBlank() &&
                 trackId in selected &&
-                trackId !in this) {
+                seen.add(trackId)) {
                 add(trackId)
             }
         }

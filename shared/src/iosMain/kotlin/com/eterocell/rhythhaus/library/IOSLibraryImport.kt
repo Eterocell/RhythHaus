@@ -64,6 +64,12 @@ public interface IOSLibraryImportCompletion {
  * the playlist backup document bridge in the same facade.
  */
 public object IOSLibraryImportBridge {
-    /** The Swift-owned import provider, or null before registration. */
+    /**
+     * The Swift-owned import provider, or null before registration.
+     *
+     * Written by Swift and read from Kotlin; marked volatile so publication is
+     * safe under the Kotlin/Native new memory model.
+     */
+    @kotlin.concurrent.Volatile
     public var provider: IOSLibraryImportProvider? = null
 }

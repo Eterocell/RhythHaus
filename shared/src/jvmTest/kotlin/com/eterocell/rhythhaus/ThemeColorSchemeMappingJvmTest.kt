@@ -72,7 +72,7 @@ class ThemeColorSchemeMappingJvmTest {
             assertEquals(colors.onErrorContainer, scheme.onErrorContainer)
             assertEquals(colors.textPrimary, scheme.inverseSurface)
             assertEquals(colors.textInverse, scheme.inverseOnSurface)
-            assertEquals(colors.primaryAction, scheme.inversePrimary)
+            assertEquals(colors.textInverse, scheme.inversePrimary)
         }
     }
 }

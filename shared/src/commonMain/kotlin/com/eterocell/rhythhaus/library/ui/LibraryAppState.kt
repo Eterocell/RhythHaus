@@ -539,8 +539,8 @@ internal class LibraryAppState(
             is LibraryBackTarget.PageSelection ->
                 selectionPort?.destinationId == destination &&
                     selectionPort.target == target &&
-                    target.pageKey ==
-                        trackSelectionPageKeyFor(navigation.current, browseMode)
+                    selectionSurfaceMatches(
+                        target.pageKey, navigation.current, browseMode)
 
             is LibraryBackTarget.NowPlaying ->
                 showNowPlaying &&
@@ -557,8 +557,8 @@ internal class LibraryAppState(
     ): Boolean =
         port.destinationId == activeDestinationId &&
             port.target.id.destinationId == activeDestinationId &&
-            port.target.pageKey ==
-                trackSelectionPageKeyFor(navigation.current, browseMode)
+            selectionSurfaceMatches(
+                port.target.pageKey, navigation.current, browseMode)
 
     private fun isNowPlayingPanelTargetCurrent(
         target: LibraryBackTarget.NowPlayingPanel,

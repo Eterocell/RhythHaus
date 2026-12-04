@@ -142,7 +142,6 @@ internal fun AnimatedRemoveMissingTracksDialogRoute(
                 color = HausColors.current.textPrimary,
                 style = HausTypography.secondary,
                 fontWeight = FontWeight.Bold,
-                maxLines = 2,
             )
             Spacer(Modifier.height(8.dp))
             Text(

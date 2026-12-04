@@ -1,7 +1,7 @@
 package com.eterocell.rhythhaus.library.ui
 
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.navigationevent.DirectNavigationEventInput
@@ -16,29 +16,14 @@ import com.eterocell.rhythhaus.library.PlaylistEntry
 import com.eterocell.rhythhaus.library.PlaylistImportMutation
 import com.eterocell.rhythhaus.library.PlaylistRepository
 import com.eterocell.rhythhaus.library.PlaylistSummary
-import java.util.Locale
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class PlaylistBackPolicyJvmTest {
-    private var previousLocale: Locale? = null
-
-    @BeforeTest
-    fun setEnglishLocale() {
-        previousLocale = Locale.getDefault()
-        Locale.setDefault(Locale.ENGLISH)
-    }
-
-    @AfterTest
-    fun restoreLocale() {
-        previousLocale?.let { Locale.setDefault(it) }
-    }
-
     @Test
     fun coreNavigationEventHandlerLatchesStartBeforeImmediateCompletionAndNeverRetargets() {
         val state = playlistState()
@@ -54,45 +39,47 @@ class PlaylistBackPolicyJvmTest {
             }
         val handler =
             LibraryNavigationEventBackHandler(dispatcher) { state.beginBack() }
-        input.backStarted(NavigationEvent())
-        assertEquals(
-            "a",
-            assertIs<LibraryBackTarget.FeatureModal>(
-                    state.pendingBackSession!!.target)
-                .id
-                .instanceToken)
-        first()
-        val replacement =
-            publish(state, "b") {
-                replacementDispatches++
-                PlaylistFeatureDismissalDispatch.Started
-            }
-        input.backCompleted()
-        assertEquals(0, firstDispatches)
-        assertEquals(0, replacementDispatches)
-        assertNull(state.pendingBackSession)
-        assertEquals(
-            LibraryRoute.PlaylistDetail("playlist-1"), state.navigation.current)
+        try {
+            input.backStarted(NavigationEvent())
+            assertEquals(
+                "a",
+                assertIs<LibraryBackTarget.FeatureModal>(
+                        assertNotNull(state.pendingBackSession).target)
+                    .id
+                    .instanceToken)
+            first()
+            val replacement =
+                publish(state, "b") {
+                    replacementDispatches++
+                    PlaylistFeatureDismissalDispatch.Started
+                }
+            input.backCompleted()
+            assertEquals(0, firstDispatches)
+            assertEquals(0, replacementDispatches)
+            assertNull(state.pendingBackSession)
+            assertEquals(
+                LibraryRoute.PlaylistDetail("playlist-1"), state.navigation.current)
 
-        input.backStarted(NavigationEvent())
-        input.backCompleted()
-        assertEquals(1, replacementDispatches)
-        replacement()
-        assertNull(state.pendingBackSession)
+            input.backStarted(NavigationEvent())
+            input.backCompleted()
+            assertEquals(1, replacementDispatches)
+            replacement()
+            assertNull(state.pendingBackSession)
 
-        val cancelled = publish(state, "cancelled")
-        input.backStarted(NavigationEvent())
-        assertEquals(
-            "cancelled",
-            assertIs<LibraryBackTarget.FeatureModal>(
-                    state.pendingBackSession!!.target)
-                .id
-                .instanceToken)
-        input.backCancelled()
-        assertNull(state.pendingBackSession)
-        cancelled()
-        handler.dispose()
-        dispatcher.removeInput(input)
+            val cancelled = publish(state, "cancelled")
+            input.backStarted(NavigationEvent())
+            assertEquals(
+                "cancelled",
+                assertIs<LibraryBackTarget.FeatureModal>(
+                        assertNotNull(state.pendingBackSession).target)
+                    .id
+                    .instanceToken)
+            input.backCancelled()
+            assertNull(state.pendingBackSession)
+            cancelled()
+        } finally {
+            try { handler.dispose() } finally { dispatcher.removeInput(input) }
+        }
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -110,106 +97,111 @@ class PlaylistBackPolicyJvmTest {
                     state.beginBack()
                 }
             val playbackController = PlaybackController(FakePlaybackEngine())
-            setContent {
-                val appearanceSource =
-                    rememberPlaylistFeatureAppearanceSource(
-                        PlaylistFeatureDestination(destination.instanceToken))
-                LibraryRouteContent(
-                    route = LibraryRoute.PlaylistHub,
-                    tracks = emptyList(),
-                    snapshot =
-                        LibrarySnapshot(
-                            "Library", "", emptyList<Track>(), null),
-                    libraryTracks = emptyList(),
-                    playbackController = playbackController,
-                    playbackState = PlaybackState(),
-                    playlistRepository = EmptyPlaylistRepository,
-                    playlistState =
-                        PlaylistState(
-                            confirmedSnapshot = PlaylistSnapshot(),
-                            hasConfirmedSnapshot = true),
-                    onPlaylistStateAction = {},
-                    onRefreshPlaylists = {},
-                    onPlaylistMutation = { _, _ -> },
-                    onRecoverStalePlaylistDetail = {},
-                    selectedTrackId = null,
-                    isNowPlayingBarVisible = false,
-                    onBack = {},
-                    destinationId = destination,
-                    playlistAppearanceSource = appearanceSource,
-                    registerBackSurface = state::registerBackSurface,
-                    onOpenDetailRoute = {},
-                    onTrackSelected = {},
-                    onTrackClickFromTracks = { _, _ -> },
-                    onExpandNowPlaying = {},
-                    onScrollPositionChanged = {},
-                    artworkLoader = { null },
-                    homeContent = { _ -> },
-                    favoriteTrackIds = emptySet(),
-                    onSetTrackFavorite = { _, _ -> },
-                    documentActions = {},
-                )
-            }
-            waitForIdle()
-            assertIs<LibraryBackTarget.Route>(
-                assertIs<LibraryBackBeginResult.Started>(state.beginBack())
-                    .session
-                    .target)
-            state.pendingBackSession!!.reject()
-
-            onNode(hasText("Create playlist")).performClick()
-            waitForIdle()
-            val first =
-                assertIs<LibraryBackBeginResult.Started>(state.beginBack())
-                    .session
-            val firstTarget =
-                assertIs<LibraryBackTarget.FeatureModal>(first.target)
-            assertEquals(destination, firstTarget.id.destinationId)
-            assertEquals(
-                "create", firstTarget.id.instanceToken.substringBefore('-'))
-            first.reject()
-
-            val staleDestination =
-                LibraryDestinationId(LibraryRoute.PlaylistHub, "outgoing")
-            featureDismissalPublisher(
-                    staleDestination, state::registerBackSurface)
-                .publish(
-                    PlaylistFeatureDismissal.Modal(
-                        PlaylistFeatureDestination("outgoing"),
-                        PlaylistDismissalAppearance("stale")),
-                ) {
-                    error("outgoing publisher must not dispatch")
+            try {
+                setContent {
+                    val appearanceSource =
+                        rememberPlaylistFeatureAppearanceSource(
+                            PlaylistFeatureDestination(destination.instanceToken))
+                    LibraryRouteContent(
+                        route = LibraryRoute.PlaylistHub,
+                        tracks = emptyList(),
+                        snapshot =
+                            LibrarySnapshot(
+                                "Library", "", emptyList<Track>(), null),
+                        libraryTracks = emptyList(),
+                        playbackController = playbackController,
+                        playbackState = PlaybackState(),
+                        playlistRepository = EmptyPlaylistRepository,
+                        playlistState =
+                            PlaylistState(
+                                confirmedSnapshot = PlaylistSnapshot(),
+                                hasConfirmedSnapshot = true),
+                        onPlaylistStateAction = {},
+                        onRefreshPlaylists = {},
+                        onPlaylistMutation = { _, _ -> },
+                        onRecoverStalePlaylistDetail = {},
+                        selectedTrackId = null,
+                        isNowPlayingBarVisible = false,
+                        onBack = {},
+                        destinationId = destination,
+                        playlistAppearanceSource = appearanceSource,
+                        registerBackSurface = state::registerBackSurface,
+                        onOpenDetailRoute = {},
+                        onTrackSelected = {},
+                        onTrackClickFromTracks = { _, _ -> },
+                        onExpandNowPlaying = {},
+                        onScrollPositionChanged = {},
+                        artworkLoader = { null },
+                        homeContent = { _ -> },
+                        favoriteTrackIds = emptySet(),
+                        onSetTrackFavorite = { _, _ -> },
+                        documentActions = {},
+                    )
                 }
-            val retained =
-                assertIs<LibraryBackBeginResult.Started>(state.beginBack())
-                    .session
-            assertEquals(firstTarget, retained.target)
-            retained.reject()
+                waitForIdle()
+                assertIs<LibraryBackTarget.Route>(
+                    assertIs<LibraryBackBeginResult.Started>(state.beginBack())
+                        .session
+                        .target)
+                state.pendingBackSession!!.reject()
 
-            input.backStarted(NavigationEvent())
-            input.backCompleted()
-            waitForIdle()
-            assertNull(state.pendingBackSession)
-            assertEquals(LibraryRoute.PlaylistHub, state.navigation.current)
-            assertIs<LibraryBackTarget.Route>(
-                assertIs<LibraryBackBeginResult.Started>(state.beginBack())
-                    .session
-                    .target)
-            state.pendingBackSession!!.reject()
+                onNodeWithTag("playlist-hub-create").performClick()
+                waitForIdle()
+                val first =
+                    assertIs<LibraryBackBeginResult.Started>(state.beginBack())
+                        .session
+                val firstTarget =
+                    assertIs<LibraryBackTarget.FeatureModal>(first.target)
+                assertEquals(destination, firstTarget.id.destinationId)
+                assertEquals(
+                    "create", firstTarget.id.instanceToken.substringBefore('-'))
+                first.reject()
 
-            onNode(hasText("Create playlist")).performClick()
-            waitForIdle()
-            val reopened =
-                assertIs<LibraryBackBeginResult.Started>(state.beginBack())
-                    .session
-            val reopenedTarget =
-                assertIs<LibraryBackTarget.FeatureModal>(reopened.target)
-            assertNotEquals(
-                firstTarget.id.instanceToken, reopenedTarget.id.instanceToken)
-            reopened.reject()
-            handler.dispose()
-            dispatcher.removeInput(input)
-            playbackController.release()
+                val staleDestination =
+                    LibraryDestinationId(LibraryRoute.PlaylistHub, "outgoing")
+                featureDismissalPublisher(
+                        staleDestination, state::registerBackSurface)
+                    .publish(
+                        PlaylistFeatureDismissal.Modal(
+                            PlaylistFeatureDestination("outgoing"),
+                            PlaylistDismissalAppearance("stale")),
+                    ) {
+                        error("outgoing publisher must not dispatch")
+                    }
+                val retained =
+                    assertIs<LibraryBackBeginResult.Started>(state.beginBack())
+                        .session
+                assertEquals(firstTarget, retained.target)
+                retained.reject()
+
+                input.backStarted(NavigationEvent())
+                input.backCompleted()
+                waitForIdle()
+                assertNull(state.pendingBackSession)
+                assertEquals(LibraryRoute.PlaylistHub, state.navigation.current)
+                assertIs<LibraryBackTarget.Route>(
+                    assertIs<LibraryBackBeginResult.Started>(state.beginBack())
+                        .session
+                        .target)
+                state.pendingBackSession!!.reject()
+
+                onNodeWithTag("playlist-hub-create").performClick()
+                waitForIdle()
+                val reopened =
+                    assertIs<LibraryBackBeginResult.Started>(state.beginBack())
+                        .session
+                val reopenedTarget =
+                    assertIs<LibraryBackTarget.FeatureModal>(reopened.target)
+                assertNotEquals(
+                    firstTarget.id.instanceToken, reopenedTarget.id.instanceToken)
+                reopened.reject()
+            } finally {
+                try { handler.dispose() } finally {
+                    try { dispatcher.removeInput(input) } finally {
+                        playbackController.release()
+                    }
+                }
+            }
         }
 
     @Test
@@ -296,11 +288,13 @@ class PlaylistBackPolicyJvmTest {
         dispatcher.addInput(input)
         val handler =
             LibraryNavigationEventBackHandler(dispatcher) { state.beginBack() }
-        input.backStarted(NavigationEvent())
-        input.backCancelled()
-        assertNull(state.pendingBackSession)
-        handler.dispose()
-        dispatcher.removeInput(input)
+        try {
+            input.backStarted(NavigationEvent())
+            input.backCancelled()
+            assertNull(state.pendingBackSession)
+        } finally {
+            try { handler.dispose() } finally { dispatcher.removeInput(input) }
+        }
     }
 
     @Test

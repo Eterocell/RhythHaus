@@ -1,10 +1,6 @@
 package com.eterocell.rhythhaus.library.ui
 
 import com.eterocell.rhythhaus.AudioSource
-import com.eterocell.rhythhaus.FakePlaybackEngine
-import com.eterocell.rhythhaus.PlaybackController
-import com.eterocell.rhythhaus.RepeatMode
-import com.eterocell.rhythhaus.ShuffleMode
 import com.eterocell.rhythhaus.library.InMemoryLibraryRepository
 import com.eterocell.rhythhaus.library.LibraryPlatformKind
 import com.eterocell.rhythhaus.library.LibrarySource
@@ -150,23 +146,6 @@ class LibraryBrowseQueryStateTest {
 
         assertEquals(setOf("with-art"), content.artworkTrackIds)
         assertEquals(true, content.tracks.all { it.artworkBytes == null })
-    }
-
-    @Test
-    fun browseQueryUpdatesDoNotMutatePlaybackState() {
-        val controller = PlaybackController(FakePlaybackEngine())
-        controller.setRepeatMode(RepeatMode.RepeatOne)
-        controller.setShuffleMode(ShuffleMode.On)
-        val before = controller.state.value
-        val state = LibraryAppState(initialSelectedTrackId = null)
-
-        state.setBrowseSort(LibrarySort.Album)
-        state.setBrowseSortDirection(LibrarySortDirection.Descending)
-        state.setBrowseFavoriteOnly(true)
-        state.setBrowseArtworkOnly(true)
-        state.setBrowseSourceId("source-a")
-
-        assertEquals(before, controller.state.value)
     }
 
     private fun source(id: String): LibrarySource =

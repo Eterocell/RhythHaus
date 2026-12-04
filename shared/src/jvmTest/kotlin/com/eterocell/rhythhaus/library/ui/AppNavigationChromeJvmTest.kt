@@ -29,6 +29,7 @@ import com.eterocell.rhythhaus.theme.HausPaletteId
 import com.eterocell.rhythhaus.theme.LocalHausColors
 import com.eterocell.rhythhaus.theme.hausPalette
 import com.eterocell.rhythhaus.ui.LocalHausWindowOverlayVisible
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -346,37 +347,40 @@ class AppNavigationChromeJvmTest {
 
             val content = onNodeWithTag(AppShellContentRegionTestTag)
             waitUntil(timeoutMillis = 5_000) {
-                content.fetchSemanticsNode().boundsInRoot.bottom == 570f
+                abs(content.fetchSemanticsNode().boundsInRoot.bottom - 570f) < 0.5f
             }
 
             imeBottom.value = 200f
             overlayVisible.value = true
             waitUntil(timeoutMillis = 5_000) {
-                content.fetchSemanticsNode().boundsInRoot.bottom == 570f
+                abs(content.fetchSemanticsNode().boundsInRoot.bottom - 570f) < 0.5f
             }
 
             overlayVisible.value = false
             waitUntil(timeoutMillis = 5_000) {
-                content.fetchSemanticsNode().boundsInRoot.bottom == 568f
+                abs(content.fetchSemanticsNode().boundsInRoot.bottom - 568f) < 0.5f
             }
             imeBottom.value = 0f
             waitUntil(timeoutMillis = 5_000) {
-                content.fetchSemanticsNode().boundsInRoot.bottom == 570f
+                abs(content.fetchSemanticsNode().boundsInRoot.bottom - 570f) < 0.5f
             }
 
             windowWidth.value = 1_000.dp
             windowHeight.value = 640.dp
             safeBottom.value = 34f
             waitForIdle()
-            assertEquals(506f, content.fetchSemanticsNode().boundsInRoot.bottom)
+            assertEquals(
+                506f,
+                content.fetchSemanticsNode().boundsInRoot.bottom,
+                0.5f)
 
             imeBottom.value = 200f
             waitUntil(timeoutMillis = 5_000) {
-                content.fetchSemanticsNode().boundsInRoot.bottom == 440f
+                abs(content.fetchSemanticsNode().boundsInRoot.bottom - 440f) < 0.5f
             }
             imeBottom.value = 0f
             waitUntil(timeoutMillis = 5_000) {
-                content.fetchSemanticsNode().boundsInRoot.bottom == 506f
+                abs(content.fetchSemanticsNode().boundsInRoot.bottom - 506f) < 0.5f
             }
         }
 

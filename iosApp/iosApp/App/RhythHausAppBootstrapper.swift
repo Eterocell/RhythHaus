@@ -33,10 +33,20 @@ enum RhythHausAppBootstrapper {
                 localeIdentifier: Locale.current.identifier)
         if let existing = try? String(contentsOf: marker, encoding: .utf8) {
             if LibraryImportMarkerPolicy.shouldReplace(content: existing) {
-                try? content.write(to: marker, atomically: true, encoding: .utf8)
+                writeMarker(content, to: marker)
             }
         } else if !FileManager.default.fileExists(atPath: marker.path) {
-            try? content.write(to: marker, atomically: true, encoding: .utf8)
+            writeMarker(content, to: marker)
+        }
+    }
+
+    /// The marker is what makes the Documents container visible in Files.app,
+    /// so a failure is logged rather than silently discarded.
+    private static func writeMarker(_ content: String, to marker: URL) {
+        do {
+            try content.write(to: marker, atomically: true, encoding: .utf8)
+        } catch {
+            NSLog("RhythHaus: could not write import marker at \(marker.path): \(error)")
         }
     }
 

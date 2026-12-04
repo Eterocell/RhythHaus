@@ -49,6 +49,7 @@ class PlaylistLifecycleIntegrationJvmTest {
 
                 val events = mutableListOf<String>()
                 var publishedPlaylists: PlaylistSnapshot? = null
+                var entriesVisibleDuringReconcile: List<PlaylistEntry>? = null
                 removeSourceInBackground(
                     sourceId = "remove-source",
                     repository = harness.library,
@@ -56,9 +57,8 @@ class PlaylistLifecycleIntegrationJvmTest {
                     platformAccess = NoOpPlatformSourceAccess,
                     reconciler =
                         harness.reconciler(events) {
-                            assertEquals(
-                                emptyList(),
-                                harness.playlists.entries(playlist.id))
+                            entriesVisibleDuringReconcile =
+                                harness.playlists.entries(playlist.id)
                         },
                     ioDispatcher = Dispatchers.Default,
                     publish =
@@ -80,6 +80,10 @@ class PlaylistLifecycleIntegrationJvmTest {
                         "reconcile", "read_playlists", "library", "playlists"),
                     events)
                 assertNotNull(harness.playlists.playlist(playlist.id))
+                assertEquals(
+                    emptyList(),
+                    entriesVisibleDuringReconcile,
+                    "playlist entries must already be cascaded when reconcile runs")
                 assertEquals(
                     emptyList(),
                     publishedPlaylists?.entriesByPlaylistId?.get(playlist.id))
@@ -113,15 +117,15 @@ class PlaylistLifecycleIntegrationJvmTest {
 
                 val events = mutableListOf<String>()
                 var publishedPlaylists: PlaylistSnapshot? = null
+                var entriesVisibleDuringReconcile: List<PlaylistEntry>? = null
                 clearLibraryInBackground(
                     repository = harness.library,
                     playlistStateOwner = harness.playlistStateOwner,
                     platformAccess = NoOpPlatformSourceAccess,
                     reconciler =
                         harness.reconciler(events) {
-                            assertEquals(
-                                emptyList(),
-                                harness.playlists.entries(playlist.id))
+                            entriesVisibleDuringReconcile =
+                                harness.playlists.entries(playlist.id)
                         },
                     ioDispatcher = Dispatchers.Default,
                     publish =
@@ -143,6 +147,10 @@ class PlaylistLifecycleIntegrationJvmTest {
                         "reconcile", "read_playlists", "library", "playlists"),
                     events)
                 assertNotNull(harness.playlists.playlist(playlist.id))
+                assertEquals(
+                    emptyList(),
+                    entriesVisibleDuringReconcile,
+                    "playlist entries must already be cascaded when reconcile runs")
                 assertEquals(
                     emptyList(),
                     publishedPlaylists?.entriesByPlaylistId?.get(playlist.id))
@@ -194,6 +202,7 @@ class PlaylistLifecycleIntegrationJvmTest {
                 )
                 val events = mutableListOf<String>()
                 var publishedPlaylists: PlaylistSnapshot? = null
+                var trackIdsVisibleDuringReconcile: List<String>? = null
 
                 removeMissingTracksInBackground(
                     sourceId = "source",
@@ -203,12 +212,10 @@ class PlaylistLifecycleIntegrationJvmTest {
                     platformAccess = NoOpPlatformSourceAccess,
                     reconciler =
                         harness.reconciler(events) {
-                            assertEquals(
-                                listOf("kept-track"),
+                            trackIdsVisibleDuringReconcile =
                                 harness.playlists
                                     .entries(playlist.id)
-                                    .map(PlaylistEntry::trackId),
-                            )
+                                    .map(PlaylistEntry::trackId)
                         },
                     ioDispatcher = Dispatchers.Default,
                     publish =
@@ -230,6 +237,11 @@ class PlaylistLifecycleIntegrationJvmTest {
                     listOf(
                         "reconcile", "read_playlists", "library", "playlists"),
                     events,
+                )
+                assertEquals(
+                    listOf("kept-track"),
+                    trackIdsVisibleDuringReconcile,
+                    "playlist entries must already be cascaded when reconcile runs",
                 )
                 assertEquals(
                     listOf("kept-track"),
@@ -312,9 +324,15 @@ private class PlaylistLifecycleHarness(
         }
 
     override fun close() {
-        controller.release()
-        stopKoin()
-        database.driver.close()
+        try {
+            controller.release()
+        } finally {
+            try {
+                stopKoin()
+            } finally {
+                database.driver.close()
+            }
+        }
     }
 }
 
@@ -335,20 +353,32 @@ private fun openHarness(): PlaylistLifecycleHarness {
                 deleteOnExit()
             }
     val database = LibraryDatabase(databaseFile)
-    val application = startKoin {
-        allowOverride(true)
-        modules(
-            libraryImplementationModule(),
-            playlistsImplementationModule(),
-            // Last definition wins with allowOverride: the temp-file
-            // database replaces the feature default so repository state
-            // stays isolated per test.
-            module { single<LibraryDatabase> { database } },
+    val application =
+        try {
+            startKoin {
+                allowOverride(true)
+                modules(
+                    libraryImplementationModule(),
+                    playlistsImplementationModule(),
+                    // Last definition wins with allowOverride: the temp-file
+                    // database replaces the feature default so repository
+                    // state stays isolated per test.
+                    module { single<LibraryDatabase> { database } },
+                )
+            }
+        } catch (failure: Throwable) {
+            database.driver.close()
+            throw failure
+        }
+    return try {
+        PlaylistLifecycleHarness(
+            database,
+            application.koin.get(),
+            application.koin.get(),
         )
+    } catch (failure: Throwable) {
+        application.close()
+        database.driver.close()
+        throw failure
     }
-    return PlaylistLifecycleHarness(
-        database,
-        application.koin.get(),
-        application.koin.get(),
-    )
 }

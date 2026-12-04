@@ -47,6 +47,8 @@
     <string name="playlist_mutation_failed">Could not save playlist changes</string>
     <string name="playlists_accessibility">Open playlists</string>
     <string name="playlist_loading">Loading playlists…</string>
+    <string name="onboarding_loading">Loading…</string>
+    <string name="onboarding_save_failed">We could not save your choices. Try again.</string>
     <string name="close">Close</string>
     <string name="playlist_backup_imported_suffix">Imported</string>
     <string name="ios_import_summary_format">Imported %1$d, duplicates %2$d, unsupported %3$d, failed %4$d</string>
@@ -54,12 +56,15 @@
     <string name="desktop_drop_hint">Drag folders or supported audio files here.</string>
     <string name="desktop_drop_active">Release to add folders or audio files.</string>
     <string name="desktop_drop_choose_folder">Choose music folder</string>
-    <string name="desktop_drop_added_format">Added %1$d sources</string>
+    <string name="desktop_drop_added_format">Sources added: %1$d</string>
     <string name="desktop_drop_busy">Finish the current library operation before importing.</string>
     <string name="desktop_drop_duplicate">Reusing existing music sources.</string>
     <string name="desktop_drop_rejected">No readable folders or supported audio files were dropped.</string>
-    <string name="desktop_drop_summary_format">Added %1$d sources, reused %2$d, rejected %3$d items</string>
-    <string name="desktop_drop_failed_format">%1$d sources failed to scan: %2$s</string>
+    <string name="desktop_drop_summary_format">Sources added: %1$d; sources reused: %2$d; items rejected: %3$d</string>
+    <string name="desktop_drop_failed_format">Source scan failures (%1$d): %2$s</string>
+    <string name="desktop_drop_publication_failed_format">Sources were registered, but the library could not refresh. Drop the same items again to retry. %1$s</string>
+    <string name="desktop_drop_scan_aborted_format">Sources were registered, but scanning stopped at %1$s: %2$s</string>
+    <string name="desktop_drop_scan_cancelled">Scanning was cancelled. Registered sources were kept.</string>
     <string name="settings_output_session">Output and session</string>
     <string name="output_status_title">Current audio output</string>
     <string name="output_status_unavailable">Active output unavailable</string>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark-mode counterpart: avoids a white cold-start flash and keeps the
+         system bar icon colours correct. -->
+    <style name="Theme.RhythHaus" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">?android:attr/colorBackground</item>
+    </style>
+</resources>

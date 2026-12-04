@@ -116,18 +116,7 @@ class AndroidMediaStoreAudioPermissionPolicyTest {
                 requestInFlight = false,
             ),
         )
-        assertTrue(
-            shouldOpenMediaStoreAudioSettings(
-                permanentlyDenied,
-                settingsIntentResolvable = true,
-            ),
-        )
-        assertFalse(
-            shouldOpenMediaStoreAudioSettings(
-                permanentlyDenied,
-                settingsIntentResolvable = false,
-            ),
-        )
+        assertTrue(shouldOpenMediaStoreAudioSettings(permanentlyDenied))
     }
 
     @Test
@@ -145,12 +134,7 @@ class AndroidMediaStoreAudioPermissionPolicyTest {
                 requestInFlight = false,
             ),
         )
-        assertFalse(
-            shouldOpenMediaStoreAudioSettings(
-                currentlyGranted,
-                settingsIntentResolvable = true,
-            ),
-        )
+        assertFalse(shouldOpenMediaStoreAudioSettings(currentlyGranted))
     }
 
     @Test

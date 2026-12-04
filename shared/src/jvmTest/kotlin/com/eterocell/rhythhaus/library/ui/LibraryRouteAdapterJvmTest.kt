@@ -13,7 +13,11 @@ import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.FakePlaybackEngine
 import com.eterocell.rhythhaus.LibrarySnapshot
+import com.eterocell.rhythhaus.LoadedPlayback
+import com.eterocell.rhythhaus.PlatformPlaybackEngine
+import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.PlaybackController
+import com.eterocell.rhythhaus.PlaybackStatus
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.PlaylistEntry
 import com.eterocell.rhythhaus.library.PlaylistImportMutation
@@ -21,6 +25,8 @@ import com.eterocell.rhythhaus.library.PlaylistRepository
 import com.eterocell.rhythhaus.library.PlaylistSummary
 import com.eterocell.rhythhaus.library.SmartPlaylistRule
 import com.eterocell.rhythhaus.library.SmartPlaylistSummary
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -68,7 +74,7 @@ class LibraryRouteAdapterJvmTest {
             waitForIdle()
             val before = controller.state.value
             assertEquals(listOf("a"), before.queue.map { it.track.id })
-            favorites.value = setOf("b")
+            runOnIdle { favorites.value = setOf("b") }
             waitForIdle()
             assertEquals(
                 0, onAllNodes(hasText("First")).fetchSemanticsNodes().size)
@@ -98,8 +104,7 @@ class LibraryRouteAdapterJvmTest {
             }
             waitForIdle()
 
-            onAllNodes(hasContentDescription("Projected, Artist, Album, 3:03"))[
-                    0]
+            onNode(hasContentDescription("Projected, Artist, Album, 3:03"))
                 .performClick()
             waitForIdle()
 
@@ -140,7 +145,7 @@ class LibraryRouteAdapterJvmTest {
             }
             waitForIdle()
 
-            onAllNodes(hasContentDescription("Middle, Artist, Album, 3:03"))[0]
+            onNode(hasContentDescription("Middle, Artist, Album, 3:03"))
                 .performClick()
             waitForIdle()
 
@@ -179,7 +184,7 @@ class LibraryRouteAdapterJvmTest {
         }
         waitForIdle()
 
-        onAllNodes(hasContentDescription("Two, Artist, Album, 3:03"))[0]
+        onNode(hasContentDescription("Two, Artist, Album, 3:03"))
             .performClick()
         waitForIdle()
 
@@ -201,7 +206,7 @@ class LibraryRouteAdapterJvmTest {
         }
         waitForIdle()
 
-        onAllNodes(hasContentDescription("One, Artist, Album, 3:03"))[0]
+        onNode(hasContentDescription("One, Artist, Album, 3:03"))
             .performClick()
         waitForIdle()
 
@@ -213,30 +218,44 @@ class LibraryRouteAdapterJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun playEntrySettlementSettlesExactlyOnce() = runComposeUiTest {
-        val controller = PlaybackController(FakePlaybackEngine())
-        setContent {
-            playlistDetailRoute(
-                controller,
-                libraryTracks =
-                    listOf(
-                        libraryTrack("t-1", "One"), libraryTrack("t-2", "Two")),
-                entries = entries("pl-1", "e-1" to "t-1", "e-2" to "t-2"),
-            )
+        val engine = RestartRecordingEngine()
+        val controller = PlaybackController(engine)
+        try {
+            setContent {
+                playlistDetailRoute(
+                    controller,
+                    libraryTracks =
+                        listOf(
+                            libraryTrack("t-1", "One"), libraryTrack("t-2", "Two")),
+                    entries = entries("pl-1", "e-1" to "t-1", "e-2" to "t-2"),
+                )
+            }
+            waitForIdle()
+
+            val row = hasContentDescription("One, Artist, Album, 3:03")
+            onNode(row).performClick()
+            waitForIdle()
+            assertEquals(
+                listOf("e-1", "e-2"), controller.state.value.queue.map { it.id })
+
+            waitUntil(timeoutMillis = 5_000) {
+                controller.state.value.status == PlaybackStatus.Playing
+            }
+            controller.seekTo(42_000L)
+            waitUntil(timeoutMillis = 5_000) {
+                controller.state.value.positionMillis == 42_000L
+            }
+            onNode(row).performClick()
+            waitUntil(timeoutMillis = 5_000) { 0L in engine.seekPositions }
+            assertEquals(
+                listOf("e-1", "e-2"),
+                controller.state.value.queue.map { it.id },
+                "a repeated click restarts the current occurrence instead of re-settling")
+            assertEquals(1, engine.loads.get(), "restart must not reload the selected track")
+            assertEquals(0L, controller.state.value.positionMillis)
+        } finally {
+            controller.release()
         }
-        waitForIdle()
-
-        val row = hasContentDescription("One, Artist, Album, 3:03")
-        onAllNodes(row)[0].performClick()
-        waitForIdle()
-        assertEquals(
-            listOf("e-1", "e-2"), controller.state.value.queue.map { it.id })
-
-        onAllNodes(row)[0].performClick()
-        waitForIdle()
-        assertEquals(
-            listOf("e-1", "e-2"),
-            controller.state.value.queue.map { it.id },
-            "a repeated click restarts the current occurrence instead of re-settling")
     }
 
     @Composable
@@ -381,5 +400,25 @@ class LibraryRouteAdapterJvmTest {
 
         override fun reorder(playlistId: String, entryIds: List<String>) =
             error("unused")
+    }
+}
+
+private class RestartRecordingEngine(
+    private val delegate: FakePlaybackEngine = FakePlaybackEngine(),
+) : PlatformPlaybackEngine by delegate {
+    val loads = AtomicInteger()
+    val seekPositions = ConcurrentLinkedQueue<Long>()
+
+    override suspend fun loadPaused(
+        track: PlayableTrack,
+        generation: Long,
+    ): LoadedPlayback {
+        loads.incrementAndGet()
+        return delegate.loadPaused(track, generation)
+    }
+
+    override fun seekTo(positionMillis: Long) {
+        delegate.seekTo(positionMillis)
+        seekPositions.add(positionMillis)
     }
 }

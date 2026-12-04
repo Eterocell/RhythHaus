@@ -18,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
@@ -60,6 +61,38 @@ class CarPlayFacadeTest {
             assertTrue(fixture.snapshot().revision > first)
 
             fixture.close()
+        }
+
+    @Test
+    fun catalogRevisionRefreshesArtworkForCurrentTrackWithoutArtwork() =
+        runBlocking {
+            val fixture = Fixture()
+            try {
+                val track = track("one")
+                fixture.addTracks(track)
+                fixture.publish(libraryRevision = 1L)
+                val initial = fixture.snapshot()
+                val song = initial.categories
+                    .single { it.id == CarPlayCategoryId.Songs }
+                    .entries.single()
+                assertEquals(
+                    CarPlayCommandResult.Applied,
+                    fixture.select(song.id, initial.revision),
+                )
+                fixture.awaitSnapshot { it.playback.currentTrack?.id == track.id }
+                assertNull(fixture.snapshot().playback.currentTrack?.artworkBytes)
+
+                val artwork = byteArrayOf(1, 2, 3)
+                fixture.addTracks(track.copy(artworkBytes = artwork))
+                fixture.publish(libraryRevision = 2L)
+
+                assertContentEquals(
+                    artwork,
+                    fixture.snapshot().playback.currentTrack?.artworkBytes,
+                )
+            } finally {
+                fixture.close()
+            }
         }
 
     @Test
@@ -434,26 +467,27 @@ class CarPlayFacadeTest {
     @Test
     fun playbackArtworkBytesCannotMutatePublishedSnapshot() = runBlocking {
         val fixture = Fixture()
-        val expectedArtwork = byteArrayOf(1, 2, 3)
-        val playable =
-            track("one").toPlayable().copy(artworkBytes = expectedArtwork)
-        fixture.controller.setQueue(listOf(playable), "one")
-        fixture.awaitTrack("one", PlaybackStatus.Paused)
-        val snapshot = fixture.awaitSnapshot {
-            it.playback.currentTrack?.id == "one" &&
-                it.playback.currentTrack.artworkBytes != null
+        try {
+            val suppliedArtwork = byteArrayOf(1, 2, 3)
+            val playable =
+                track("one").toPlayable().copy(artworkBytes = suppliedArtwork)
+            fixture.controller.setQueue(listOf(playable), "one")
+            fixture.awaitTrack("one", PlaybackStatus.Paused)
+            val snapshot = fixture.awaitSnapshot {
+                it.playback.currentTrack?.id == "one" &&
+                    it.playback.currentTrack.artworkBytes != null
+            }
+
+            val publishedTrack = requireNotNull(snapshot.playback.currentTrack)
+            val exposedArtwork = requireNotNull(publishedTrack.artworkBytes)
+            assertNotSame(suppliedArtwork, exposedArtwork)
+            suppliedArtwork[0] = 99
+            exposedArtwork[1] = 42
+
+            assertContentEquals(byteArrayOf(1, 2, 3), publishedTrack.artworkBytes)
+        } finally {
+            fixture.close()
         }
-
-        val exposedArtwork =
-            requireNotNull(snapshot.playback.currentTrack?.artworkBytes)
-        exposedArtwork[0] = 99
-
-        assertContentEquals(
-            expectedArtwork,
-            snapshot.playback.currentTrack.artworkBytes,
-        )
-
-        fixture.close()
     }
 
     @Test

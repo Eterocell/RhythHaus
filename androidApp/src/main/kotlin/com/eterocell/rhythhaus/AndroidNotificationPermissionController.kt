@@ -1,9 +1,11 @@
 package com.eterocell.rhythhaus
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -22,9 +24,13 @@ import kotlinx.coroutines.flow.asStateFlow
  * Owns every Android permission/rationale/intent API: runtime
  * [Manifest.permission.POST_NOTIFICATIONS] checks, the one-time launch request,
  * permission-result refresh, resume refresh, user re-request, and the
- * resolvable application-notification-settings intent. The controller only
- * classifies through [NotificationPermissionPolicy] and never touches playback,
- * queue, library, or in-app transport state.
+ * notification-settings route. The controller only classifies through
+ * [NotificationPermissionPolicy] and never touches playback, queue, library, or
+ * in-app transport state.
+ *
+ * Create one instance per [ComponentActivity] instance (during `onCreate`), not
+ * in a `companion object`: the registered launcher outlives configuration
+ * changes only through the host Activity's own recreation.
  */
 internal class AndroidNotificationPermissionController(
     private val activity: ComponentActivity,
@@ -42,15 +48,20 @@ internal class AndroidNotificationPermissionController(
             ActivityResultContracts.RequestPermission(),
         ) { _ ->
             requestInFlight = false
+            // Record the request only once the system answered. Persisting it
+            // before the launch marks a dismissed or never-shown dialog as a
+            // permanent denial, which would hide the runtime request forever.
+            markRequestedBefore()
             refresh()
         }
 
+    private var requestInFlight = false
+
     private val mutableState =
-        MutableStateFlow(MediaNotificationPermissionState.Unavailable)
+        MutableStateFlow(classifyMediaNotificationPermission(currentFacts()))
+
     override val state: StateFlow<MediaNotificationPermissionState> =
         mutableState.asStateFlow()
-
-    private var requestInFlight = false
 
     /** Recomputes the classified state from current platform facts. */
     fun refresh() {
@@ -75,17 +86,41 @@ internal class AndroidNotificationPermissionController(
     }
 
     override fun openAppNotificationSettings() {
-        val intent = appNotificationSettingsIntent()
-        val resolvable = intent.resolveActivity(activity.packageManager) != null
-        if (shouldOpenNotificationSettings(state.value, resolvable)) {
-            activity.startActivity(intent)
+        if (!shouldOpenNotificationSettings(state.value)) return
+        try {
+            activity.startActivity(appNotificationSettingsIntent())
+        } catch (_: ActivityNotFoundException) {
+            // Older or trimmed builds may not expose the per-app notification
+            // screen. Fall back to the app details page, which can host the
+            // same permission toggle.
+            try {
+                activity.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${activity.packageName}"),
+                    ))
+            } catch (_: ActivityNotFoundException) {
+                // Nothing on this device can show settings; the in-app card
+                // remains the only recovery surface.
+            }
         }
     }
 
     private fun launchPermissionRequest() {
         requestInFlight = true
+        try {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } catch (failure: IllegalStateException) {
+            // The host could not launch a request; keep the single-flight guard
+            // usable so a later attempt is not blocked for the process
+            // lifetime.
+            requestInFlight = false
+            throw failure
+        }
+    }
+
+    private fun markRequestedBefore() {
         preferences.edit().putBoolean(KEY_REQUESTED_BEFORE, true).apply()
-        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun currentFacts(): NotificationPermissionFacts {

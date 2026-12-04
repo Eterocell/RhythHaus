@@ -63,20 +63,22 @@ class AppShellHeaderJvmTest {
 
             val header = onNodeWithTag("SharedRouteHeader")
             val initialHeight = header.fetchSemanticsNode().boundsInRoot.height
-            model.value =
-                AppShellRouteHeader(
-                    title = longTitle,
-                    onBack = {},
-                    actions =
-                        (1..5).map { index ->
-                            AppShellHeaderAction(
-                                label = "Action $index",
-                                icon = Icons.Filled.Settings,
-                                enabled = true,
-                                onClick = {},
-                            )
-                        },
-                )
+            runOnIdle {
+                model.value =
+                    AppShellRouteHeader(
+                        title = longTitle,
+                        onBack = {},
+                        actions =
+                            (1..5).map { index ->
+                                AppShellHeaderAction(
+                                    label = "Action $index",
+                                    icon = Icons.Filled.Settings,
+                                    enabled = true,
+                                    onClick = {},
+                                )
+                            },
+                    )
+            }
             waitForIdle()
 
             assertEquals(
@@ -85,6 +87,10 @@ class AppShellHeaderJvmTest {
                 "Changing title and excess actions must not resize a route header",
             )
             onNodeWithContentDescription(longTitle).assertIsDisplayed()
+            onNodeWithTag("AppShellHeaderBack").assertIsDisplayed()
+            onNodeWithTag("AppShellHeaderAction0").assertIsDisplayed()
+            onNodeWithTag("AppShellHeaderAction1").assertIsDisplayed()
+            onNodeWithTag("AppShellHeaderOverflow").assertIsDisplayed()
         }
 
     @OptIn(ExperimentalTestApi::class)
@@ -145,15 +151,53 @@ class AppShellHeaderJvmTest {
                 )
                 .assertExists()
 
+            val third = onNodeWithText("Action 3").fetchSemanticsNode()
             val fourth = onNodeWithText("Action 4").fetchSemanticsNode()
             val fifth = onNodeWithText("Action 5").fetchSemanticsNode()
             assertTrue(
-                fourth.boundsInRoot.top < fifth.boundsInRoot.top,
+                third.boundsInRoot.top < fourth.boundsInRoot.top &&
+                    fourth.boundsInRoot.top < fifth.boundsInRoot.top,
                 "Overflow menu must preserve route action order",
             )
             onNodeWithText("Action 4").performClick()
             assertEquals(listOf("Action 4"), selectedActions)
         }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun overflowDoesNotReopenWhenActionsReturn() = runComposeUiTest {
+        val showActions = mutableStateOf(true)
+        val actions = (1..3).map { index ->
+            AppShellHeaderAction(
+                label = "Action $index",
+                icon = Icons.Filled.Settings,
+                enabled = true,
+                onClick = {},
+            )
+        }
+        setContent {
+            CompositionLocalProvider(LocalHausColors provides lightHeaderPalette) {
+                AppShellHeader(
+                    model = AppShellRouteHeader(
+                        title = "Library",
+                        onBack = null,
+                        actions = if (showActions.value) actions else emptyList(),
+                    ),
+                    layout = AppNavigationLayout.Bottom,
+                    safeTopInset = 0.dp,
+                )
+            }
+        }
+
+        onNodeWithTag("AppShellHeaderOverflow").performClick()
+        onNodeWithText("Action 3").assertIsDisplayed()
+        runOnIdle { showActions.value = false }
+        onNodeWithTag("AppShellHeaderOverflow").assertDoesNotExist()
+        runOnIdle { showActions.value = true }
+        onNodeWithText("Action 3").assertDoesNotExist()
+        onNodeWithTag("AppShellHeaderOverflow").performClick()
+        onNodeWithText("Action 3").assertIsDisplayed()
+    }
 
     @OptIn(ExperimentalTestApi::class)
     @Test

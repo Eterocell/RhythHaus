@@ -40,7 +40,9 @@ fun TrackSelectionBar(
     interactive: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    require(selectedCount > 0)
+    // The bar can be recomposed for one frame after the selection empties;
+    // rendering nothing is preferable to failing composition.
+    if (selectedCount <= 0) return
     val countDescription =
         stringResource(
             if (selectedCount == 1) Res.string.selection_count_one

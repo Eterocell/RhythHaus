@@ -43,6 +43,8 @@
     <string name="playlists">播放列表</string>
     <string name="playlists_accessibility">打开播放列表</string>
     <string name="playlist_loading">正在加载播放列表…</string>
+    <string name="onboarding_loading">正在加载…</string>
+    <string name="onboarding_save_failed">无法保存你的选择，请重试。</string>
     <string name="close">关闭</string>
     <string name="playlist_backup_imported_suffix">导入</string>
     <string name="ios_import_summary_format">已导入 %1$d，重复 %2$d，不支持 %3$d，失败 %4$d</string>
@@ -56,6 +58,9 @@
     <string name="desktop_drop_rejected">拖放内容中没有可读文件夹或支持的音频文件。</string>
     <string name="desktop_drop_summary_format">新增 %1$d 个来源，复用 %2$d 个，拒绝 %3$d 项</string>
     <string name="desktop_drop_failed_format">%1$d 个来源扫描失败：%2$s</string>
+    <string name="desktop_drop_publication_failed_format">来源已注册，但曲库刷新失败。请再次拖入相同内容以重试。%1$s</string>
+    <string name="desktop_drop_scan_aborted_format">来源已注册，但扫描在处理 %1$s 时中止：%2$s</string>
+    <string name="desktop_drop_scan_cancelled">扫描已取消，已注册的来源已保留。</string>
     <string name="settings_output_session">输出与会话</string>
     <string name="output_status_title">当前音频输出</string>
     <string name="output_status_unavailable">无法获取当前输出</string>

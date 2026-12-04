@@ -3,6 +3,7 @@ package com.eterocell.rhythhaus
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import co.touchlab.kermit.Logger
 import com.eterocell.rhythhaus.library.LibraryRepository
 import com.eterocell.rhythhaus.library.LibrarySource
 import com.eterocell.rhythhaus.library.LibraryTrack
@@ -28,7 +29,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import rhythhaus.shared.generated.resources.playlists
+
+private val libraryPublicationLog = Logger.withTag("RhythHaus")
 
 internal data class LibraryContentState(
     val sources: List<LibrarySource>,
@@ -69,9 +71,7 @@ internal data class AuthoritativeLibraryPublication(
 internal class AuthoritativeLibraryPublicationOwner {
     private val mutex = Mutex()
     val publications =
-        kotlinx.coroutines.flow.MutableStateFlow<
-            AuthoritativeLibraryPublication?>(
-            null)
+        MutableStateFlow<AuthoritativeLibraryPublication?>(null)
 
     var revision: Long = 0L
         private set
@@ -252,8 +252,10 @@ internal suspend fun publishScanContentAfterReconcile(
     try {
         reconciler.reconcile(content.tracks)
     } catch (cancelled: CancellationException) {
-        if (ownerIsActive()) {
-            withContext(NonCancellable) {
+        // The owner check is suspend too: running it from the cancelled
+        // coroutine would throw before the recovery publication is written.
+        withContext(NonCancellable) {
+            if (ownerIsActive()) {
                 val playlists = runCatching {
                     playlistStateOwner.refresh().requireSuccessfulPublication()
                 }
@@ -262,7 +264,7 @@ internal suspend fun publishScanContentAfterReconcile(
                     loadScanErrors?.invoke(session.id).orEmpty()
                 }
                     .getOrDefault(emptyList())
-                runCatching {
+                try {
                     publish(
                         ScanPublicationState(
                             content = content,
@@ -273,6 +275,14 @@ internal suspend fun publishScanContentAfterReconcile(
                             scanErrors = scanErrors,
                         ),
                     )
+                } catch (failure: Exception) {
+                    if (failure !== cancelled) {
+                        cancelled.addSuppressed(failure)
+                        libraryPublicationLog.e {
+                            "Could not publish terminal scan state after cancellation: " +
+                                failure.stackTraceToString()
+                        }
+                    }
                 }
             }
         }
@@ -384,7 +394,8 @@ internal suspend fun collectPlaybackHistoryAndPublish(
 /**
  * Applies a desired favorite state through the App-owned mutation coordinator
  * and republishes the combined library projection only while its revision is
- * still current.
+ * still current. The callback receives the token for revalidation after any
+ * dispatcher hop before it commits UI state.
  */
 internal suspend fun setTrackFavoriteAndPublish(
     orchestrator: AppLibraryOrchestrator,
@@ -393,9 +404,11 @@ internal suspend fun setTrackFavoriteAndPublish(
     platformAccess: PlatformSourceAccess,
     trackId: String,
     favorite: Boolean,
-    expectedRevision: Long? = null,
     ioDispatcher: CoroutineDispatcher,
-    publish: suspend (AuthoritativeLibraryPublication) -> Unit,
+    publish: suspend (
+        LibraryOperationToken,
+        AuthoritativeLibraryPublication,
+    ) -> Unit,
 ): Boolean {
     var published = false
     orchestrator.launch(LibraryOperationKind.SetTrackFavorite) { token ->
@@ -415,7 +428,17 @@ internal suspend fun setTrackFavoriteAndPublish(
                             }
                         }
                     },
-                    publish = publish,
+                    // Render the authoritative snapshot only while this
+                    // favorite is still current. A destructive operation
+                    // admitted during the (off-lock) mutation supersedes the
+                    // token, so this stale projection is dropped instead of
+                    // resurrecting content the newer operation already
+                    // removed (report #1239).
+                    publish = { publication ->
+                        orchestrator.publishIfCurrent(token) {
+                            publish(token, publication)
+                        }
+                    },
                 )
             }
         published =

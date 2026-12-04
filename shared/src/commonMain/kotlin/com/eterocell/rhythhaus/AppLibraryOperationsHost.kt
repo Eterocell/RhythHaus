@@ -32,6 +32,9 @@ internal data class AppLibraryOperationLabels(
     val desktopDropAddedFormat: String,
     val desktopDropBusy: String,
     val desktopDropFailedFormat: String,
+    val desktopDropPublicationFailedFormat: String,
+    val desktopDropScanAbortedFormat: String,
+    val desktopDropScanCancelled: String,
     val desktopDropDuplicate: String,
     val desktopDropRejected: String,
     val desktopDropSummaryFormat: String,
@@ -128,6 +131,12 @@ internal class AppLibraryOperationsHost(
     private val scanCancellationRequested = MutableStateFlow(false)
     lateinit var folderPickerLauncher:
         com.eterocell.rhythhaus.library.PlatformFolderPickerLauncher
+    /** False until the host installs its picker launcher. */
+    private val isFolderPickerAvailable: Boolean
+        get() = this::folderPickerLauncher.isInitialized
+
+    private val folderPickerImportActive: Boolean
+        get() = isFolderPickerAvailable && folderPickerLauncher.isImportActive
     val operationCoordinator = AppLibraryOperationCoordinator {
         scanCancellationRequested.value = true
         scanProgress = scanProgress.requestScanCancellation()
@@ -148,7 +157,7 @@ internal class AppLibraryOperationsHost(
                 coordinatorIdle =
                     operationCoordinator.state.value
                         is LibraryOperationState.Idle,
-                importActive = folderPickerLauncher.isImportActive,
+                importActive = folderPickerImportActive,
                 followUpScanPending = followUpScanPending,
             )
 
@@ -249,7 +258,7 @@ internal class AppLibraryOperationsHost(
     ) {
         scanJob = currentCoroutineContext()[Job]
         scanCancellationRequested.value = false
-        val outcomes =
+        val result =
             registerAndScanDesktopSources(
                 sources = sources,
                 repository = repository,
@@ -270,22 +279,38 @@ internal class AppLibraryOperationsHost(
                 },
                 cancellationRequested = { scanCancellationRequested.value },
             )
-        val failures = outcomes.filter { it.status == ScanStatus.Failed }
-        if (failures.isNotEmpty()) {
-            val details =
-                failures.joinToString("; ") { session ->
-                    val name =
-                        sources
-                            .firstOrNull { it.id == session.sourceId }
+        val message = when (result) {
+            is DesktopDropScanResult.PublicationFailed ->
+                labels().desktopDropPublicationFailedFormat
+                    .replace("%1\$s", result.failure.appFailureMessage())
+            is DesktopDropScanResult.ScanAborted ->
+                labels().desktopDropScanAbortedFormat
+                    .replace("%1\$s", result.source.displayName)
+                    .replace("%2\$s", result.failure.appFailureMessage())
+            is DesktopDropScanResult.Finished -> {
+                val failures = result.sessions.filter { it.status == ScanStatus.Failed }
+                val failureMessage = if (failures.isEmpty()) null else {
+                    val details = failures.joinToString("; ") { session ->
+                        val name = sources.firstOrNull { it.id == session.sourceId }
                             ?.displayName ?: session.sourceId
-                    session.terminalMessage?.let { "$name: $it" } ?: name
+                        session.terminalMessage?.let { "$name: $it" } ?: name
+                    }
+                    desktopDropFailedFormat
+                        .replace("%1\$d", failures.size.toString())
+                        .replace("%2\$s", details)
                 }
+                if (result.cancelled) {
+                    val cancelled = labels().desktopDropScanCancelled
+                    if (failureMessage == null) cancelled else "$cancelled $failureMessage"
+                } else {
+                    failureMessage
+                }
+            }
+        }
+        if (message != null) {
             libraryOrchestrator.publishIfCurrent(token) {
                 withContext(Dispatchers.Main) {
-                    importMessage =
-                        desktopDropFailedFormat
-                            .replace("%1\$d", failures.size.toString())
-                            .replace("%2\$s", details)
+                    importMessage = message
                 }
             }
         }
@@ -341,7 +366,7 @@ internal class AppLibraryOperationsHost(
             )
         if (!desktopModalFree ||
             !initialPublication.mutationsAllowed ||
-            folderPickerLauncher.isImportActive ||
+            folderPickerImportActive ||
             followUpScanPending ||
             operationCoordinator.state.value !is LibraryOperationState.Idle) {
             importMessage = desktopDropBusy
@@ -441,6 +466,10 @@ internal class AppLibraryOperationsHost(
     }
 
     fun recoverSource(sourceId: String, replacement: LibrarySource) {
+        if (!mutationsEnabled) {
+            importMessage = desktopDropBusy
+            return
+        }
         scope.launch {
             libraryOrchestrator.launch(LibraryOperationKind.RebindSource) {
                 token ->
@@ -634,9 +663,11 @@ internal class AppLibraryOperationsHost(
                             }
                             ?.let {
                                 libraryOrchestrator.publishIfCurrent(token) {
-                                    updateLibraryContent(
-                                        loadLibraryContent(
-                                            repository, platformAccess))
+                                    withContext(Dispatchers.Main) {
+                                        updateLibraryContent(
+                                            loadLibraryContent(
+                                                repository, platformAccess))
+                                    }
                                 }
                             }
                     }

@@ -3,6 +3,7 @@ package com.eterocell.rhythhaus
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import com.eterocell.rhythhaus.theme.platformDynamicColorRoles
 import com.eterocell.rhythhaus.theme.resolveIsDark
 import com.eterocell.rhythhaus.theme.systemPrefersDarkTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
@@ -52,7 +54,10 @@ import rhythhaus.shared.generated.resources.desktop_drop_added_format
 import rhythhaus.shared.generated.resources.desktop_drop_busy
 import rhythhaus.shared.generated.resources.desktop_drop_duplicate
 import rhythhaus.shared.generated.resources.desktop_drop_failed_format
+import rhythhaus.shared.generated.resources.desktop_drop_publication_failed_format
 import rhythhaus.shared.generated.resources.desktop_drop_rejected
+import rhythhaus.shared.generated.resources.desktop_drop_scan_aborted_format
+import rhythhaus.shared.generated.resources.desktop_drop_scan_cancelled
 import rhythhaus.shared.generated.resources.desktop_drop_summary_format
 import rhythhaus.shared.generated.resources.ios_import_summary_format
 import rhythhaus.shared.generated.resources.playlists
@@ -172,6 +177,12 @@ internal fun AppLibraryContentHost(
     val desktopDropBusy = stringResource(Res.string.desktop_drop_busy)
     val desktopDropFailedFormat =
         stringResource(Res.string.desktop_drop_failed_format)
+    val desktopDropPublicationFailedFormat =
+        stringResource(Res.string.desktop_drop_publication_failed_format)
+    val desktopDropScanAbortedFormat =
+        stringResource(Res.string.desktop_drop_scan_aborted_format)
+    val desktopDropScanCancelled =
+        stringResource(Res.string.desktop_drop_scan_cancelled)
     val desktopDropDuplicate = stringResource(Res.string.desktop_drop_duplicate)
     val desktopDropRejected = stringResource(Res.string.desktop_drop_rejected)
     val desktopDropSummaryFormat =
@@ -220,15 +231,34 @@ internal fun AppLibraryContentHost(
         notificationPermissionController.state.collectAsState()
     val mediaStorePermissionState by
         mediaStorePermissionController.state.collectAsState()
+    fun applyLibraryPublicationNow(
+        publication: AuthoritativeLibraryPublication,
+    ): Boolean {
+        val applied = appLibraryContentState.apply(publication)
+        if (applied) {
+            libraryRevision = publication.revision
+        }
+        return applied
+    }
+
     suspend fun applyLibraryPublication(
         publication: AuthoritativeLibraryPublication,
     ): Boolean =
         withContext(Dispatchers.Main) {
-            val applied = appLibraryContentState.apply(publication)
-            if (applied) {
-                libraryRevision = publication.revision
+            applyLibraryPublicationNow(publication)
+        }
+
+    suspend fun applyLibraryPublication(
+        publication: AuthoritativeLibraryPublication,
+        token: LibraryOperationToken,
+        orchestrator: AppLibraryOrchestrator,
+    ): Boolean =
+        withContext(Dispatchers.Main) {
+            var applied = false
+            val committed = orchestrator.commitIfCurrent(token) {
+                applied = applyLibraryPublicationNow(publication)
             }
-            applied
+            committed && applied
         }
     suspend fun updateLibraryContent(content: LibraryContentState) {
         val publication =
@@ -263,25 +293,29 @@ internal fun AppLibraryContentHost(
                 desktopDropAddedFormat = desktopDropAddedFormat,
                 desktopDropBusy = desktopDropBusy,
                 desktopDropFailedFormat = desktopDropFailedFormat,
+                desktopDropPublicationFailedFormat = desktopDropPublicationFailedFormat,
+                desktopDropScanAbortedFormat = desktopDropScanAbortedFormat,
+                desktopDropScanCancelled = desktopDropScanCancelled,
                 desktopDropDuplicate = desktopDropDuplicate,
                 desktopDropRejected = desktopDropRejected,
                 desktopDropSummaryFormat = desktopDropSummaryFormat,
                 iosImportSummaryFormat = iosImportSummaryFormat,
             ))
-    val operations = remember {
-        AppLibraryOperationsHost(
-            library = library,
-            scope = scope,
-            currentContent = { currentContent.value },
-            currentInitial = { initialPublication },
-            currentPlaylist = { playlistState },
-            publishPlaylist = { playlistState = it },
-            updateLibraryContent = { currentUpdate.value(it) },
-            labels = { currentOperationLabels.value },
-            isDesktopModalFree = { desktopModalFree },
-            mediaStorePermissionController = mediaStorePermissionController,
-        )
-    }
+    val operations =
+        remember(library, mediaStorePermissionController) {
+            AppLibraryOperationsHost(
+                library = library,
+                scope = scope,
+                currentContent = { currentContent.value },
+                currentInitial = { initialPublication },
+                currentPlaylist = { playlistState },
+                publishPlaylist = { playlistState = it },
+                updateLibraryContent = { currentUpdate.value(it) },
+                labels = { currentOperationLabels.value },
+                isDesktopModalFree = { desktopModalFree },
+                mediaStorePermissionController = mediaStorePermissionController,
+            )
+        }
     val importMessage = operations.importMessage
     val scanProgress = operations.scanProgress
     val latestCompletedScanSession = operations.latestCompletedScanSession
@@ -296,23 +330,34 @@ internal fun AppLibraryContentHost(
         }
     }
 
-    LaunchedEffect(controller) {
+    LaunchedEffect(controller, processState) {
         outputStatusProvider?.refreshOutputStatus()
         processState.historyFailure.collect { message ->
-            message?.let(operations::mutationError)
+            message?.let {
+                operations.mutationError(it)
+                // One-shot surface: an equal message from a later failure would
+                // otherwise be conflated away by the state flow.
+                processState.historyFailure.value = null
+            }
         }
     }
+
+    var playlistRefreshJob: Job? = null
 
     fun refreshPlaylists() {
         playlistState =
             reducePlaylistState(playlistState, PlaylistStateAction.LoadStarted)
-        scope.launch {
-            playlistState =
-                reducePlaylistState(
-                    playlistState,
-                    playlistStateOwner.refresh(),
-                )
-        }
+        // A newer refresh supersedes an older one, so a slow read can never
+        // overwrite the state produced by the latest request.
+        playlistRefreshJob?.cancel()
+        playlistRefreshJob =
+            scope.launch {
+                playlistState =
+                    reducePlaylistState(
+                        playlistState,
+                        playlistStateOwner.refresh(),
+                    )
+            }
     }
 
     LaunchedEffect(playlistRepository) {
@@ -324,16 +369,23 @@ internal fun AppLibraryContentHost(
     }
 
     LaunchedEffect(
-        mediaStorePermissionState, initialPublication.mutationsAllowed) {
-            if (initialPublication.mutationsAllowed &&
-                libraryContent.sources.any {
-                    it.platformKind ==
-                        LibraryPlatformKind.AndroidMediaStoreAudio
-                }) {
-                updateLibraryContent(
-                    loadLibraryContent(repository, platformAccess))
-            }
+        mediaStorePermissionState,
+        initialPublication.mutationsAllowed,
+        operations.mutationsEnabled,
+    ) {
+        if (!initialPublication.mutationsAllowed ||
+            !operations.mutationsEnabled) {
+            return@LaunchedEffect
         }
+        if (libraryContent.sources.none {
+                it.platformKind == LibraryPlatformKind.AndroidMediaStoreAudio
+            }) {
+            return@LaunchedEffect
+        }
+        // The reconciler republishes from a fresh repository read, so the
+        // in-memory content is enough here and no library load is wasted.
+        updateLibraryContent(libraryContent)
+    }
 
     fun launchPlaylistMutation(
         mutation: PlaylistRepository.() -> Unit,
@@ -364,7 +416,12 @@ internal fun AppLibraryContentHost(
             onResult = operations::receivePickerResult,
             onRecoveryResult = operations::recoverSource,
         )
-    operations.folderPickerLauncher = folderPickerLauncher
+    SideEffect {
+        // Lateinit wiring: assignment during composition would be a side
+        // effect, and a skipped line would leave operations coroutines with an
+        // uninitialized launcher.
+        operations.folderPickerLauncher = folderPickerLauncher
+    }
     // The coordinator state and mutation gate are collected after the picker
     // launcher so the iOS import-active window can fold into the same gate
     // that source mutations already use: while the picker is shown or files
@@ -493,8 +550,12 @@ internal fun AppLibraryContentHost(
                                 trackId = trackId,
                                 favorite = favorite,
                                 ioDispatcher = Dispatchers.Default,
-                                publish = { publication ->
-                                    applyLibraryPublication(publication)
+                                publish = { token, publication ->
+                                    applyLibraryPublication(
+                                        publication,
+                                        token,
+                                        libraryOrchestrator,
+                                    )
                                 },
                             )
                         }

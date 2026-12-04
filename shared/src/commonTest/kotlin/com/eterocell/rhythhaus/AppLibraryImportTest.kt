@@ -8,10 +8,13 @@ import com.eterocell.rhythhaus.library.LibraryImportSummary
 import com.eterocell.rhythhaus.library.LibraryPlatformKind
 import com.eterocell.rhythhaus.library.LibrarySource
 import com.eterocell.rhythhaus.library.PlatformFolderPickResult
+import com.eterocell.rhythhaus.library.ScanSession
+import com.eterocell.rhythhaus.library.ScanStatus
 import com.eterocell.rhythhaus.library.registerMissingDefaultLibrarySource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -53,22 +56,20 @@ class AppLibraryImportTest {
             listOf("failed", "successful").map { id ->
                 LibrarySource(id, LibraryPlatformKind.JvmFolder, id, "/$id", 1L)
             }
-        val outcomes =
+        val result =
             registerAndScanDesktopSources(
                 sources = sources,
                 repository = repository,
                 publishRegistered = {},
                 scan = { source ->
-                    com.eterocell.rhythhaus.library.ScanSession(
+                    ScanSession(
                         id = source.id,
                         sourceId = source.id,
                         status =
                             if (source.id == "failed")
-                                com.eterocell.rhythhaus.library.ScanStatus
-                                    .Failed
+                                ScanStatus.Failed
                             else
-                                com.eterocell.rhythhaus.library.ScanStatus
-                                    .Completed,
+                                ScanStatus.Completed,
                         startedAtEpochMillis = 1L,
                         terminalMessage =
                             if (source.id == "failed") "Access lost" else null,
@@ -76,11 +77,120 @@ class AppLibraryImportTest {
                 },
                 cancellationRequested = { false },
             )
+        val finished = assertIs<DesktopDropScanResult.Finished>(result)
+        assertFalse(finished.cancelled)
         assertEquals(
-            listOf("failed", "successful"), outcomes.map { it.sourceId })
-        assertEquals("Access lost", outcomes.first().terminalMessage)
+            listOf("failed", "successful"), finished.sessions.map { it.sourceId })
+        assertEquals("Access lost", finished.sessions.first().terminalMessage)
         assertEquals(sources, repository.sources())
     }
+
+    @Test
+    fun desktopDropDistinguishesPublicationFailureAfterRegistration() =
+        runBlocking {
+            val repository = InMemoryLibraryRepository()
+            val source =
+                LibrarySource(
+                    "folder",
+                    LibraryPlatformKind.JvmFolder,
+                    "Folder",
+                    "/folder",
+                    1L,
+                )
+            val readFailure = IllegalStateException("Library read failed")
+            val failure = assertIs<DesktopDropScanResult.PublicationFailed>(
+                registerAndScanDesktopSources(
+                    sources = listOf(source),
+                    repository = repository,
+                    publishRegistered = { throw readFailure },
+                    scan = { error("Scan started before publication") },
+                    cancellationRequested = { false },
+                ),
+            )
+            assertEquals(readFailure.message, failure.failure.message)
+            assertEquals(listOf(source), repository.sources())
+            val retried = assertIs<DesktopDropScanResult.Finished>(
+                registerAndScanDesktopSources(
+                    sources = listOf(source),
+                    repository = repository,
+                    publishRegistered = { assertEquals(listOf(source), repository.sources()) },
+                    scan = { ScanSession("retry", it.id, ScanStatus.Completed, 2L) },
+                    cancellationRequested = { false },
+                ),
+            )
+            assertEquals(listOf(source.id), retried.sessions.map { it.sourceId })
+            assertEquals(listOf(source), repository.sources())
+        }
+
+    @Test
+    fun desktopDropReportsScanAbortAfterPublishingSources() = runBlocking {
+        val repository = InMemoryLibraryRepository()
+        val sources = listOf("first", "second", "third").map { id ->
+            LibrarySource(id, LibraryPlatformKind.JvmFolder, id, "/$id", 1L)
+        }
+        val scanned = mutableListOf<String>()
+        val result = assertIs<DesktopDropScanResult.ScanAborted>(
+            registerAndScanDesktopSources(
+                sources = sources,
+                repository = repository,
+                publishRegistered = { assertEquals(sources, repository.sources()) },
+                scan = { source ->
+                    scanned += source.id
+                    if (source.id == "second") error("Scan publication failed")
+                    ScanSession(source.id, source.id, ScanStatus.Completed, 2L)
+                },
+                cancellationRequested = { false },
+            ),
+        )
+        assertEquals("second", result.source.id)
+        assertEquals("Scan publication failed", result.failure.message)
+        assertEquals(listOf("first", "second"), scanned)
+        assertEquals(sources, repository.sources())
+    }
+
+    @Test
+    fun desktopDropCancellationBetweenScansRetainsCompletedSession() = runBlocking {
+        val repository = InMemoryLibraryRepository()
+        val sources = listOf("first", "second").map { id ->
+            LibrarySource(id, LibraryPlatformKind.JvmFolder, id, "/$id", 1L)
+        }
+        var cancel = false
+        val result = assertIs<DesktopDropScanResult.Finished>(
+            registerAndScanDesktopSources(
+                sources = sources,
+                repository = repository,
+                publishRegistered = {},
+                scan = { source ->
+                    cancel = true
+                    ScanSession(source.id, source.id, ScanStatus.Completed, 2L)
+                },
+                cancellationRequested = { cancel },
+            ),
+        )
+        assertTrue(result.cancelled)
+        assertEquals(listOf("first"), result.sessions.map { it.sourceId })
+        assertEquals(sources, repository.sources())
+    }
+
+    @Test
+    fun desktopDropCancelledSessionStopsLaterScans() = runBlocking {
+        val repository = InMemoryLibraryRepository()
+        val sources = listOf("first", "second").map { id ->
+            LibrarySource(id, LibraryPlatformKind.JvmFolder, id, "/$id", 1L)
+        }
+        val result = assertIs<DesktopDropScanResult.Finished>(
+            registerAndScanDesktopSources(
+                sources = sources,
+                repository = repository,
+                publishRegistered = {},
+                scan = { ScanSession(it.id, it.id, ScanStatus.Cancelled, 2L) },
+                cancellationRequested = { false },
+            ),
+        )
+        assertTrue(result.cancelled)
+        assertEquals(listOf("first"), result.sessions.map { it.sourceId })
+        assertEquals(sources, repository.sources())
+        }
 
     @Test
     fun cancellingFirstDesktopScanLeavesEveryAdmittedSourceRegistered() =
@@ -166,6 +276,31 @@ class AppLibraryImportTest {
 
         assertNull(created)
         assertEquals(listOf(existing), repository.sources())
+    }
+
+    @Test
+    fun existingDefaultSourceWithStaleHandleIsReboundToThePlatformLocation() {
+        val stale =
+            pickedIosSource.copy(
+                handle = "Documents/old",
+                lastScanAtEpochMillis = 99L,
+            )
+        val repository =
+            InMemoryLibraryRepository().apply { upsertSource(stale) }
+
+        val rebound =
+            registerMissingDefaultLibrarySource(
+                repository = repository,
+                defaultSource = pickedIosSource,
+            )
+
+        val expected =
+            stale.copy(
+                handle = pickedIosSource.handle,
+                lastScanAtEpochMillis = null,
+            )
+        assertEquals(expected, rebound)
+        assertEquals(listOf(expected), repository.sources())
     }
 
     @Test

@@ -18,7 +18,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import rhythhaus.shared.generated.resources.Res
-import rhythhaus.shared.generated.resources.playlist_loading
+import rhythhaus.shared.generated.resources.onboarding_loading
+import rhythhaus.shared.generated.resources.onboarding_save_failed
 import top.yukonga.miuix.kmp.basic.Text
 
 internal data class AppOnboardingPresentation(
@@ -39,6 +40,9 @@ internal fun AppOnboardingGate(
             OnboardingEligibility.Loading)
     var saving by remember { mutableStateOf(false) }
     var completionError by remember { mutableStateOf<String?>(null) }
+    // Localized, non-technical copy: the raw throwable message must never
+    // reach the user, and the fallback literal is not translatable.
+    val saveFailedMessage = stringResource(Res.string.onboarding_save_failed)
     val scope = rememberCoroutineScope()
     val completeOnboarding: () -> Unit = {
         if (!saving) {
@@ -49,9 +53,10 @@ internal fun AppOnboardingGate(
                     onboardingPreferenceStore.markCurrentVersionCompleted()
                 } catch (cancellation: CancellationException) {
                     throw cancellation
-                } catch (failure: Throwable) {
-                    completionError =
-                        failure.message ?: "Unable to save onboarding"
+                } catch (_: Exception) {
+                    // A fatal Error must propagate: presenting it as a
+                    // retryable save failure would hide a real crash.
+                    completionError = saveFailedMessage
                 } finally {
                     saving = false
                 }
@@ -83,6 +88,6 @@ internal fun OnboardingLoadingSurface() {
                 .testTag("onboarding-loading"),
         contentAlignment = Alignment.Center,
     ) {
-        Text(stringResource(Res.string.playlist_loading))
+        Text(stringResource(Res.string.onboarding_loading))
     }
 }

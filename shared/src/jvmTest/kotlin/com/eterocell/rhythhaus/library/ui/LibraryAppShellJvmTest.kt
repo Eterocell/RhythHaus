@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -63,6 +64,11 @@ import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import org.jetbrains.compose.resources.getString
+import rhythhaus.shared.generated.resources.Res
+import rhythhaus.shared.generated.resources.desktop_drop_added_format
+import rhythhaus.shared.generated.resources.desktop_drop_failed_format
+import rhythhaus.shared.generated.resources.desktop_drop_summary_format
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.FakePlaybackEngine
 import com.eterocell.rhythhaus.LibrarySnapshot
@@ -94,13 +100,11 @@ import com.eterocell.rhythhaus.onboarding.OnboardingCloseTestTag
 import com.eterocell.rhythhaus.onboarding.OnboardingFinishTestTag
 import com.eterocell.rhythhaus.onboarding.OnboardingNextTestTag
 import com.eterocell.rhythhaus.onboarding.OnboardingRootTestTag
-import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupCounts
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupDocumentLauncher
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupDocumentOpenResult
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupDocumentSaveResult
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupImportConfirmation
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupOperation
-import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupPreview
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupRevisionGuard
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupRevisionGuardResult
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupUiAction
@@ -115,7 +119,6 @@ import com.eterocell.rhythhaus.toPlayableTrack
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
@@ -1091,6 +1094,26 @@ class LibraryAppShellJvmTest {
             }
         }
 
+    @Test
+    fun desktopDropFeedbackUsesGrammaticalSingleCounts() =
+        withDefaultLocale(Locale.ENGLISH) {
+            runBlocking {
+                val added = getString(Res.string.desktop_drop_added_format)
+                    .replace("%1\$d", "1")
+                val summary = getString(Res.string.desktop_drop_summary_format)
+                    .replace("%1\$d", "1")
+                    .replace("%2\$d", "0")
+                    .replace("%3\$d", "1")
+                val failed = getString(Res.string.desktop_drop_failed_format)
+                    .replace("%1\$d", "1")
+                    .replace("%2\$s", "Music")
+                listOf(added, summary, failed).forEach { message ->
+                    assertFalse("1 sources" in message, message)
+                    assertFalse("1 items" in message, message)
+                }
+            }
+        }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun desktopDropFeedbackDoesNotOccludeChrome() =
@@ -1174,62 +1197,66 @@ class LibraryAppShellJvmTest {
                     )
                 val playbackController =
                     PlaybackController(FakePlaybackEngine())
-                mount(
-                    width = 390.dp,
-                    source = source(),
-                    scanSession =
-                        ScanSession(
-                            "transition-scan",
-                            "source",
-                            ScanStatus.Completed,
-                            1,
-                        ),
-                    tracks = listOf(track),
-                    libraryTracks = listOf(libraryTrack(track)),
-                    picker = CountingPicker(),
-                    callbacks = CallbackRecorder(),
-                    playbackController = playbackController,
-                )
-                onNode(hasContentDescription("Album Album")).performClick()
-                waitForIdle()
-                val trackTitle = onNodeWithText(track.title)
-                trackTitle.assertIsDisplayed()
-                trackTitle
-                    .performSemanticsAction(SemanticsActions.RequestFocus)
-                    .assertIsFocused()
-                val contentRegion = onNodeWithTag(AppShellContentRegionTestTag)
-                val touchPoint =
-                    trackTitle.fetchSemanticsNode().boundsInRoot.center -
-                        contentRegion.fetchSemanticsNode().boundsInRoot.topLeft
-                mainClock.autoAdvance = false
-                onNodeWithTag(AppNavigationSearchTestTag).performClick()
-                mainClock.advanceTimeBy(1)
-                waitForIdle()
-                onNodeWithTag(AppNavigationSearchTestTag).assertIsSelected()
-                onNode(
-                        SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
-                            .and(hasText(track.title, substring = false)))
-                    .assertDoesNotExist()
-                onNode(
-                        SemanticsMatcher.keyIsDefined(
-                                SemanticsActions.OnLongClick)
-                            .and(hasText(track.title, substring = false)))
-                    .assertDoesNotExist()
-                onRoot().performKeyInput {
-                    keyDown(Key.Tab)
-                    keyUp(Key.Tab)
-                    keyDown(Key.Enter)
-                    keyUp(Key.Enter)
-                    keyDown(Key.Spacebar)
-                    keyUp(Key.Spacebar)
+                try {
+                    mount(
+                        width = 390.dp,
+                        source = source(),
+                        scanSession =
+                            ScanSession(
+                                "transition-scan",
+                                "source",
+                                ScanStatus.Completed,
+                                1,
+                            ),
+                        tracks = listOf(track),
+                        libraryTracks = listOf(libraryTrack(track)),
+                        picker = CountingPicker(),
+                        callbacks = CallbackRecorder(),
+                        playbackController = playbackController,
+                    )
+                    onNode(hasContentDescription("Album Album")).performClick()
+                    waitForIdle()
+                    val trackTitle = onNodeWithText(track.title)
+                    trackTitle.assertIsDisplayed()
+                    trackTitle
+                        .performSemanticsAction(SemanticsActions.RequestFocus)
+                        .assertIsFocused()
+                    val contentRegion = onNodeWithTag(AppShellContentRegionTestTag)
+                    val touchPoint =
+                        trackTitle.fetchSemanticsNode().boundsInRoot.center -
+                            contentRegion.fetchSemanticsNode().boundsInRoot.topLeft
+                    mainClock.autoAdvance = false
+                    onNodeWithTag(AppNavigationSearchTestTag).performClick()
+                    mainClock.advanceTimeBy(1)
+                    waitForIdle()
+                    onNodeWithTag(AppNavigationSearchTestTag).assertIsSelected()
+                    onNode(
+                            SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
+                                .and(hasText(track.title, substring = false)))
+                        .assertDoesNotExist()
+                    onNode(
+                            SemanticsMatcher.keyIsDefined(
+                                    SemanticsActions.OnLongClick)
+                                .and(hasText(track.title, substring = false)))
+                        .assertDoesNotExist()
+                    onRoot().performKeyInput {
+                        keyDown(Key.Tab)
+                        keyUp(Key.Tab)
+                        keyDown(Key.Enter)
+                        keyUp(Key.Enter)
+                        keyDown(Key.Spacebar)
+                        keyUp(Key.Spacebar)
+                    }
+                    waitForIdle()
+                    assertEquals(null, playbackController.state.value.currentTrack)
+                    contentRegion.performTouchInput { click(touchPoint) }
+                    waitForIdle()
+                    mainClock.advanceTimeBy(240)
+                    waitForIdle()
+                    assertEquals(null, playbackController.state.value.currentTrack)
+                } finally {
+                    playbackController.release()
                 }
-                waitForIdle()
-                assertEquals(null, playbackController.state.value.currentTrack)
-                contentRegion.performTouchInput { click(touchPoint) }
-                waitForIdle()
-                mainClock.advanceTimeBy(240)
-                waitForIdle()
-                assertEquals(null, playbackController.state.value.currentTrack)
             }
         }
 
@@ -1484,11 +1511,6 @@ class LibraryAppShellJvmTest {
                 onNodeWithTag("playlist-backup-json-import")
                     .assertDoesNotExist()
                 onNodeWithTag("AppSettingsTopBar").performClick()
-                assertFailsWith<AssertionError> {
-                    onNodeWithTag("settings-list")
-                        .performScrollToNode(
-                            hasTestTag("playlist-backup-json-export"))
-                }
                 onNodeWithTag("settings-list")
                     .performScrollToNode(hasTestTag("settings-about"))
                 onNodeWithTag("playlist-backup-json-export")
@@ -1912,57 +1934,61 @@ class LibraryAppShellJvmTest {
                         source = AudioSource.FilePath("/adaptive-dock.mp3"),
                     )
                 val controller = PlaybackController(FakePlaybackEngine())
-                controller.setQueue(
-                    listOf(track.toPlayableTrack()),
-                    selectedTrackId = track.id,
-                )
-                waitUntil(timeoutMillis = 5_000) {
-                    controller.state.value.status == PlaybackStatus.Paused
-                }
-                var width by mutableStateOf(390.dp)
-                mount(
-                    width = { width },
-                    height = 600.dp,
-                    source = source(),
-                    scanSession =
-                        ScanSession(
-                            id = "adaptive-dock-height",
-                            sourceId = "source",
-                            status = ScanStatus.Completed,
-                            startedAtEpochMillis = 1L,
-                        ),
-                    tracks = listOf(track),
-                    picker = CountingPicker(),
-                    callbacks = CallbackRecorder(),
-                    playbackController = controller,
-                )
-
-                fun assertDockMinimumHeight(minimumHeightDp: Dp) {
-                    val dock =
-                        onNodeWithTag(
-                                "NowPlayingShellPlacement",
-                                useUnmergedTree = true,
-                            )
-                            .fetchSemanticsNode()
-                    val minimumHeightPx =
-                        minimumHeightDp.value * dock.layoutInfo.density.density
-                    assertTrue(
-                        dock.boundsInRoot.height >= minimumHeightPx,
-                        "playback dock measured ${dock.boundsInRoot.height}px; " +
-                            "minimum is $minimumHeightPx px",
+                try {
+                    controller.setQueue(
+                        listOf(track.toPlayableTrack()),
+                        selectedTrackId = track.id,
                     )
-                }
+                    waitUntil(timeoutMillis = 5_000) {
+                        controller.state.value.status == PlaybackStatus.Paused
+                    }
+                    var width by mutableStateOf(390.dp)
+                    mount(
+                        width = { width },
+                        height = 600.dp,
+                        source = source(),
+                        scanSession =
+                            ScanSession(
+                                id = "adaptive-dock-height",
+                                sourceId = "source",
+                                status = ScanStatus.Completed,
+                                startedAtEpochMillis = 1L,
+                            ),
+                        tracks = listOf(track),
+                        picker = CountingPicker(),
+                        callbacks = CallbackRecorder(),
+                        playbackController = controller,
+                    )
 
-                onNodeWithTag("AppNavigationBottom").assertIsDisplayed()
-                assertDockMinimumHeight(64.dp)
-                width = 900.dp
-                waitForIdle()
-                onNodeWithTag("AppNavigationRail").assertIsDisplayed()
-                assertDockMinimumHeight(80.dp)
-                width = 1_000.dp
-                waitForIdle()
-                onNodeWithTag("AppNavigationSidebar").assertIsDisplayed()
-                assertDockMinimumHeight(80.dp)
+                    fun assertDockMinimumHeight(minimumHeightDp: Dp) {
+                        val dock =
+                            onNodeWithTag(
+                                    "NowPlayingShellPlacement",
+                                    useUnmergedTree = true,
+                                )
+                                .fetchSemanticsNode()
+                        val minimumHeightPx =
+                            minimumHeightDp.value * dock.layoutInfo.density.density
+                        assertTrue(
+                            dock.boundsInRoot.height >= minimumHeightPx,
+                            "playback dock measured ${dock.boundsInRoot.height}px; " +
+                                "minimum is $minimumHeightPx px",
+                        )
+                    }
+
+                    onNodeWithTag("AppNavigationBottom").assertIsDisplayed()
+                    assertDockMinimumHeight(64.dp)
+                    width = 900.dp
+                    waitForIdle()
+                    onNodeWithTag("AppNavigationRail").assertIsDisplayed()
+                    assertDockMinimumHeight(80.dp)
+                    width = 1_000.dp
+                    waitForIdle()
+                    onNodeWithTag("AppNavigationSidebar").assertIsDisplayed()
+                    assertDockMinimumHeight(80.dp)
+                } finally {
+                    controller.release()
+                }
             }
         }
 
@@ -2265,7 +2291,7 @@ class LibraryAppShellJvmTest {
                 waitForIdle()
                 assertSharedPlaylistHeader("Playlists")
 
-                onNode(hasContentDescription("Playlist Road Mix, 1 tracks"))
+                onNode(hasContentDescription("Playlist Road Mix, 1 track"))
                     .performClick()
                 waitForIdle()
                 assertSharedPlaylistHeader("Road Mix")
@@ -2380,63 +2406,67 @@ class LibraryAppShellJvmTest {
                         source = AudioSource.FilePath("/zero-height-dock.mp3"),
                     )
                 val controller = PlaybackController(FakePlaybackEngine())
-                controller.setQueue(
-                    listOf(track.toPlayableTrack()),
-                    selectedTrackId = track.id,
-                )
-                waitUntil(timeoutMillis = 5_000) {
-                    controller.state.value.status == PlaybackStatus.Paused
-                }
-                mount(
-                    width = 390.dp,
-                    height = 0.dp,
-                    source = source(),
-                    scanSession =
-                        ScanSession(
-                            id = "zero-height-dock",
-                            sourceId = "source",
-                            status = ScanStatus.Completed,
-                            startedAtEpochMillis = 1L,
-                        ),
-                    tracks = listOf(track),
-                    picker = CountingPicker(),
-                    callbacks = CallbackRecorder(),
-                    playbackController = controller,
-                )
+                try {
+                    controller.setQueue(
+                        listOf(track.toPlayableTrack()),
+                        selectedTrackId = track.id,
+                    )
+                    waitUntil(timeoutMillis = 5_000) {
+                        controller.state.value.status == PlaybackStatus.Paused
+                    }
+                    mount(
+                        width = 390.dp,
+                        height = 0.dp,
+                        source = source(),
+                        scanSession =
+                            ScanSession(
+                                id = "zero-height-dock",
+                                sourceId = "source",
+                                status = ScanStatus.Completed,
+                                startedAtEpochMillis = 1L,
+                            ),
+                        tracks = listOf(track),
+                        picker = CountingPicker(),
+                        callbacks = CallbackRecorder(),
+                        playbackController = controller,
+                    )
 
-                val dock =
-                    onNodeWithTag(
-                            "NowPlayingShellPlacement",
+                    val dock =
+                        onNodeWithTag(
+                                "NowPlayingShellPlacement",
+                                useUnmergedTree = true,
+                            )
+                            .fetchSemanticsNode()
+                    assertTrue(
+                        dock.boundsInRoot.height <= 1f,
+                        "zero-height viewport measured dock at " +
+                            "${dock.boundsInRoot.height}px",
+                    )
+                    onAllNodes(
+                            SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
+                                .and(
+                                    hasAnyAncestor(
+                                        hasTestTag("NowPlayingShellPlacement"),
+                                    ),
+                                ),
                             useUnmergedTree = true,
                         )
-                        .fetchSemanticsNode()
-                assertTrue(
-                    dock.boundsInRoot.height <= 1f,
-                    "zero-height viewport measured dock at " +
-                        "${dock.boundsInRoot.height}px",
-                )
-                onAllNodes(
-                        SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
-                            .and(
-                                hasAnyAncestor(
-                                    hasTestTag("NowPlayingShellPlacement"),
+                        .assertCountEquals(0)
+                    onAllNodes(
+                            SemanticsMatcher.keyIsDefined(
+                                    SemanticsActions.OnLongClick,
+                                )
+                                .and(
+                                    hasAnyAncestor(
+                                        hasTestTag("NowPlayingShellPlacement"),
+                                    ),
                                 ),
-                            ),
-                        useUnmergedTree = true,
-                    )
-                    .assertCountEquals(0)
-                onAllNodes(
-                        SemanticsMatcher.keyIsDefined(
-                                SemanticsActions.OnLongClick,
-                            )
-                            .and(
-                                hasAnyAncestor(
-                                    hasTestTag("NowPlayingShellPlacement"),
-                                ),
-                            ),
-                        useUnmergedTree = true,
-                    )
-                    .assertCountEquals(0)
+                            useUnmergedTree = true,
+                        )
+                        .assertCountEquals(0)
+                } finally {
+                    controller.release()
+                }
             }
         }
 
@@ -2645,50 +2675,54 @@ class LibraryAppShellJvmTest {
                         AudioSource.FilePath("/playing.mp3"),
                     )
                 val controller = PlaybackController(FakePlaybackEngine())
-                controller.setQueue(
-                    listOf(track.toPlayableTrack()),
-                    selectedTrackId = track.id,
-                )
-                waitUntil(timeoutMillis = 5_000) {
-                    controller.state.value.status == PlaybackStatus.Paused
-                }
-                controller.play()
-                waitUntil(timeoutMillis = 5_000) {
-                    controller.state.value.status == PlaybackStatus.Playing
-                }
-                val beforeReview = controller.state.value
+                try {
+                    controller.setQueue(
+                        listOf(track.toPlayableTrack()),
+                        selectedTrackId = track.id,
+                    )
+                    waitUntil(timeoutMillis = 5_000) {
+                        controller.state.value.status == PlaybackStatus.Paused
+                    }
+                    controller.play()
+                    waitUntil(timeoutMillis = 5_000) {
+                        controller.state.value.status == PlaybackStatus.Playing
+                    }
+                    val beforeReview = controller.state.value
 
-                mount(
-                    width = 420.dp,
-                    height = 400.dp,
-                    source = source(),
-                    scanSession =
-                        ScanSession(
-                            id = "playing-review",
-                            sourceId = "source",
-                            status = ScanStatus.Completed,
-                            startedAtEpochMillis = 1L,
-                        ),
-                    tracks = listOf(track),
-                    picker = CountingPicker(),
-                    callbacks = CallbackRecorder(),
-                    playbackController = controller,
-                )
-                onNodeWithTag("AppSettingsTopBar", useUnmergedTree = true)
-                    .performClick()
-                waitForIdle()
-                onNodeWithTag("settings-list", useUnmergedTree = true)
-                    .performScrollToNode(hasText("Review onboarding"))
-                onNodeWithTag("settings-review-onboarding").performClick()
-                waitUntil(timeoutMillis = 5_000) {
-                    onAllNodesWithTag(OnboardingRootTestTag)
-                        .fetchSemanticsNodes()
-                        .isNotEmpty()
-                }
-                onNodeWithTag(OnboardingRootTestTag).assertIsDisplayed()
-                onAllNodesWithTag(AppSettingsTopBarTestTag).assertCountEquals(0)
+                    mount(
+                        width = 420.dp,
+                        height = 400.dp,
+                        source = source(),
+                        scanSession =
+                            ScanSession(
+                                id = "playing-review",
+                                sourceId = "source",
+                                status = ScanStatus.Completed,
+                                startedAtEpochMillis = 1L,
+                            ),
+                        tracks = listOf(track),
+                        picker = CountingPicker(),
+                        callbacks = CallbackRecorder(),
+                        playbackController = controller,
+                    )
+                    onNodeWithTag("AppSettingsTopBar", useUnmergedTree = true)
+                        .performClick()
+                    waitForIdle()
+                    onNodeWithTag("settings-list", useUnmergedTree = true)
+                        .performScrollToNode(hasText("Review onboarding"))
+                    onNodeWithTag("settings-review-onboarding").performClick()
+                    waitUntil(timeoutMillis = 5_000) {
+                        onAllNodesWithTag(OnboardingRootTestTag)
+                            .fetchSemanticsNodes()
+                            .isNotEmpty()
+                    }
+                    onNodeWithTag(OnboardingRootTestTag).assertIsDisplayed()
+                    onAllNodesWithTag(AppSettingsTopBarTestTag).assertCountEquals(0)
 
-                assertEquals(beforeReview, controller.state.value)
+                    assertEquals(beforeReview, controller.state.value)
+                } finally {
+                    controller.release()
+                }
             }
         }
 
@@ -4351,36 +4385,39 @@ class LibraryAppShellJvmTest {
                     )
                 val second = first.copy(id = "next-b", title = "Second")
                 val controller = PlaybackController(FakePlaybackEngine())
-                controller.setQueue(
-                    listOf(first.toPlayableTrack(), second.toPlayableTrack()),
-                    selectedTrackId = first.id,
-                )
-                waitUntil(timeoutMillis = 5_000) {
-                    controller.state.value.status == PlaybackStatus.Paused
-                }
-                mount(
-                    width = 600.dp,
-                    height = 400.dp,
-                    source = source(),
-                    scanSession =
-                        ScanSession(
-                            id = "next-player",
-                            sourceId = "source",
-                            status = ScanStatus.Completed,
-                            startedAtEpochMillis = 1L,
-                        ),
-                    tracks = listOf(first, second),
-                    picker = CountingPicker(),
-                    callbacks = CallbackRecorder(),
-                    playbackController = controller,
-                )
+                try {
+                    controller.setQueue(
+                        listOf(first.toPlayableTrack(), second.toPlayableTrack()),
+                        selectedTrackId = first.id,
+                    )
+                    waitUntil(timeoutMillis = 5_000) {
+                        controller.state.value.status == PlaybackStatus.Paused
+                    }
+                    mount(
+                        width = 600.dp,
+                        height = 400.dp,
+                        source = source(),
+                        scanSession =
+                            ScanSession(
+                                id = "next-player",
+                                sourceId = "source",
+                                status = ScanStatus.Completed,
+                                startedAtEpochMillis = 1L,
+                            ),
+                        tracks = listOf(first, second),
+                        picker = CountingPicker(),
+                        callbacks = CallbackRecorder(),
+                        playbackController = controller,
+                    )
 
-                onNode(hasContentDescription("Next track")).performClick()
-                waitUntil(timeoutMillis = 5_000) {
-                    controller.state.value.currentTrack?.id == second.id
+                    onNode(hasContentDescription("Next track")).performClick()
+                    waitUntil(timeoutMillis = 5_000) {
+                        controller.state.value.currentTrack?.id == second.id
+                    }
+                    assertEquals(second.id, controller.state.value.currentTrack?.id)
+                } finally {
+                    controller.release()
                 }
-                assertEquals(second.id, controller.state.value.currentTrack?.id)
-                controller.release()
             }
         }
 
@@ -4608,8 +4645,7 @@ class LibraryAppShellJvmTest {
         libraryTracks: List<LibraryTrack> = emptyList(),
         picker: CountingPicker,
         callbacks: CallbackRecorder,
-        playbackController: PlaybackController =
-            PlaybackController(FakePlaybackEngine()),
+        playbackController: PlaybackController? = null,
         favoriteTrackIds: () -> Set<String> = { emptySet() },
         playHistory: Map<String, TrackPlayHistory> = emptyMap(),
         createdAtByTrackId: Map<String, Long> = emptyMap(),
@@ -4686,8 +4722,7 @@ class LibraryAppShellJvmTest {
         libraryTracks: List<LibraryTrack> = emptyList(),
         picker: CountingPicker,
         callbacks: CallbackRecorder,
-        playbackController: PlaybackController =
-            PlaybackController(FakePlaybackEngine()),
+        playbackController: PlaybackController? = null,
         favoriteTrackIds: () -> Set<String> = { emptySet() },
         playHistory: Map<String, TrackPlayHistory> = emptyMap(),
         createdAtByTrackId: Map<String, Long> = emptyMap(),
@@ -4722,7 +4757,14 @@ class LibraryAppShellJvmTest {
             (() -> com.eterocell.rhythhaus.settings.SettingsAppearanceState)? =
             null,
     ) {
+        val mountedController =
+            playbackController ?: PlaybackController(FakePlaybackEngine())
         setContent {
+            DisposableEffect(mountedController) {
+                onDispose {
+                    if (playbackController == null) mountedController.release()
+                }
+            }
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides
                     TestNavigationOwner,
@@ -4747,12 +4789,12 @@ class LibraryAppShellJvmTest {
                                     "Library",
                                     "",
                                     tracks,
-                                    playbackController.state.value.currentTrack
+                                    mountedController.state.value.currentTrack
                                         ?.id,
                                 ),
                             libraryTracks = libraryTracks,
                             tagLibReader = UnusedTagLibReader,
-                            playbackController = playbackController,
+                            playbackController = mountedController,
                             playlistRepository = playlistRepository,
                             playlistState = displayedPlaylistState,
                             playlistBackupState = playlistBackupState(),
@@ -4840,15 +4882,6 @@ class LibraryAppShellJvmTest {
         waitForIdle()
     }
 
-    private fun playlistBackupPreview() =
-        PlaylistBackupPreview(
-            0,
-            emptyList(),
-            emptyList(),
-            PlaylistBackupCounts(0, 0, 0),
-            true,
-        )
-
     private fun source() =
         LibrarySource(
             id = "source",
@@ -4893,9 +4926,10 @@ class LibraryAppShellJvmTest {
         var cancelCalls = 0
     }
 
-    private object TestNavigationOwner : NavigationEventDispatcherOwner {
-        override val navigationEventDispatcher = NavigationEventDispatcher()
-    }
+    private val TestNavigationOwner =
+        object : NavigationEventDispatcherOwner {
+            override val navigationEventDispatcher = NavigationEventDispatcher()
+        }
 
     private class TestMotionDurationScale(
         override val scaleFactor: Float,

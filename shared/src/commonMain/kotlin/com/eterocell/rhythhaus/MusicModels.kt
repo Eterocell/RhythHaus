@@ -9,18 +9,21 @@ fun formatDuration(totalSeconds: Int): String {
     return "$minutes:${seconds.toString().padStart(2, '0')}"
 }
 
+private val TrackAccentHues =
+    listOf(
+        0xFF111018L to 0xFF776F66L,
+        0xFF1A1422L to 0xFF794A4AL,
+        0xFF14202AL to 0xFF4B6B7AL,
+        0xFF1A1E1AL to 0xFF5C784CL,
+        0xFF201A16L to 0xFF7A6448L,
+        0xFF161A24L to 0xFF4B5C7AL,
+        0xFF1A1420L to 0xFF6E4B7AL,
+    )
+
 fun accentForIndex(index: Int): TrackAccent {
-    val hues =
-        listOf(
-            0xFF111018L to 0xFF776F66L,
-            0xFF1A1422L to 0xFF794A4AL,
-            0xFF14202AL to 0xFF4B6B7AL,
-            0xFF1A1E1AL to 0xFF5C784CL,
-            0xFF201A16L to 0xFF7A6448L,
-            0xFF161A24L to 0xFF4B5C7AL,
-            0xFF1A1420L to 0xFF6E4B7AL,
-        )
-    val (start, end) = hues[index % hues.size]
+    // A negative index must still select an accent instead of throwing.
+    val hue = TrackAccentHues[index.mod(TrackAccentHues.size)]
+    val (start, end) = hue
     return TrackAccent(start = start, end = end)
 }
 

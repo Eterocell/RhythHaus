@@ -21,6 +21,11 @@ import com.eterocell.rhythhaus.ui.LocalHausWindowOverlayVisible
 /**
  * Keeps the full-window player's interactive content inside Shared's current
  * safe rectangle.
+ *
+ * [bounds] carries the raw window snapshot: its inset fields are the physical
+ * bars/cutout edges, still unconsumed. The expanded player is a window-level
+ * sibling of [AppShellLayout], not nested in its padded frame, so this padding
+ * is that layer's single consumption of those edges — not a second one.
  */
 @Composable
 internal fun NowPlayingSafeFrame(

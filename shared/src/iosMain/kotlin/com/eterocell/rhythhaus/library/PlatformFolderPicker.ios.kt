@@ -19,9 +19,10 @@ actual fun rememberPlatformFolderPickerLauncher(
     val currentOnResult = rememberUpdatedState(onResult)
     val currentOnRecoveryResult = rememberUpdatedState(onRecoveryResult)
     val message = stringResource(Res.string.folder_picker_error_prepare)
+    val currentMessage = rememberUpdatedState(message)
     return remember {
         IosLibraryImportLauncher(
-            message,
+            { currentMessage.value },
             { currentOnResult.value(it) },
             { id, source -> currentOnRecoveryResult.value(id, source) },
         )
@@ -32,7 +33,7 @@ actual fun rememberPlatformFolderPickerLauncher(
  * Non-Compose owner of the iOS import lifecycle, directly covered by iosTest.
  */
 internal class IosLibraryImportLauncher(
-    private val couldNotPrepareMessage: String,
+    private val couldNotPrepareMessage: () -> String,
     private val onResult: (PlatformFolderPickResult) -> Unit,
     private val onRecoveryResult: (String, LibrarySource) -> Unit = { _, _ -> },
 ) : PlatformFolderPickerLauncher {
@@ -55,13 +56,13 @@ internal class IosLibraryImportLauncher(
         }
             .getOrElse {
                 onResult(
-                    PlatformFolderPickResult.Failure(couldNotPrepareMessage))
+                    PlatformFolderPickResult.Failure(couldNotPrepareMessage()))
                 return
             }
         val provider = IOSLibraryImportBridge.provider
         if (provider == null) {
             onResult(
-                PlatformFolderPickResult.Unavailable(couldNotPrepareMessage))
+                PlatformFolderPickResult.Unavailable(couldNotPrepareMessage()))
             return
         }
         importActive.value = true
@@ -93,7 +94,7 @@ internal class IosLibraryImportLauncher(
             .onFailure {
                 importActive.value = false
                 onResult(
-                    PlatformFolderPickResult.Failure(couldNotPrepareMessage))
+                    PlatformFolderPickResult.Failure(couldNotPrepareMessage()))
             }
     }
 
@@ -113,7 +114,7 @@ internal class IosLibraryImportLauncher(
             .getOrElse {
                 importActive.value = false
                 onResult(
-                    PlatformFolderPickResult.Failure(couldNotPrepareMessage))
+                    PlatformFolderPickResult.Failure(couldNotPrepareMessage()))
                 return
             }
         importActive.value = false
@@ -122,13 +123,16 @@ internal class IosLibraryImportLauncher(
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun ensureAppLocalMusicFolder(): String {
-    val folder = appLocalMusicFolderPath()
-    NSFileManager.defaultManager.createDirectoryAtPath(
-        path = folder,
-        withIntermediateDirectories = true,
-        attributes = null,
-        error = null,
-    )
+internal fun ensureAppLocalMusicFolder(
+    folder: String = appLocalMusicFolderPath()
+): String {
+    check(
+        NSFileManager.defaultManager.createDirectoryAtPath(
+            path = folder,
+            withIntermediateDirectories = true,
+            attributes = null,
+            error = null,
+        )
+    ) { "Could not create the app-local music directory: $folder" }
     return folder
 }

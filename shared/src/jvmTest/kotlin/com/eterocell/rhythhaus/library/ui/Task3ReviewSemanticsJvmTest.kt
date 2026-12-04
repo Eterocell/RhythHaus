@@ -3,7 +3,10 @@ package com.eterocell.rhythhaus.library.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -11,19 +14,25 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.AudioSource
-import com.eterocell.rhythhaus.Track
-import com.eterocell.rhythhaus.TrackAccent
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.PlaylistSummary
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import org.jetbrains.compose.resources.stringResource
+import rhythhaus.shared.generated.resources.Res
+import rhythhaus.shared.generated.resources.selection_add_to_playlist
+import rhythhaus.shared.generated.resources.selection_cancel
+import rhythhaus.shared.generated.resources.selection_select_all
 
 class Task3ReviewSemanticsJvmTest {
     @Test
@@ -161,11 +170,13 @@ class Task3ReviewSemanticsJvmTest {
                     onSelectAll = {},
                     onAddToPlaylist = { addCount += 1 },
                     interactive = false,
+                    modifier = Modifier.testTag("inactive-selection-bar"),
                 )
             }
 
             onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
                 .assertCountEquals(0)
+            onNodeWithTag("inactive-selection-bar").performTouchInput { click() }
             assertEquals(0, cancelCount)
             assertEquals(0, addCount)
         }
@@ -199,11 +210,13 @@ class Task3ReviewSemanticsJvmTest {
                     onSelectAll = {},
                     onAddToPlaylist = { addCount += 1 },
                     interactive = presentation.isInteractive,
+                    modifier = Modifier.testTag("inactive-selection-bar"),
                 )
             }
 
             onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
                 .assertCountEquals(0)
+            onNodeWithTag("inactive-selection-bar").performTouchInput { click() }
             assertEquals(0, cancelCount)
             assertEquals(0, addCount)
         }
@@ -227,7 +240,18 @@ class Task3ReviewSemanticsJvmTest {
             var cancelCount = 0
             var addCount = 0
             var selectAllCount = 0
+            var cancelLabel = ""
+            var selectAllLabel = ""
+            var addLabel = ""
             setContent {
+                val cancel = stringResource(Res.string.selection_cancel)
+                val selectAll = stringResource(Res.string.selection_select_all)
+                val add = stringResource(Res.string.selection_add_to_playlist)
+                SideEffect {
+                    cancelLabel = cancel
+                    selectAllLabel = selectAll
+                    addLabel = add
+                }
                 TrackSelectionBar(
                     selectedCount = 2,
                     onCancel = { cancelCount += 1 },
@@ -237,26 +261,23 @@ class Task3ReviewSemanticsJvmTest {
                 )
             }
 
-            onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
-                .assertCountEquals(3)
+            waitForIdle()
             val actions =
-                onAllNodes(
-                    SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
-            for (index in 0 until 3) {
-                actions[index]
+                listOf(cancelLabel, selectAllLabel, addLabel).map { label ->
+                    onNode(hasContentDescription(label) and hasClickAction())
+                }
+            for (action in actions) {
+                action
                     .assertWidthIsAtLeast(48.dp)
                     .assertHeightIsAtLeast(48.dp)
+                    .performClick()
             }
-            actions[0].performClick()
-            actions[1].performClick()
-            actions[2].performClick()
             waitForIdle()
             assertEquals(1, cancelCount)
             assertEquals(1, addCount)
             assertEquals(1, selectAllCount)
         }
 
-    @OptIn(ExperimentalTestApi::class)
     @Test
     fun selectionClearanceSurvivesSelectedCountChanges() {
         val measurement =
@@ -362,7 +383,7 @@ class Task3ReviewSemanticsJvmTest {
                 )
             }
 
-            onAllNodes(hasContentDescription("Saved"))[0].performClick()
+            onNode(hasContentDescription("Saved") and hasClickAction()).performClick()
             onNodeWithTag("playlist-picker-append").performClick()
             waitForIdle()
             assertEquals(
@@ -377,17 +398,6 @@ class Task3ReviewSemanticsJvmTest {
             name = "Saved",
             createdAtEpochMillis = 1L,
             updatedAtEpochMillis = 1L,
-        )
-
-    private fun track() =
-        Track(
-            id = "track-1",
-            title = "Song",
-            artist = "Artist",
-            album = "Album",
-            durationSeconds = 180,
-            accent = TrackAccent(0xFF000000, 0xFFFFFFFF),
-            source = AudioSource.FilePath("song.mp3"),
         )
 
     private fun libraryTrack(id: String) =

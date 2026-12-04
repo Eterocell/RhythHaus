@@ -198,27 +198,10 @@ class NotificationPermissionPolicyTest {
     }
 
     @Test
-    fun notificationSettingsOpenOnlyForSettingsRequiredWhenResolvable() {
-        assertTrue(
-            shouldOpenNotificationSettings(
-                SettingsRequired, settingsIntentResolvable = true))
-        assertFalse(
-            shouldOpenNotificationSettings(
-                SettingsRequired,
-                settingsIntentResolvable = false,
-            ),
-        )
-        assertFalse(
-            shouldOpenNotificationSettings(
-                Requestable, settingsIntentResolvable = true),
-        )
-        assertFalse(
-            shouldOpenNotificationSettings(
-                Granted, settingsIntentResolvable = true),
-        )
-        assertFalse(
-            shouldOpenNotificationSettings(
-                Unavailable, settingsIntentResolvable = true),
-        )
+    fun notificationSettingsOpenOnlyForSettingsRequired() {
+        assertTrue(shouldOpenNotificationSettings(SettingsRequired))
+        assertFalse(shouldOpenNotificationSettings(Requestable))
+        assertFalse(shouldOpenNotificationSettings(Granted))
+        assertFalse(shouldOpenNotificationSettings(Unavailable))
     }
 }

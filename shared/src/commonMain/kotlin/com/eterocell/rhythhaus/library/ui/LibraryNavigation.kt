@@ -1,5 +1,7 @@
 package com.eterocell.rhythhaus.library.ui
 
+import com.eterocell.rhythhaus.Track
+import com.eterocell.rhythhaus.albumIdentity
 import com.eterocell.rhythhaus.nowplaying.NowPlayingPanel as NowPlayingPanelKind
 import kotlin.math.roundToInt
 
@@ -165,30 +167,11 @@ fun libraryBottomBarContent(
     selectionState: TrackSelectionState,
     isNowPlayingVisible: Boolean,
     hasSelectedTrack: Boolean,
+    browseMode: BrowseMode = BrowseMode.Songs,
 ): LibraryBottomBarContent {
     val selectionMatchesVisibleSurface =
-        when (val pageKey = selectionState.pageKey) {
-            TrackSelectionPageKey.HomeSongs ->
-                route == LibraryRoute.Home ||
-                    route is LibraryRoute.AlbumDetail ||
-                    route is LibraryRoute.ArtistDetail ||
-                    route == LibraryRoute.PlaylistHub ||
-                    route is LibraryRoute.PlaylistDetail
-
-            is TrackSelectionPageKey.Album ->
-                route ==
-                    LibraryRoute.AlbumDetail(
-                        album = pageKey.album,
-                        albumArtist = pageKey.albumArtist,
-                    )
-
-            is TrackSelectionPageKey.Artist ->
-                route == LibraryRoute.ArtistDetail(pageKey.artist)
-
-            TrackSelectionPageKey.Search -> route == LibraryRoute.Search
-
-            null -> false
-        }
+        selectionSurfaceMatches(
+            selectionState.pageKey, route, browseMode)
     return when {
         selectionMatchesVisibleSurface &&
             selectionState.selectedTrackIds.isNotEmpty() &&
@@ -297,6 +280,14 @@ fun trackSelectionPageKeyFor(
         LibraryRoute.Search -> TrackSelectionPageKey.Search
         else -> null
     }
+
+internal fun selectionSurfaceMatches(
+    pageKey: TrackSelectionPageKey?,
+    route: LibraryRoute,
+    browseMode: BrowseMode,
+): Boolean =
+    pageKey != null &&
+        pageKey == trackSelectionPageKeyFor(route, browseMode)
 
 internal fun BrowseMode.isFlatHomeBrowseMode(): Boolean =
     this == BrowseMode.Songs ||
@@ -485,9 +476,11 @@ internal fun resolveLibraryBack(
     if (selectionTarget != null &&
         input.selectionPort.destinationId == activeDestination &&
         selectionTarget.id.destinationId == activeDestination &&
-        selectionTarget.pageKey ==
-            trackSelectionPageKeyFor(
-                activeDestination.route, input.browseMode)) {
+        selectionSurfaceMatches(
+            selectionTarget.pageKey,
+            activeDestination.route,
+            input.browseMode,
+        )) {
         return LibraryBackResolution.Started(
             selectionTarget,
         )
@@ -596,8 +589,13 @@ internal fun libraryDetailPaneWidthsFor(
                 LibraryDetailPaneMinBrowsingWidthDp -
                 LibraryDetailPaneMinDetailWidthDp)
             .coerceAtLeast(0f)
+    // The browsing minimum must never exceed the available panes: below the
+    // combined minimums (window resize, transition frame) the browsing pane
+    // takes what exists and the detail pane collapses to zero instead of
+    // receiving a negative width constraint.
     val browsingWidthDp =
-        LibraryDetailPaneMinBrowsingWidthDp + extraWidthDp / 2f
+        (LibraryDetailPaneMinBrowsingWidthDp + extraWidthDp / 2f)
+            .coerceAtMost(panesWidthDp)
     return LibraryDetailPaneWidths(
         browsingWidthDp = browsingWidthDp,
         gapWidthDp = LibraryDetailPaneGapWidthDp,
@@ -799,3 +797,16 @@ fun updateBottomBarVisibilityForScroll(
         previousScrollPosition = current,
     )
 }
+/**
+ * Route-level album membership. Routes carry values derived from
+ * [com.eterocell.rhythhaus.AlbumIdentity], so only identity
+ * comparison is stable when raw tags keep padding the identity trims. The
+ * album title is compared trimmed so a padding tag still resolves its route
+ * before [com.eterocell.rhythhaus.AlbumIdentity] trims it.
+ */
+internal fun Track.matchesAlbumRoute(
+    album: String,
+    albumArtist: String,
+): Boolean =
+    this.album.trim() == album.trim() &&
+        albumIdentity.albumArtist == albumArtist.trim()

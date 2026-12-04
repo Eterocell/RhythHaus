@@ -2,12 +2,13 @@ package com.eterocell.rhythhaus.settings
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -27,9 +28,9 @@ import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupSettingsLabels
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupSettingsSection
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupUiAction
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupUiState
-import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -122,15 +123,18 @@ class SettingsPlaylistBackupEmbeddingTest {
             LibraryAppState(null).also { it.pushRoute(LibraryRoute.Settings) }
         val backupState =
             androidx.compose.runtime.mutableStateOf(PlaylistBackupUiState())
-        setContent { SettingsHarness(state, backupState) }
+        val disposers = mutableListOf<() -> Unit>()
+        setContent { SettingsHarness(state, backupState, disposers = disposers) }
         backupState.value = backupState.value.copy(preview = preview())
         waitForIdle()
         val first = currentFeatureAppearance(state)
+        val staleDisposer = disposers.last()
         backupState.value =
             backupState.value.copy(preview = null, result = result())
         waitForIdle()
         val replacement = currentFeatureAppearance(state)
         assertNotEquals(first, replacement)
+        runOnIdle { staleDisposer() }
         assertEquals(replacement, currentFeatureAppearance(state))
     }
 
@@ -190,37 +194,26 @@ class SettingsPlaylistBackupEmbeddingTest {
     @Test
     fun playlistHubBackupPreviewConsumesOutsideTapInsteadOfOpeningCreate() =
         runComposeUiTest {
-            val oldLocale = Locale.getDefault()
-            Locale.setDefault(Locale.ENGLISH)
-            try {
-                val state =
-                    LibraryAppState(null).also {
-                        it.pushRoute(LibraryRoute.PlaylistHub)
-                    }
-                val backupState =
-                    mutableStateOf(
-                        PlaylistBackupUiState().copy(preview = preview()))
-                setContent {
-                    SettingsHarness(
-                        state,
-                        backupState,
-                        route = LibraryRoute.PlaylistHub,
-                    )
+            val state =
+                LibraryAppState(null).also {
+                    it.pushRoute(LibraryRoute.PlaylistHub)
                 }
-
-                onAllNodes(hasTestTag("playlist-backup-preview-confirm"))
-                    .assertCountEquals(1)
-                onAllNodes(hasText("Create playlist", substring = false))[0]
-                    .performClick()
-
-                waitForIdle()
-                onAllNodes(hasTestTag("playlist-backup-preview-confirm"))
-                    .assertCountEquals(0)
-                onAllNodes(hasText("Choose a playlist type", substring = false))
-                    .assertCountEquals(0)
-            } finally {
-                Locale.setDefault(oldLocale)
+            val backupState =
+                mutableStateOf(
+                    PlaylistBackupUiState().copy(preview = preview()))
+            setContent {
+                SettingsHarness(state, backupState, route = LibraryRoute.PlaylistHub)
             }
+
+            onAllNodes(hasTestTag("playlist-backup-preview-confirm"))
+                .assertCountEquals(1)
+            onNodeWithTag("playlist-hub-create").performClick()
+
+            waitForIdle()
+            onAllNodes(hasTestTag("playlist-backup-preview-confirm"))
+                .assertCountEquals(0)
+            onAllNodes(hasTestTag("playlist-create-type-prompt"))
+                .assertCountEquals(0)
         }
 
     @androidx.compose.runtime.Composable
@@ -231,7 +224,18 @@ class SettingsPlaylistBackupEmbeddingTest {
         route: LibraryRoute = LibraryRoute.Settings,
         onOpenPlaylistBackup: () -> Unit = {},
         onTrackSelectionAction: (TrackSelectionAction) -> Unit = {},
+        disposers: MutableList<() -> Unit>? = null,
     ) {
+        val controller = remember { PlaybackController(FakePlaybackEngine()) }
+        DisposableEffect(controller) { onDispose { controller.release() } }
+        val registerBackSurface: (LibraryBackSurfacePort) -> () -> Unit =
+            remember(state, disposers) {
+                { port ->
+                    state.registerBackSurface(port).also { disposer ->
+                        disposers?.add(disposer)
+                    }
+                }
+            }
         val source =
             rememberPlaylistFeatureAppearanceSource(
                 PlaylistFeatureDestination(
@@ -245,8 +249,7 @@ class SettingsPlaylistBackupEmbeddingTest {
                     tracks = emptyList(),
                     snapshot = snapshot,
                     libraryTracks = emptyList(),
-                    playbackController =
-                        PlaybackController(FakePlaybackEngine()),
+                    playbackController = controller,
                     playbackState = PlaybackState(),
                     playlistRepository = EmptyPlaylistRepository,
                     playlistState = playlistState,
@@ -259,7 +262,7 @@ class SettingsPlaylistBackupEmbeddingTest {
                     onBack = {},
                     destinationId = state.activeDestinationId,
                     playlistAppearanceSource = source,
-                    registerBackSurface = state::registerBackSurface,
+                    registerBackSurface = registerBackSurface,
                     onOpenDetailRoute = {},
                     onTrackSelected = {},
                     onTrackClickFromTracks = { _, _ -> },
@@ -295,7 +298,7 @@ class SettingsPlaylistBackupEmbeddingTest {
                 route = route,
                 snapshot = snapshot,
                 libraryTracks = emptyList(),
-                playbackController = PlaybackController(FakePlaybackEngine()),
+                playbackController = controller,
                 playbackState = PlaybackState(),
                 playlistRepository = EmptyPlaylistRepository,
                 playlistState = playlistState,
@@ -303,7 +306,7 @@ class SettingsPlaylistBackupEmbeddingTest {
                 backupDocumentAvailable = true,
                 destinationId = state.activeDestinationId,
                 playlistAppearanceSource = source,
-                registerBackSurface = state::registerBackSurface,
+                registerBackSurface = registerBackSurface,
                 onPlaylistStateAction = {},
                 onRefreshPlaylists = {},
                 onPlaylistMutation = { _, _ -> },
@@ -363,11 +366,12 @@ class SettingsPlaylistBackupEmbeddingTest {
     }
 
     private fun currentFeatureAppearance(state: LibraryAppState): String {
-        val session =
-            (state.beginBack() as LibraryBackBeginResult.Started).session
-        val appearance = session.target.id.instanceToken
-        session.reject()
-        return appearance
+        val session = assertIs<LibraryBackBeginResult.Started>(state.beginBack()).session
+        return try {
+            session.target.id.instanceToken
+        } finally {
+            session.reject()
+        }
     }
 
     private fun reduceBackup(
@@ -381,7 +385,7 @@ class SettingsPlaylistBackupEmbeddingTest {
             PlaylistBackupUiAction.DismissResult -> state.copy(result = null)
             is PlaylistBackupUiAction.ImportSucceeded ->
                 state.copy(preview = null, result = action.result)
-            else -> state
+            else -> error("Unexpected backup action in this test: $action")
         }
 
     private fun preview() =

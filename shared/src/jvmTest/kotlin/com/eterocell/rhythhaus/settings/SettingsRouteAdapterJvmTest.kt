@@ -3,12 +3,14 @@ package com.eterocell.rhythhaus.settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -35,6 +38,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.AudioSource
@@ -93,8 +97,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.stringResource
-import rhythhaus.core.ui.generated.resources.Res as CoreUiRes
-import rhythhaus.core.ui.generated.resources.back as coreBack
 import rhythhaus.shared.generated.resources.Res as SharedRes
 import rhythhaus.shared.generated.resources.add_music_folder as sharedAddMusicFolder
 import rhythhaus.shared.generated.resources.cancel as sharedCancel
@@ -105,8 +107,6 @@ import rhythhaus.shared.generated.resources.remove as sharedRemove
 import rhythhaus.shared.generated.resources.settings as sharedSettings
 
 class SettingsRouteAdapterJvmTest {
-    private var adapterDismiss: () -> Unit = {}
-
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun crossfadeRouteMapsAcceptedOwnerStateAcrossEnglishAndChineseRecreation() {
@@ -272,7 +272,6 @@ class SettingsRouteAdapterJvmTest {
         state.pushRoute(LibraryRoute.Settings)
         val originalEntry = state.navigation.currentEntry
         val route = mutableStateOf<LibraryRoute>(LibraryRoute.Settings)
-        var backLabel = ""
         setContent {
             Harness(
                 route = route,
@@ -281,8 +280,7 @@ class SettingsRouteAdapterJvmTest {
                 onDismiss = {
                     state.popRoute()
                     route.value = state.navigation.current
-                },
-                onCoreBackLabelResolved = { backLabel = it })
+                })
         }
         settingsControl("settings-review-onboarding").performClick()
         route.value = state.navigation.current
@@ -294,7 +292,7 @@ class SettingsRouteAdapterJvmTest {
         assertEquals(originalEntry, state.navigation.currentEntry)
     }
 
-    @OptIn(ExperimentalTestApi::class)
+    @OptIn(ExperimentalTestApi::class, kotlin.test.ExperimentalKotlinTestApi::class)
     @Test
     fun projectsSourcesAndSuppliesPickerScanningPlaylistAndClearSlots() =
         runComposeUiTest {
@@ -388,7 +386,7 @@ class SettingsRouteAdapterJvmTest {
             onNodeWithTag(
                     "playlist-backup-preview-list", useUnmergedTree = true)
                 .performScrollToIndex(2)
-            assertTrue(
+            val previewVisible =
                 onAllNodes(
                         SemanticsMatcher("text") { node ->
                             node.config
@@ -401,7 +399,8 @@ class SettingsRouteAdapterJvmTest {
                         node.config.getOrNull(SemanticsProperties.Text)?.any {
                             it.text.contains("backup-preview-marker")
                         } == true
-                    },
+                    }
+            assertTrue(previewVisible) {
                 "preview text was not visible: " +
                     onAllNodes(
                             SemanticsMatcher("all") { true },
@@ -411,8 +410,8 @@ class SettingsRouteAdapterJvmTest {
                             node.config
                                 .getOrNull(SemanticsProperties.Text)
                                 ?.joinToString("") { it.text }
-                        },
-            )
+                        }
+            }
             onAllNodes(dialogMatcher, useUnmergedTree = true)
                 .assertCountEquals(1)
             onNodeWithTag(
@@ -603,6 +602,16 @@ class SettingsRouteAdapterJvmTest {
                 confirmClick()
                 confirmClick()
                 assertEquals(1, clearCalls)
+
+                waitForIdle()
+                settingsControl("settings-clear").performClick()
+                onNodeWithTag("settings-clear-confirm", useUnmergedTree = true)
+                    .performTouchInput {
+                        click()
+                        click()
+                    }
+                waitForIdle()
+                assertEquals(2, clearCalls)
             }
         }
 
@@ -747,7 +756,6 @@ class SettingsRouteAdapterJvmTest {
                     onDismiss = ::dismissCurrentRoute,
                 )
             }
-            adapterDismiss = ::dismissCurrentRoute
             settingsControl("settings-clear").performClick()
             waitForIdle()
             assertEquals(0, settingsDismissCalls)
@@ -819,7 +827,6 @@ class SettingsRouteAdapterJvmTest {
                         .also { dismissRoute = it },
             )
         }
-        adapterDismiss = dismissRoute
         val settingsDestination = appState.activeDestinationId
         unrelatedRecomposition.value = true
         waitForIdle()
@@ -842,7 +849,7 @@ class SettingsRouteAdapterJvmTest {
         val librariesRoute = route.value
         assertTrue(librariesDestination != aboutDestination)
 
-        onDismissAdapterRoute(route)
+        dismissRoute()
         waitForIdle()
         assertEquals(aboutRoute, route.value)
         assertEquals(1, aboutCalls)
@@ -850,7 +857,7 @@ class SettingsRouteAdapterJvmTest {
         assertEquals(listOf(librariesRoute), dismissals)
         assertEquals(aboutDestination, appState.activeDestinationId)
 
-        onDismissAdapterRoute(route)
+        dismissRoute()
         waitForIdle()
         assertEquals(LibraryRoute.Settings, route.value)
         assertEquals(settingsDestination, appState.activeDestinationId)
@@ -859,7 +866,7 @@ class SettingsRouteAdapterJvmTest {
             dismissals,
         )
 
-        onDismissAdapterRoute(route)
+        dismissRoute()
         waitForIdle()
         assertEquals(
             listOf(
@@ -1440,28 +1447,31 @@ class SettingsRouteAdapterJvmTest {
                 val file =
                     java.nio.file.Files.createTempFile("drop-recovery", ".mp3")
                         .toFile()
-                val dropped =
-                    com.eterocell.rhythhaus.library
-                        .validateDesktopDrop(listOf(file.path), 1L)
-                        .sources
-                        .single()
-                        .copy(
-                            accessStatus = LibrarySourceAccessStatus.LostAccess)
-                val rescanned = mutableListOf<LibrarySource>()
-                setContent {
-                    Box(Modifier.size(500.dp, 1600.dp)) {
-                        Harness(
-                            sources = listOf(dropped),
-                            folderPickerLauncher = picker,
-                            onRescan = { rescanned += it })
+                try {
+                    val dropped =
+                        com.eterocell.rhythhaus.library
+                            .validateDesktopDrop(listOf(file.path), 1L)
+                            .sources
+                            .single()
+                            .copy(
+                                accessStatus = LibrarySourceAccessStatus.LostAccess)
+                    val rescanned = mutableListOf<LibrarySource>()
+                    setContent {
+                        Box(Modifier.size(500.dp, 1600.dp)) {
+                            Harness(
+                                sources = listOf(dropped),
+                                folderPickerLauncher = picker,
+                                onRescan = { rescanned += it })
+                        }
                     }
+                    settingsControl("settings-recover-" + dropped.id)
+                        .performScrollTo()
+                        .performClick()
+                    assertEquals(listOf(dropped), rescanned)
+                    assertEquals(0, picker.launchCalls)
+                } finally {
+                    file.delete()
                 }
-                settingsControl("settings-recover-" + dropped.id)
-                    .performScrollTo()
-                    .performClick()
-                assertEquals(listOf(dropped), rescanned)
-                assertEquals(0, picker.launchCalls)
-                file.delete()
             }
         }
 
@@ -1595,13 +1605,6 @@ class SettingsRouteAdapterJvmTest {
     }
 
     @OptIn(ExperimentalTestApi::class)
-    private fun ComposeUiTest.onDismissAdapterRoute(
-        route: MutableState<LibraryRoute>,
-    ) {
-        adapterDismiss()
-    }
-
-    @OptIn(ExperimentalTestApi::class)
     private fun ComposeUiTest.settingsControl(
         tag: String
     ): SemanticsNodeInteraction {
@@ -1612,7 +1615,7 @@ class SettingsRouteAdapterJvmTest {
     @Composable
     private fun Harness(
         route: MutableState<LibraryRoute> =
-            mutableStateOf(LibraryRoute.Settings),
+            remember { mutableStateOf(LibraryRoute.Settings) },
         appState: LibraryAppState? = null,
         sources: List<LibrarySource> = emptyList(),
         hasTracks: Boolean = false,
@@ -1646,7 +1649,6 @@ class SettingsRouteAdapterJvmTest {
         },
         onDismiss: () -> Unit = {},
         onSharedLabelsResolved: (SharedSettingsLabels) -> Unit = {},
-        onCoreBackLabelResolved: (String) -> Unit = {},
         crossfadeState: CrossfadePreferenceState =
             CrossfadePreferenceState(isBusy = false),
         onCrossfadeDurationSelected: (CrossfadeDuration) -> Unit = {},
@@ -1654,6 +1656,10 @@ class SettingsRouteAdapterJvmTest {
         val state =
             appState
                 ?: androidx.compose.runtime.remember { LibraryAppState(null) }
+        val playbackController = remember { PlaybackController(FakePlaybackEngine()) }
+        DisposableEffect(playbackController) {
+            onDispose { playbackController.release() }
+        }
         val labels =
             SharedSettingsLabels(
                 settings = stringResource(SharedRes.string.sharedSettings),
@@ -1668,10 +1674,8 @@ class SettingsRouteAdapterJvmTest {
                 clearAction = stringResource(SharedRes.string.sharedClear),
                 remove = stringResource(SharedRes.string.sharedRemove),
             )
-        val backLabel = stringResource(CoreUiRes.string.coreBack)
         SideEffect {
             onSharedLabelsResolved(labels)
-            onCoreBackLabelResolved(backLabel)
         }
         LibraryRouteScreen(
             route = route.value,
@@ -1679,7 +1683,7 @@ class SettingsRouteAdapterJvmTest {
                 LibrarySnapshot(
                     "Library", "", snapshotTracks ?: tracks(hasTracks), null),
             libraryTracks = libraryTracks,
-            playbackController = PlaybackController(FakePlaybackEngine()),
+            playbackController = playbackController,
             playbackState = PlaybackState(),
             playlistRepository = EmptyPlaylistRepository,
             playlistState = playlistState,
@@ -1907,13 +1911,6 @@ class SettingsRouteAdapterJvmTest {
                     "") {
                         it.text
                     } == text
-        }
-
-    private fun backButton(label: String) =
-        SemanticsMatcher("core Back '$label'") { node ->
-            node.config
-                .getOrNull(SemanticsProperties.ContentDescription)
-                ?.contains(label) == true
         }
 
     private data class SharedSettingsLabels(

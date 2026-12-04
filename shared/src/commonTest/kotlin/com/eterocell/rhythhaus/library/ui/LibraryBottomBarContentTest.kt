@@ -74,6 +74,34 @@ class LibraryBottomBarContentTest {
     }
 
     @Test
+    fun homeSelectionDoesNotAppearOnNonOwningRoutes() {
+        listOf(
+                LibraryRoute.AlbumDetail("Night") to BrowseMode.Songs,
+                LibraryRoute.ArtistDetail("Artist") to BrowseMode.Songs,
+                LibraryRoute.PlaylistHub to BrowseMode.Songs,
+                LibraryRoute.PlaylistDetail("playlist") to BrowseMode.Songs,
+                LibraryRoute.Home to BrowseMode.Albums,
+            )
+            .forEach { (route, browseMode) ->
+                assertEquals(
+                    LibraryBottomBarContent.Hidden,
+                    libraryBottomBarContent(
+                        route = route,
+                        selectionState =
+                            TrackSelectionState(
+                                pageKey = TrackSelectionPageKey.HomeSongs,
+                                selectedTrackIds = setOf("track-a"),
+                            ),
+                        isNowPlayingVisible = false,
+                        hasSelectedTrack = false,
+                        browseMode = browseMode,
+                    ),
+                    "HomeSongs selection must not be visible on $route",
+                )
+            }
+    }
+
+    @Test
     fun dockClearanceRequiresMatchingContentLayoutAndWidth() {
         val selection = LibraryBottomBarContent.Selection(2)
         val measured =

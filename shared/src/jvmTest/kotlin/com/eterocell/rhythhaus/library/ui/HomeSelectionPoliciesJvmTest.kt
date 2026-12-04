@@ -43,9 +43,11 @@ class HomeSelectionPoliciesJvmTest {
             )
             .forEach { (source, destination) ->
                 val actions = mutableListOf<TrackSelectionAction>()
+                val browseModes = mutableListOf<BrowseMode>()
                 dispatchHomeBrowseModeChange(
-                    source, destination, actions::add) {}
+                    source, destination, actions::add, browseModes::add)
                 assertEquals(emptyList(), actions)
+                assertEquals(listOf(destination), browseModes)
             }
     }
 
@@ -71,9 +73,11 @@ class HomeSelectionPoliciesJvmTest {
             )
             .forEach { (source, destination) ->
                 val actions = mutableListOf<TrackSelectionAction>()
+                val browseModes = mutableListOf<BrowseMode>()
                 dispatchHomeBrowseModeChange(
-                    source, destination, actions::add) {}
+                    source, destination, actions::add, browseModes::add)
                 assertEquals(emptyList(), actions)
+                assertEquals(listOf(destination), browseModes)
             }
     }
 }
