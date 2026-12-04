@@ -39,6 +39,20 @@ public fun interface HausWindowOverlayPublisher {
         content: (@Composable () -> Unit)?,
         restoreInvokerFocus: (() -> Boolean)?,
     )
+
+    /** Publishes content under an owner whose later release cannot clear a replacement. */
+    public fun publish(
+        content: @Composable () -> Unit,
+        restoreInvokerFocus: (() -> Boolean)?,
+        owner: Any,
+    ) {
+        publish(content, restoreInvokerFocus)
+    }
+
+    /** Releases content previously published by [owner]. */
+    public fun release(owner: Any) {
+        publish(null, null)
+    }
 }
 
 /**
@@ -89,17 +103,48 @@ internal fun HausWindowOverlayHostContent(
     }
     val publisher =
         remember(backgroundFocusRequester) {
-            HausWindowOverlayPublisher { next, invokerFocusRestorer ->
-                if (next == null) {
-                    overlayContent = null
-                    overlayVisible = false
-                } else {
-                    if (!overlayVisible) {
-                        backgroundFocusRequester.saveFocusedChild()
+            object : HausWindowOverlayPublisher {
+                private var currentOwner: Any? = null
+
+                override fun publish(
+                    content: (@Composable () -> Unit)?,
+                    restoreInvokerFocus: (() -> Boolean)?,
+                ) {
+                    currentOwner = null
+                    updateContent(content, restoreInvokerFocus)
+                }
+
+                override fun publish(
+                    content: @Composable () -> Unit,
+                    restoreInvokerFocus: (() -> Boolean)?,
+                    owner: Any,
+                ) {
+                    currentOwner = owner
+                    updateContent(content, restoreInvokerFocus)
+                }
+
+                override fun release(owner: Any) {
+                    if (currentOwner === owner) {
+                        currentOwner = null
+                        updateContent(null, null)
                     }
-                    overlayContent = next
-                    restoreInvokerFocus = invokerFocusRestorer
-                    overlayVisible = true
+                }
+
+                private fun updateContent(
+                    next: (@Composable () -> Unit)?,
+                    invokerFocusRestorer: (() -> Boolean)?,
+                ) {
+                    if (next == null) {
+                        overlayContent = null
+                        overlayVisible = false
+                    } else {
+                        if (!overlayVisible) {
+                            backgroundFocusRequester.saveFocusedChild()
+                        }
+                        overlayContent = next
+                        restoreInvokerFocus = invokerFocusRestorer
+                        overlayVisible = true
+                    }
                 }
             }
         }

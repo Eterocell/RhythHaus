@@ -211,13 +211,14 @@ private fun PresentHausDialog(content: @Composable () -> Unit) {
         content()
         return
     }
+    val owner = remember(publisher) { Any() }
     // The host stores this lambda outside this call site; republish even when
     // Compose keeps the lambda identity stable across captured-state updates.
     SideEffect {
-        publisher.publish(content, null)
+        publisher.publish(content, null, owner)
     }
-    DisposableEffect(publisher) {
-        onDispose { publisher.publish(null, null) }
+    DisposableEffect(publisher, owner) {
+        onDispose { publisher.release(owner) }
     }
 }
 

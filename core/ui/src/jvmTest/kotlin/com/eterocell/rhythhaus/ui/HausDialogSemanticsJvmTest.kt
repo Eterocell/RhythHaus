@@ -40,6 +40,28 @@ import kotlin.test.assertTrue
 class HausDialogSemanticsJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun staleOwnerCannotClearReplacementOverlay() = runComposeUiTest {
+        lateinit var publisher: HausWindowOverlayPublisher
+        val firstOwner = Any()
+        val secondOwner = Any()
+        setContent {
+            HausWindowOverlayHost {
+                publisher = checkNotNull(LocalHausWindowOverlayPublisher.current)
+            }
+        }
+        runOnIdle {
+            publisher.publish({ Text("First", Modifier.testTag("first-overlay")) }, null, firstOwner)
+            publisher.publish({ Text("Second", Modifier.testTag("second-overlay")) }, null, secondOwner)
+            publisher.release(firstOwner)
+        }
+        onNodeWithTag("first-overlay").assertDoesNotExist()
+        onNodeWithTag("second-overlay").assertExists()
+        runOnIdle { publisher.release(secondOwner) }
+        onNodeWithTag("second-overlay").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun focusedOverlayAvoidsKeyboardWithoutResizingCoveredRoute() =
         runComposeUiTest {
             val imeBottomInset = mutableStateOf(0.dp)

@@ -89,6 +89,7 @@ public fun HausIconButton(
                 .hausFocusIndicator(
                     color = focusColor,
                     shape = RoundedCornerShape(cornerRadius),
+                    outerColor = HausColors.current.essentialBoundary,
                 ),
         enabled = enabled,
         holdDownState = holdDownState,

@@ -5,6 +5,8 @@ import androidx.compose.runtime.remember
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Result of clearing the application-owned artwork caches. */
 public sealed interface ArtworkCacheClearResult {
@@ -26,9 +28,11 @@ public fun rememberArtworkCacheClearAction():
     return remember(context) {
         suspend {
             try {
-                val loader = SingletonImageLoader.get(context)
-                loader.memoryCache?.clear()
-                loader.diskCache?.clear()
+                withContext(Dispatchers.Default) {
+                    val loader = SingletonImageLoader.get(context)
+                    loader.memoryCache?.clear()
+                    loader.diskCache?.clear()
+                }
                 ArtworkCacheClearResult.Success
             } catch (failure: CancellationException) {
                 throw failure

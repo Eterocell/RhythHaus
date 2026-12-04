@@ -18,10 +18,22 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private const val DefaultThreshold = 0.7f
 private const val RubberBandFactor = 0.5f
+
+private sealed interface SheetDragUpdate {
+    data object Start : SheetDragUpdate
+    data class Delta(val value: Float) : SheetDragUpdate
+    data object Release : SheetDragUpdate
+    data object Cancel : SheetDragUpdate
+}
 
 /**
  * Restricts the stateless drag mechanism to one locally owned terminal
@@ -58,85 +70,70 @@ public fun Modifier.verticalSheetGesture(
         preferDownwardDragOverScroll,
     ) {
         if (!isActive) return@pointerInput
-        var totalDrag = 0f
+        val gestureContext = currentCoroutineContext()
+        val updates = Channel<SheetDragUpdate>(Channel.UNLIMITED)
+        val updater = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var settle: Job? = null
+            for (update in updates) {
+                when (update) {
+                    SheetDragUpdate.Start -> settle?.cancel()
+                    is SheetDragUpdate.Delta -> {
+                        val current = expandProgress.value
+                        val raw = current + update.value
+                        val target =
+                            if (raw < 0f || raw > 1f)
+                                current + update.value * RubberBandFactor
+                            else raw
+                        expandProgress.snapTo(target.coerceIn(-0.05f, 1.05f))
+                    }
+                    SheetDragUpdate.Release, SheetDragUpdate.Cancel -> {
+                        val reachesTerminal =
+                            when (direction) {
+                                VerticalSheetGestureDirection.Upward ->
+                                    expandProgress.value >= threshold
+                                VerticalSheetGestureDirection.Downward ->
+                                    expandProgress.value < threshold
+                            }
+                        val target =
+                            if (reachesTerminal ==
+                                (direction == VerticalSheetGestureDirection.Upward)) 1f
+                            else 0f
+                        settle = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            if (reachesTerminal && update == SheetDragUpdate.Release) {
+                                onTerminal()
+                            }
+                            expandProgress.animateTo(
+                                target,
+                                spring(stiffness = Spring.StiffnessMediumLow),
+                            )
+                            if (reachesTerminal && update == SheetDragUpdate.Cancel) {
+                                onTerminal()
+                            }
+                        }
+                    }
+                }
+            }
+        }
         var gestureStarted = false
-        val onDragStart = {
+        val onDragStart: () -> Unit = {
             gestureStarted = true
-            totalDrag = 0f
+            updates.trySend(SheetDragUpdate.Start)
         }
         val onVerticalDrag: (PointerInputChange, Float) -> Unit =
             { _, dragAmount ->
-                scope.launch {
-                    totalDrag += dragAmount
-                    val screenHeight = referenceHeight ?: size.height.toFloat()
-                    if (screenHeight <= 0f) return@launch
-                    val current = expandProgress.value
-                    val delta = -(dragAmount / screenHeight)
-                    var target = current + delta
-                    if (target < 0f) {
-                        target = current + delta * RubberBandFactor
-                    } else if (target > 1f) {
-                        target = current + delta * RubberBandFactor
-                    }
-                    expandProgress.snapTo(target.coerceIn(-0.05f, 1.05f))
+                val screenHeight = referenceHeight ?: size.height.toFloat()
+                if (screenHeight > 0f) {
+                    updates.trySend(SheetDragUpdate.Delta(-dragAmount / screenHeight))
                 }
             }
         val onDragEnd: () -> Unit = {
             gestureStarted = false
-            scope.launch {
-                val target = expandProgress.value
-                val reachesTerminal =
-                    when (direction) {
-                        VerticalSheetGestureDirection.Upward ->
-                            target >= threshold
-                        VerticalSheetGestureDirection.Downward ->
-                            target < threshold
-                    }
-                if (reachesTerminal) {
-                    onTerminal()
-                    expandProgress.animateTo(
-                        if (direction == VerticalSheetGestureDirection.Upward)
-                            1f
-                        else 0f,
-                        spring(stiffness = Spring.StiffnessMediumLow),
-                    )
-                } else {
-                    expandProgress.animateTo(
-                        if (direction == VerticalSheetGestureDirection.Upward)
-                            0f
-                        else 1f,
-                        spring(stiffness = Spring.StiffnessMediumLow),
-                    )
-                }
-            }
+            updates.trySend(SheetDragUpdate.Release)
         }
-        val onDragCancel: () -> Unit = {
+        val onDragCancel: () -> Unit = onDragCancel@{
             gestureStarted = false
-            scope.launch {
-                val current = expandProgress.value
-                val reachesTerminal =
-                    when (direction) {
-                        VerticalSheetGestureDirection.Upward ->
-                            current >= threshold
-                        VerticalSheetGestureDirection.Downward ->
-                            current < threshold
-                    }
-                val target =
-                    if (reachesTerminal) {
-                        if (direction == VerticalSheetGestureDirection.Upward)
-                            1f
-                        else 0f
-                    } else {
-                        if (direction == VerticalSheetGestureDirection.Upward)
-                            0f
-                        else 1f
-                    }
-                expandProgress.animateTo(
-                    target,
-                    spring(stiffness = Spring.StiffnessMediumLow),
-                )
-                if (reachesTerminal) onTerminal()
-            }
+            if (!gestureContext.isActive) return@onDragCancel
+            updates.trySend(SheetDragUpdate.Cancel)
         }
         try {
             if (preferDownwardDragOverScroll &&
@@ -157,6 +154,11 @@ public fun Modifier.verticalSheetGesture(
             }
         } finally {
             if (gestureStarted) onDragCancel()
+            if (gestureContext.isActive) updates.close()
+            else {
+                updates.cancel()
+                updater.cancel()
+            }
         }
     }
 

@@ -2,6 +2,7 @@ package com.eterocell.rhythhaus.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -43,18 +44,20 @@ public fun ArtworkImage(
         }
         return
     }
-    val cacheKey = artworkMemoryCacheKey(artworkBytes, role)
     val platformContext = LocalPlatformContext.current
+    val request = remember(artworkBytes, role, platformContext) {
+        val cacheKey = artworkMemoryCacheKey(artworkBytes, role)
+        ImageRequest.Builder(platformContext)
+            .data(artworkBytes)
+            .memoryCacheKey(cacheKey)
+            .diskCacheKey(cacheKey)
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .diskCachePolicy(CachePolicy.ENABLED)
+            .crossfade(false)
+            .build()
+    }
     SubcomposeAsyncImage(
-        model =
-            ImageRequest.Builder(platformContext)
-                .data(artworkBytes)
-                .memoryCacheKey(cacheKey)
-                .diskCacheKey(cacheKey)
-                .memoryCachePolicy(CachePolicy.ENABLED)
-                .diskCachePolicy(CachePolicy.ENABLED)
-                .crossfade(false)
-                .build(),
+        model = request,
         contentDescription = contentDescription,
         modifier = modifier,
         contentScale = contentScale,

@@ -1,6 +1,7 @@
 package com.eterocell.rhythhaus.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
@@ -72,9 +73,13 @@ class NavigationPrimitivesJvmTest {
     @Test
     fun topAppBarBackButtonShowsFocusOutline() = withEnglishLocale {
         runComposeUiTest {
+            val palette = lightHausPalette.copy(
+                essentialBoundary = Color.Red,
+                focus = Color.Blue,
+            )
             setContent {
                 CompositionLocalProvider(
-                    LocalHausColors provides lightHausPalette) {
+                    LocalHausColors provides palette) {
                         RhythHausTopAppBar(title = "Title", onBack = {})
                     }
             }
@@ -83,15 +88,16 @@ class NavigationPrimitivesJvmTest {
             back.performSemanticsAction(SemanticsActions.RequestFocus)
             back.assertIsFocused()
             val pixels = back.captureToImage().toPixelMap()
-            val outline = lightHausPalette.focus.toArgb()
-            assertTrue(
-                (0 until pixels.height).any { y ->
-                    (0 until pixels.width).any { x ->
-                        pixels[x, y].toArgb() == outline
-                    }
-                },
-                "Focused top-bar Back action should show the theme outline",
-            )
+            for (color in listOf(palette.essentialBoundary, palette.focus)) {
+                assertTrue(
+                    (0 until pixels.height).any { y ->
+                        (0 until pixels.width).any { x ->
+                            pixels[x, y].toArgb() == color.toArgb()
+                        }
+                    },
+                    "Focused top-bar Back action should show $color",
+                )
+            }
         }
     }
 
