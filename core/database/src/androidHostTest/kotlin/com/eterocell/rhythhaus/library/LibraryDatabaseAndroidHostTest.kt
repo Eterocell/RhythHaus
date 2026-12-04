@@ -12,6 +12,15 @@ import kotlin.test.assertSame
 
 class LibraryDatabaseAndroidHostTest {
     @Test
+    fun databaseConstructorRetainsApplicationContext() {
+        val application = Application()
+        val database = LibraryDatabase(ApplicationContextWrapper(application))
+        val contextField = LibraryDatabase::class.java.getDeclaredField("context")
+        contextField.isAccessible = true
+        assertSame(application, contextField.get(database))
+    }
+
+    @Test
     fun directSetterNormalizesApplicationContext() {
         val applicationContext = Application()
         val suppliedContext = ApplicationContextWrapper(applicationContext)
@@ -24,7 +33,10 @@ class LibraryDatabaseAndroidHostTest {
 
     @Test
     fun contextSetterNormalizesAndDatabaseFactoryReadsTheHolder() {
-        val applicationContext = Application()
+        val applicationContext =
+            object : Application() {
+                override fun getApplicationContext(): Context = this
+            }
         val suppliedContext = ApplicationContextWrapper(applicationContext)
 
         LibraryDatabaseContext.applicationContext = suppliedContext

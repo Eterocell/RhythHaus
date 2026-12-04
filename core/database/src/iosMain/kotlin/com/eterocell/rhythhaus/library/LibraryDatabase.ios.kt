@@ -9,7 +9,7 @@ public actual class LibraryDatabase {
     private val nativeDriver: NativeSqliteDriver by lazy {
         NativeSqliteDriver(
             schema = RhythHausDatabase.Schema,
-            name = libraryDatabaseFileName,
+            name = LIBRARY_DATABASE_FILE_NAME,
             onConfiguration = { configuration ->
                 configuration.copy(
                     extendedConfig =

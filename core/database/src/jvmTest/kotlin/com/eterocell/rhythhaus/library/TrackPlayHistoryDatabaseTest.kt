@@ -81,6 +81,9 @@ class TrackPlayHistoryDatabaseTest {
                     .selectPlayHistory()
                     .executeAsOne()
                     .trackId)
+            val history = database.trackPlayHistoryQueries.selectPlayHistory().executeAsOne()
+            assertEquals(1L, history.playCount)
+            assertEquals(10L, history.lastPlayedAtEpochMillis)
         } finally {
             libraryDatabase.driver.close()
             databaseFile.delete()
@@ -97,6 +100,7 @@ class TrackPlayHistoryDatabaseTest {
             seedTrack(database)
             database.trackPlayHistoryQueries.recordTrackPlayed("track-1", 10L)
 
+            assertEquals("track-1", database.trackPlayHistoryQueries.selectPlayHistory().executeAsOne().trackId)
             database.libraryTrackQueries.removeTracksForSource("source-1")
 
             assertTrue(
@@ -120,6 +124,7 @@ class TrackPlayHistoryDatabaseTest {
             seedTrack(database)
             database.trackPlayHistoryQueries.recordTrackPlayed("track-1", 10L)
 
+            assertEquals("track-1", database.trackPlayHistoryQueries.selectPlayHistory().executeAsOne().trackId)
             database.librarySourceQueries.removeSource("source-1")
 
             assertTrue(

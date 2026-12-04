@@ -8,26 +8,27 @@ public data class LyricLine(
     public val text: String,
 )
 
+private val lyricTimestampPattern = Regex("\\[(\\d{1,3}):(\\d{2})(?:\\.(\\d{2,3}))?]")
+private val lyricOffsetPattern =
+    Regex("(?m)^\\[offset:([+-]?\\d+)]\\s*$", RegexOption.IGNORE_CASE)
+
 /**
  * Parses LRC timestamps, multiple timestamp tags, and a signed millisecond
  * offset.
  */
 public fun parseLyrics(value: String): List<LyricLine> {
-    val timestamp = Regex("\\[(\\d{1,3}):(\\d{2})(?:\\.(\\d{2,3}))?]")
-    val offsetTag =
-        Regex("(?m)^\\[offset:([+-]?\\d+)]\\s*$", RegexOption.IGNORE_CASE)
     val offset =
-        offsetTag.find(value)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        lyricOffsetPattern.find(value)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
     val output = mutableListOf<Pair<Int, LyricLine>>()
     value.lineSequence().forEachIndexed { index, rawLine ->
-        if (offsetTag.matches(rawLine.trim())) return@forEachIndexed
-        val matches = timestamp.findAll(rawLine).toList()
+        if (lyricOffsetPattern.matches(rawLine.trim())) return@forEachIndexed
+        val matches = lyricTimestampPattern.findAll(rawLine).toList()
         if (matches.isEmpty()) {
             if (rawLine.isNotBlank())
                 output += index to LyricLine(null, rawLine)
             return@forEachIndexed
         }
-        val text = timestamp.replace(rawLine, "").trim()
+        val text = lyricTimestampPattern.replace(rawLine, "").trim()
         val valid = matches.mapNotNull { match ->
             val minutes =
                 match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
@@ -46,7 +47,6 @@ public fun parseLyrics(value: String): List<LyricLine> {
             when {
                 offset > 0L && timestampMillis > Long.MAX_VALUE - offset ->
                     Long.MAX_VALUE
-                offset < 0L && timestampMillis < Long.MIN_VALUE - offset -> 0L
                 else -> (timestampMillis + offset).coerceAtLeast(0L)
             }
         }

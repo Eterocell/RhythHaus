@@ -23,7 +23,7 @@ class LyricsParserTest {
     }
 
     @Test
-    fun offsetArithmeticSaturatesWithoutWrappingTimestamp() {
+    fun positiveOverflowSaturatesAndNegativeOffsetClampsToZero() {
         assertEquals(
             Long.MAX_VALUE,
             parseLyrics("[offset:9223372036854775807]\n[00:01.00]line")
@@ -35,6 +35,17 @@ class LyricsParserTest {
             parseLyrics("[offset:-9223372036854775808]\n[00:01.00]line")
                 .single()
                 .timestampMillis,
+        )
+    }
+
+    @Test
+    fun invalidTimestampsRemainPlainText() {
+        assertEquals(
+            listOf(
+                LyricLine(null, "[00:60.00]bad"),
+                LyricLine(null, "[00:01.2]also bad"),
+            ),
+            parseLyrics("[00:60.00]bad\n[00:01.2]also bad"),
         )
     }
 

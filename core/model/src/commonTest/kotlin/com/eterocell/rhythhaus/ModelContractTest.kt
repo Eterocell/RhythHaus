@@ -6,6 +6,13 @@ import kotlin.test.assertNotEquals
 
 class ModelContractTest {
     @Test
+    fun snapshotDurationDoesNotOverflowForLargeLibraryTotals() {
+        val song = track(byteArrayOf()).copy(durationSeconds = Int.MAX_VALUE)
+        val snapshot = LibrarySnapshot("Library", "", listOf(song, song), null)
+        assertEquals(Int.MAX_VALUE, snapshot.totalDurationSeconds)
+    }
+
+    @Test
     fun replayGainChangesParticipateInPlayableTrackEqualityAndHashCode() {
         val original = playableTrack(byteArrayOf(1, 2))
         val changed =

@@ -13,12 +13,14 @@ public fun setLibraryDatabaseAndroidContext(context: Context) {
 }
 
 /** Android SQLDelight database backed by the supplied application context. */
-public actual class LibraryDatabase(private val context: Context) {
+public actual class LibraryDatabase(context: Context) {
+    private val context: Context = context.applicationContext
+
     private val androidDriver: AndroidSqliteDriver by lazy {
         AndroidSqliteDriver(
             schema = RhythHausDatabase.Schema,
             context = context,
-            name = libraryDatabaseFileName,
+            name = LIBRARY_DATABASE_FILE_NAME,
             callback = libraryDatabaseCallback(),
         )
     }

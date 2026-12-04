@@ -14,4 +14,4 @@ public expect class LibraryDatabase {
 /** Creates the platform-default library database. */
 public expect fun createLibraryDatabase(): LibraryDatabase
 
-internal const val libraryDatabaseFileName: String = "rhythhaus.db"
+internal const val LIBRARY_DATABASE_FILE_NAME: String = "rhythhaus.db"

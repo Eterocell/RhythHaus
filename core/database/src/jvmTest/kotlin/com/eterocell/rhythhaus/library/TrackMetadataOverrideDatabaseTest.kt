@@ -105,6 +105,8 @@ class TrackMetadataOverrideDatabaseTest {
                     id, "Corrected", null, null, 2L, null)
             }
             insert("missing")
+            assertEquals("Corrected", queries.trackMetadataOverrideQueries
+                .selectOverrideForTrack("missing").executeAsOne().title)
             queries.libraryTrackQueries.removeMissingTracks(
                 "source", "latest-scan")
             assertNull(
@@ -112,6 +114,8 @@ class TrackMetadataOverrideDatabaseTest {
                     .selectOverrideForTrack("missing")
                     .executeAsOneOrNull())
             insert("source-deleted")
+            assertEquals("Corrected", queries.trackMetadataOverrideQueries
+                .selectOverrideForTrack("source-deleted").executeAsOne().title)
             queries.librarySourceQueries.removeSource("source")
             assertNull(
                 queries.trackMetadataOverrideQueries

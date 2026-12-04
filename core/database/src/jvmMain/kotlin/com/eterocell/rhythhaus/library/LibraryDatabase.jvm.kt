@@ -11,7 +11,11 @@ public actual class LibraryDatabase(
     private val databaseFile: File = defaultDatabaseFile()
 ) {
     private val jdbcDriver: JdbcSqliteDriver by lazy {
-        databaseFile.parentFile?.mkdirs()
+        databaseFile.parentFile?.let { parent ->
+            check(parent.isDirectory || parent.mkdirs()) {
+                "Cannot create library database directory: $parent"
+            }
+        }
         val url = "jdbc:sqlite:${databaseFile.absolutePath}"
         val properties = foreignKeyProperties()
         bootstrapLegacyVersionZeroDatabase(url, properties)
@@ -61,8 +65,13 @@ private fun bootstrapLegacyVersionZeroDatabase(
 ) {
     val driver = JdbcSqliteDriver(url, properties)
     try {
-        if (driver.userVersion() != 0L) return
+        val version = driver.userVersion()
+        check(version <= RhythHausDatabase.Schema.version) {
+            "Library database schema version $version is newer than supported version ${RhythHausDatabase.Schema.version}"
+        }
+        if (version != 0L) return
         val tables = driver.userTables()
+        if (tables.isEmpty()) return
         val legacyVersion =
             when {
                 tables == libraryTables -> 1L
@@ -93,7 +102,10 @@ private fun bootstrapLegacyVersionZeroDatabase(
                             changeSummarySchemaVersion
                         else -> 6L
                     }
-                else -> return
+                else ->
+                    error(
+                        "Unrecognized unversioned library database schema; tables=${tables.sorted()}"
+                    )
             }
         driver.execute(null, "PRAGMA user_version = $legacyVersion", 0).value
     } finally {
@@ -147,7 +159,7 @@ private fun JdbcSqliteDriver.userTables(): Set<String> =
 private fun defaultDatabaseFile(): File =
     File(
         System.getProperty("user.home"),
-        "Library/Application Support/RhythHaus/$libraryDatabaseFileName",
+        "Library/Application Support/RhythHaus/$LIBRARY_DATABASE_FILE_NAME",
     )
 
 /** Creates the JVM database in the default application-support location. */
