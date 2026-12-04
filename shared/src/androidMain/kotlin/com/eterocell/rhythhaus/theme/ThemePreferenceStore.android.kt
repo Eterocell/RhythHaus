@@ -2,7 +2,9 @@ package com.eterocell.rhythhaus.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.emptyPreferences
 import com.eterocell.rhythhaus.library.LibraryDatabaseContext
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -18,7 +20,8 @@ private val themeDataStore by lazy {
             LibraryDatabaseContext.applicationContext.filesDir,
             ThemePreferenceFileName)
     PreferenceDataStoreFactory.createWithPath(
-        corruptionHandler = null,
+        corruptionHandler =
+            ReplaceFileCorruptionHandler { emptyPreferences() },
         migrations = emptyList(),
         scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
         produceFile = { file.toOkioPath() },

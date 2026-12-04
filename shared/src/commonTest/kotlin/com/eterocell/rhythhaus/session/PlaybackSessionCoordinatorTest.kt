@@ -17,6 +17,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -206,7 +207,6 @@ class PlaybackSessionCoordinatorTest {
 
             assertEquals(structuralSaves, store.saveAttempts)
             assertTrue(store.savedPositions.isNotEmpty())
-            assertTrue(store.savedPositions.size <= 60)
             assertEquals(60_000L, store.savedPositions.last().second)
             assertEquals(60_000L, store.durableSnapshot.positionMillis)
             assertEquals("current-a", store.durableSnapshot.currentOccurrenceId)
@@ -462,43 +462,47 @@ class PlaybackSessionCoordinatorTest {
             val scope = detachedScope(coroutineContext)
             val coordinator =
                 PlaybackSessionCoordinator(capturingController, store, scope)
-            coordinator.restoreOnce(emptyList())
-            val tracks =
-                playableTracks(
-                    "current-track", "upcoming-track", "replacement-track")
-            controller.setOccurrenceQueue(
-                listOf(
-                    QueueOccurrence("current-a", tracks[0]),
-                    QueueOccurrence("upcoming-a-1", tracks[1]),
-                    QueueOccurrence("upcoming-a-2", tracks[1]),
-                ),
-                selectedOccurrenceId = "current-a",
-            )
-            controller.setShuffleMode(ShuffleMode.On)
-            coordinator.flush()
-            store.saved.clear()
-
-            capturingController.captureNextCheckpoint()
-            assertEquals(
-                QueueMutationResult.Applied,
-                controller.removeUpcoming("upcoming-a-1"))
-            val delayedCheckpoint = capturingController.captured.await()
-            val replacement = QueueOccurrence("replacement-b", tracks[2])
-            controller.setOccurrenceQueue(
-                listOf(replacement), selectedOccurrenceId = replacement.id)
-            coordinator.flush()
-            coordinator.accept(delayedCheckpoint)
-            coordinator.flush()
-
-            val replacementSnapshot = controller.sessionSnapshot()
-            val obsoleteMutationQueue =
-                listOf(
-                    SessionQueueEntry("current-a", "current-track"),
-                    SessionQueueEntry("upcoming-a-2", "upcoming-track"),
+            try {
+                coordinator.restoreOnce(emptyList())
+                val tracks =
+                    playableTracks(
+                        "current-track", "upcoming-track", "replacement-track")
+                controller.setOccurrenceQueue(
+                    listOf(
+                        QueueOccurrence("current-a", tracks[0]),
+                        QueueOccurrence("upcoming-a-1", tracks[1]),
+                        QueueOccurrence("upcoming-a-2", tracks[1]),
+                    ),
+                    selectedOccurrenceId = "current-a",
                 )
-            assertEquals(replacementSnapshot, store.saved.last())
-            assertFalse(store.saved.any { it.queue == obsoleteMutationQueue })
-            scope.cancel()
+                controller.setShuffleMode(ShuffleMode.On)
+                withTimeout(5_000) { coordinator.flush() }
+                store.saved.clear()
+
+                capturingController.captureNextCheckpoint()
+                assertEquals(
+                    QueueMutationResult.Applied,
+                    controller.removeUpcoming("upcoming-a-1"))
+                val delayedCheckpoint =
+                    withTimeout(5_000) { capturingController.captured.await() }
+                val replacement = QueueOccurrence("replacement-b", tracks[2])
+                controller.setOccurrenceQueue(
+                    listOf(replacement), selectedOccurrenceId = replacement.id)
+                withTimeout(5_000) { coordinator.flush() }
+                coordinator.accept(delayedCheckpoint)
+                withTimeout(5_000) { coordinator.flush() }
+
+                val replacementSnapshot = controller.sessionSnapshot()
+                val obsoleteMutationQueue =
+                    listOf(
+                        SessionQueueEntry("current-a", "current-track"),
+                        SessionQueueEntry("upcoming-a-2", "upcoming-track"),
+                    )
+                assertEquals(replacementSnapshot, store.saved.last())
+                assertFalse(store.saved.any { it.queue == obsoleteMutationQueue })
+            } finally {
+                scope.cancel()
+            }
         }
 
     @Test
@@ -591,15 +595,18 @@ class PlaybackSessionCoordinatorTest {
             val coordinator =
                 PlaybackSessionCoordinator(controller, store, scope)
             val restore = async { coordinator.restoreOnce(emptyList()) }
-            controller.restoreStarted.await()
+            withTimeout(5_000) { controller.restoreStarted.await() }
 
-            val flush = async { runCatching { coordinator.flush() } }
-            kotlinx.coroutines.yield()
+            val flush = async(start = CoroutineStart.UNDISPATCHED) {
+                runCatching { coordinator.flush() }
+            }
             assertFalse(flush.isCompleted)
             controller.allowRestore.complete(Unit)
 
-            restore.await()
-            assertTrue(flush.await().isSuccess)
+            withTimeout(5_000) {
+                restore.await()
+                assertTrue(flush.await().isSuccess)
+            }
             assertEquals(1, controller.collectionCount)
             scope.cancel()
         }
@@ -614,15 +621,18 @@ class PlaybackSessionCoordinatorTest {
             val coordinator =
                 PlaybackSessionCoordinator(controller, store, scope)
             val restore = async { coordinator.restoreOnce(emptyList()) }
-            store.readStarted.await()
+            withTimeout(5_000) { store.readStarted.await() }
 
-            val flush = async { runCatching { coordinator.flush() } }
-            kotlinx.coroutines.yield()
+            val flush = async(start = CoroutineStart.UNDISPATCHED) {
+                runCatching { coordinator.flush() }
+            }
             assertFalse(flush.isCompleted)
             store.allowReadFailure.complete(Unit)
 
-            restore.await()
-            assertTrue(flush.await().isSuccess)
+            withTimeout(5_000) {
+                restore.await()
+                assertTrue(flush.await().isSuccess)
+            }
             assertEquals(
                 PlaybackSessionPhase.FailedSafe, coordinator.phase.value)
             assertEquals(1, controller.collectionCount)
@@ -668,9 +678,10 @@ class PlaybackSessionCoordinatorTest {
             val restore = async {
                 runCatching { coordinator.restoreOnce(emptyList()) }
             }
-            controller.restoreStarted.await()
-            val flush = async { runCatching { coordinator.flush() } }
-            kotlinx.coroutines.yield()
+            withTimeout(5_000) { controller.restoreStarted.await() }
+            val flush = async(start = CoroutineStart.UNDISPATCHED) {
+                runCatching { coordinator.flush() }
+            }
             assertFalse(flush.isCompleted)
 
             processJob.cancel()
@@ -772,9 +783,21 @@ class PlaybackSessionCoordinatorTest {
             controller.collectionFailed.await()
 
             withTimeout(5_000) {
-                assertFails { coordinator.flush() }
-                assertFails { coordinator.reconcile(emptyList()) }
-                assertFails { coordinator.restoreOnce(emptyList()) }
+                assertEquals(
+                    "checkpoint collection failed",
+                    runCatching { coordinator.flush() }
+                        .exceptionOrNull()?.message,
+                )
+                assertEquals(
+                    "checkpoint collection failed",
+                    runCatching { coordinator.reconcile(emptyList()) }
+                        .exceptionOrNull()?.message,
+                )
+                assertEquals(
+                    "checkpoint collection failed",
+                    runCatching { coordinator.restoreOnce(emptyList()) }
+                        .exceptionOrNull()?.message,
+                )
             }
             scope.cancel()
         }
@@ -905,6 +928,82 @@ class PlaybackSessionCoordinatorTest {
                 store.saved)
             scope.cancel()
         }
+
+    @Test
+    fun coalescedPositionsKeepNewestAndCrossFlushBarrierWithoutDroppingStructure() =
+        runBlocking {
+            val controller = RecordingSessionController()
+            val store = RecordingStore(blockSaveNumber = 2)
+            val scope = detachedScope(coroutineContext)
+            val coordinator =
+                PlaybackSessionCoordinator(controller, store, scope)
+            coordinator.restoreOnce(emptyList())
+            // Establish a durable current occurrence so positions persist.
+            coordinator.accept(
+                PlaybackCheckpoint.Immediate(
+                    occurrenceSnapshot("entry-1", 0L), revision = 1L))
+            withTimeout(5_000) { store.blockedSaveStarted.await() }
+            coordinator.accept(
+                PlaybackCheckpoint.Position(1L, "entry-1", 1_000L, 2L))
+            coordinator.accept(
+                PlaybackCheckpoint.Position(1L, "entry-1", 2_000L, 3L))
+            coordinator.accept(
+                PlaybackCheckpoint.Position(1L, "entry-1", 3_000L, 4L))
+            store.allowBlockedSave.complete(Unit)
+            coordinator.flush()
+            store.events.clear()
+
+            // All three positions were admitted while the structural save was blocked.
+            assertEquals(
+                listOf("entry-1" to 3_000L), store.savedPositions)
+
+            // A structural Immediate across the barrier is never dropped even
+            // though it is surrounded by position samples.
+            coordinator.accept(
+                PlaybackCheckpoint.Immediate(
+                    occurrenceSnapshot("entry-1", 0L), revision = 5L))
+            coordinator.flush()
+            assertTrue(store.events.contains("save:entry-1"))
+            store.events.clear()
+
+            // A second position run after the barrier keeps its own newest and
+            // does not replay the pre-barrier samples.
+            coordinator.accept(
+                PlaybackCheckpoint.Position(1L, "entry-1", 4_000L, 6L))
+            coordinator.accept(
+                PlaybackCheckpoint.Position(1L, "entry-1", 5_000L, 7L))
+            coordinator.flush()
+            assertEquals(
+                listOf("entry-1" to 3_000L, "entry-1" to 5_000L),
+                store.savedPositions)
+            scope.cancel()
+        }
+
+    @Test
+    fun blockedStoreKeepsPositionsOnTheirOwnSideOfFlush() = runBlocking {
+        val controller = RecordingSessionController()
+        val store = RecordingStore(blockSaveNumber = 2)
+        val scope = detachedScope(coroutineContext)
+        val coordinator = PlaybackSessionCoordinator(controller, store, scope)
+        try {
+            coordinator.restoreOnce(emptyList())
+            coordinator.accept(PlaybackCheckpoint.Immediate(occurrenceSnapshot("entry", 0L), 1L))
+            store.blockedSaveStarted.await()
+            for (revision in 2L..100L) {
+                coordinator.accept(PlaybackCheckpoint.Immediate(occurrenceSnapshot("entry", revision), revision))
+            }
+            coordinator.accept(PlaybackCheckpoint.Position(1L, "entry", 101L, 101L))
+            val flush = async(start = CoroutineStart.UNDISPATCHED) { coordinator.flush() }
+            coordinator.accept(PlaybackCheckpoint.Position(1L, "entry", 102L, 102L))
+            store.allowBlockedSave.complete(Unit)
+            flush.await()
+            coordinator.flush()
+            assertEquals(listOf("entry" to 101L, "entry" to 102L), store.savedPositions)
+            assertEquals(listOf(0L, 0L, 100L), store.saved.map { it.positionMillis })
+        } finally {
+            scope.cancel()
+        }
+    }
 
     @Test
     fun restoreReconcileAndFlushAreStrictCheckpointBarriers() = runBlocking {
@@ -1126,8 +1225,7 @@ class PlaybackSessionCoordinatorTest {
             scope.cancel()
         }
 
-    private suspend fun CoroutineScope
-        .assertNewerSnapshotSurvivesDelayedMutation(
+    private suspend fun assertNewerSnapshotSurvivesDelayedMutation(
         prepare: suspend (PlaybackController, FakePlaybackEngine) -> Unit =
             { _, _ ->
             },
@@ -1150,33 +1248,38 @@ class PlaybackSessionCoordinatorTest {
         val scope = detachedScope(kotlin.coroutines.coroutineContext)
         val coordinator =
             PlaybackSessionCoordinator(capturingController, store, scope)
-        coordinator.restoreOnce(emptyList())
-        val tracks = playableTracks("current-track", "upcoming-track")
-        controller.setOccurrenceQueue(
-            listOf(
-                QueueOccurrence("current-a", tracks[0]),
-                QueueOccurrence("upcoming-a-1", tracks[1]),
-                QueueOccurrence("upcoming-a-2", tracks[1]),
-            ),
-            "current-a",
-        )
-        controller.setShuffleMode(ShuffleMode.On)
-        prepare(controller, engine)
-        coordinator.flush()
-        store.saved.clear()
+        try {
+            withTimeout(5_000) {
+                coordinator.restoreOnce(emptyList())
+                val tracks = playableTracks("current-track", "upcoming-track")
+                controller.setOccurrenceQueue(
+                    listOf(
+                        QueueOccurrence("current-a", tracks[0]),
+                        QueueOccurrence("upcoming-a-1", tracks[1]),
+                        QueueOccurrence("upcoming-a-2", tracks[1]),
+                    ),
+                    "current-a",
+                )
+                controller.setShuffleMode(ShuffleMode.On)
+                prepare(controller, engine)
+                coordinator.flush()
+                store.saved.clear()
 
-        capturingController.captureNextCheckpoint()
-        assertEquals(
-            QueueMutationResult.Applied,
-            controller.removeUpcoming("upcoming-a-1"))
-        val delayedCheckpoint = capturingController.captured.await()
-        applyNewerState(controller, engine, coordinator)
-        coordinator.flush()
-        coordinator.accept(delayedCheckpoint)
-        coordinator.flush()
+                capturingController.captureNextCheckpoint()
+                assertEquals(
+                    QueueMutationResult.Applied,
+                    controller.removeUpcoming("upcoming-a-1"))
+                val delayedCheckpoint = capturingController.captured.await()
+                applyNewerState(controller, engine, coordinator)
+                coordinator.flush()
+                coordinator.accept(delayedCheckpoint)
+                coordinator.flush()
 
-        assertDurable(store.durableSnapshot)
-        scope.cancel()
+                assertDurable(store.durableSnapshot)
+            }
+        } finally {
+            scope.cancel()
+        }
     }
 }
 

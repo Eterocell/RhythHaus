@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okio.Path.Companion.toOkioPath
 
@@ -20,8 +21,8 @@ class GaplessPreferenceOwnerJvmTest {
         val root = Files.createTempDirectory("gapless-preferences").toFile()
         val firstJob = SupervisorJob()
         try {
-            val first =
-                DataStoreGaplessPreferenceStore(
+            try {
+                val dataStore =
                     PreferenceDataStoreFactory.createWithPath(
                         corruptionHandler =
                             ReplaceFileCorruptionHandler { emptyPreferences() },
@@ -30,11 +31,14 @@ class GaplessPreferenceOwnerJvmTest {
                         produceFile = {
                             root.resolve("gapless.preferences_pb").toOkioPath()
                         },
-                    ),
-                )
-            assertEquals(GaplessPlaybackMode.Off, first.readMode())
-            first.setMode(GaplessPlaybackMode.On)
-            firstJob.cancelAndJoin()
+                    )
+                assertEquals(emptyPreferences(), dataStore.data.first())
+                val first = DataStoreGaplessPreferenceStore(dataStore)
+                assertEquals(GaplessPlaybackMode.Off, first.readMode())
+                first.setMode(GaplessPlaybackMode.On)
+            } finally {
+                firstJob.cancelAndJoin()
+            }
 
             val reopenedJob = SupervisorJob()
             try {
@@ -68,7 +72,9 @@ class GaplessPreferenceOwnerJvmTest {
                 reopenedJob.cancelAndJoin()
             }
         } finally {
-            root.deleteRecursively()
+            check(root.deleteRecursively()) {
+                "Could not delete preference fixture: $root"
+            }
         }
     }
 }

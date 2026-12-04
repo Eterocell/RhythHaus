@@ -17,6 +17,7 @@ import com.eterocell.rhythhaus.AppOnboardingGate
 import com.eterocell.rhythhaus.library.ui.OnboardingLaunchMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class AppOnboardingLifecycleJvmTest {
@@ -25,9 +26,15 @@ class AppOnboardingLifecycleJvmTest {
     fun loadingShowsOnlyGateWhileSiblingStartupContinues() = runComposeUiTest {
         val store = FakeOnboardingPreferenceStore(OnboardingEligibility.Loading)
         var startupRuns = 0
+        var startupCompleted = false
+        val continueStartup = CompletableDeferred<Unit>()
 
         setContent {
-            LaunchedEffect(Unit) { startupRuns++ }
+            LaunchedEffect(Unit) {
+                startupRuns++
+                continueStartup.await()
+                startupCompleted = true
+            }
             TestOnboardingGate(store)
         }
         waitForIdle()
@@ -36,6 +43,10 @@ class AppOnboardingLifecycleJvmTest {
         onNodeWithTag(LoadingTag).assertExists()
         onAllNodesWithTag(FirstRunTag).assertCountEquals(0)
         onAllNodesWithTag(HomeTag).assertCountEquals(0)
+        runOnIdle { continueStartup.complete(Unit) }
+        waitForIdle()
+        assertEquals(true, startupCompleted)
+        onNodeWithTag(LoadingTag).assertExists()
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -43,17 +54,21 @@ class AppOnboardingLifecycleJvmTest {
     fun requiredAndCompletedEligibilitySelectFirstRunAndHome() =
         runComposeUiTest {
             val store =
-                FakeOnboardingPreferenceStore(OnboardingEligibility.Required)
+                FakeOnboardingPreferenceStore(OnboardingEligibility.Loading)
             setContent { TestOnboardingGate(store) }
 
+            onNodeWithTag(LoadingTag).assertExists()
+            runOnIdle { store.eligibility.value = OnboardingEligibility.Required }
             onNodeWithTag(FirstRunTag).assertExists()
             onAllNodesWithTag(HomeTag).assertCountEquals(0)
+            onAllNodesWithTag(ReviewTag).assertCountEquals(0)
 
-            store.eligibility.value = OnboardingEligibility.Completed
+            runOnIdle { store.eligibility.value = OnboardingEligibility.Completed }
             waitForIdle()
 
             onNodeWithTag(HomeTag).assertExists()
             onAllNodesWithTag(FirstRunTag).assertCountEquals(0)
+            onAllNodesWithTag(ReviewTag).assertCountEquals(0)
         }
 
     @OptIn(ExperimentalTestApi::class)
@@ -114,6 +129,7 @@ class AppOnboardingLifecycleJvmTest {
         private const val LoadingTag = "app-onboarding-loading"
         private const val FirstRunTag = "app-onboarding-first-run"
         private const val HomeTag = "app-onboarding-home"
+        private const val ReviewTag = "app-onboarding-review"
         private const val ErrorTag = "app-onboarding-error"
 
         @androidx.compose.runtime.Composable
@@ -123,11 +139,10 @@ class AppOnboardingLifecycleJvmTest {
                 loadingContent = { Box(Modifier.testTag(LoadingTag)) },
             ) { state ->
                 val tag =
-                    if (state.initialOnboarding ==
-                        OnboardingLaunchMode.FirstRun) {
-                        FirstRunTag
-                    } else {
-                        HomeTag
+                    when (state.initialOnboarding) {
+                        OnboardingLaunchMode.FirstRun -> FirstRunTag
+                        OnboardingLaunchMode.Review -> ReviewTag
+                        null -> HomeTag
                     }
                 Box(
                     Modifier.size(48.dp).testTag(tag).clickable {

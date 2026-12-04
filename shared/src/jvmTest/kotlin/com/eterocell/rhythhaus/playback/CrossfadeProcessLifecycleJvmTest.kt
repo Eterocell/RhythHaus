@@ -3,6 +3,7 @@ package com.eterocell.rhythhaus.playback
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.CrossfadeDuration
 import com.eterocell.rhythhaus.CrossfadePlaybackEngine
@@ -37,6 +38,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -80,6 +82,7 @@ class CrossfadeProcessLifecycleJvmTest {
                             single<CrossfadePreferenceStore> { store }
                             single<PlaybackSessionStore> { EmptySessionStore }
                         },
+                        isolatedLifecyclePreferenceModule(),
                     )
                 }
                 try {
@@ -113,9 +116,9 @@ class CrossfadeProcessLifecycleJvmTest {
                         }
                     request.cancel()
                     allowReturn.complete(Unit)
+                    withTimeout(5_000) { request.join() }
                     assertFailsWith<CancellationException> { request.await() }
-                    request.join()
-                    restoring.await()
+                    withTimeout(5_000) { restoring.await() }
 
                     assertEquals(
                         CrossfadeDuration.Seconds5,
@@ -202,6 +205,7 @@ class CrossfadeProcessLifecycleJvmTest {
                                 }
                             }
                         },
+                        isolatedLifecyclePreferenceModule(),
                     )
                 }
                 try {
@@ -235,7 +239,7 @@ class CrossfadeProcessLifecycleJvmTest {
                     assertTransportNotAdmitted(controller, engine)
 
                     allowCrossfade.complete(Unit)
-                    startup.await()
+                    withTimeout(5_000) { startup.await() }
                     assertEquals(1, sessionReads)
                     assertTrue(engine.transportEnabled)
                     assertEquals(
@@ -379,7 +383,11 @@ class CrossfadeProcessLifecycleJvmTest {
             return LoadedPlayback(generation, track.durationMillis)
         }
 
-        override fun startIncoming(playbackRunId: Long) {
+        override fun startIncoming(
+            playbackRunId: Long,
+            incomingGeneration: Long,
+        ) {
+            check(incomingGeneration == preparedGeneration)
             generation = preparedGeneration
             incomingPlaying = true
             listener?.onPlaybackStatus(generation, PlaybackStatus.Playing)
@@ -387,8 +395,10 @@ class CrossfadeProcessLifecycleJvmTest {
             incomingStarted.complete(Unit)
         }
 
-        override fun startIncomingGapless(playbackRunId: Long) =
-            startIncoming(playbackRunId)
+        override fun startIncomingGapless(
+            playbackRunId: Long,
+            incomingGeneration: Long,
+        ) = startIncoming(playbackRunId, incomingGeneration)
 
         override fun play(playbackRunId: Long) {
             outgoingPlaying = true
@@ -455,4 +465,21 @@ class CrossfadeProcessLifecycleJvmTest {
             stop()
         }
     }
+}
+
+internal fun isolatedLifecyclePreferenceModule() = module {
+    single<GaplessPreferenceStore> {
+        DataStoreGaplessPreferenceStore(InMemoryLifecycleDataStore())
+    }
+    single<AutomaticResumePreferenceStore> {
+        DataStoreAutomaticResumePreferenceStore(InMemoryLifecycleDataStore())
+    }
+}
+
+private class InMemoryLifecycleDataStore : DataStore<Preferences> {
+    override val data = MutableStateFlow<Preferences>(emptyPreferences())
+
+    override suspend fun updateData(
+        transform: suspend (Preferences) -> Preferences
+    ): Preferences = transform(data.value).also { data.value = it }
 }

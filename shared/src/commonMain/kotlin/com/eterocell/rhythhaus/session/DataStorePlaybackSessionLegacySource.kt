@@ -2,11 +2,17 @@ package com.eterocell.rhythhaus.session
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.PreferencesSerializer
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.eterocell.rhythhaus.RepeatMode
 import com.eterocell.rhythhaus.ShuffleMode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import okio.FileSystem
+import okio.Path
 
 private val QueueIdsPreferenceKey = stringPreferencesKey("queue_ids")
 private val CurrentIdPreferenceKey = stringPreferencesKey("current_id")
@@ -26,10 +32,33 @@ private val ShuffleModePreferenceKey = stringPreferencesKey("shuffle_mode")
  * committed.
  */
 internal class DataStorePlaybackSessionLegacySource(
-    private val dataStore: DataStore<Preferences>,
+    private val readPreferences: suspend () -> Preferences,
 ) : PlaybackSessionLegacySnapshotSource {
+    constructor(dataStore: DataStore<Preferences>) : this({
+        dataStore.data.first()
+    })
+
+    constructor(
+        file: () -> Path,
+        dispatcher: CoroutineDispatcher,
+    ) : this({
+            withContext(dispatcher) {
+                FileSystem.SYSTEM.read(file()) {
+                    PreferencesSerializer.readFrom(this)
+                }
+            }
+        })
+
     override suspend fun read(): PlaybackSessionSnapshot =
-        decodeSnapshot(dataStore.data.first())
+        try {
+            decodeSnapshot(readPreferences())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // A corrupt or unreadable legacy file must not abort the one-time
+            // import: treat it as "nothing to migrate".
+            PlaybackSessionSnapshot()
+        }
 
     private fun decodeSnapshot(
         preferences: Preferences

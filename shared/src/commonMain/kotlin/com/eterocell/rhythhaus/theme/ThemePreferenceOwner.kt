@@ -55,26 +55,19 @@ internal class ThemePreferenceOwner(
     }
 
     private suspend fun persistLocked(action: Action) {
-        val previousFailedAction = failedAction
         withContext(NonCancellable) {
-            failedAction = null
             mutableState.value = ThemePreferenceWriteState(isBusy = true)
             try {
                 action.persist(store)
+                failedAction = null
             } catch (cancelled: CancellationException) {
-                failedAction = previousFailedAction
-                mutableState.value =
-                    ThemePreferenceWriteState(
-                        saveFailed = previousFailedAction != null,
-                    )
                 throw cancelled
             } catch (_: Exception) {
                 failedAction = action
+            } finally {
                 mutableState.value =
-                    ThemePreferenceWriteState(saveFailed = true)
-                return@withContext
+                    ThemePreferenceWriteState(saveFailed = failedAction != null)
             }
-            mutableState.value = ThemePreferenceWriteState()
         }
     }
 

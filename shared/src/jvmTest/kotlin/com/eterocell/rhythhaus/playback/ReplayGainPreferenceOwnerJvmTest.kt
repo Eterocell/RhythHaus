@@ -28,6 +28,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okio.Path.Companion.toOkioPath
@@ -73,6 +74,9 @@ class ReplayGainPreferenceOwnerJvmTest {
                         ReplayGainMode.Album, owner.state.value.selectedMode)
                     assertEquals(
                         ReplayGainMode.Album, store.selectedMode.first())
+                    assertEquals(
+                        listOf(ReplayGainMode.Track, ReplayGainMode.Album),
+                        applied)
                 } finally {
                     controller.release()
                 }
@@ -87,43 +91,47 @@ class ReplayGainPreferenceOwnerJvmTest {
                 val store = DataStoreReplayGainPreferenceStore(controlled)
                 val applied = mutableListOf<ReplayGainMode>()
                 val owner = ReplayGainPreferenceOwner(store, applied::add)
-                owner.restore()
-                val first =
-                    async(start = CoroutineStart.UNDISPATCHED) {
-                        owner.select(ReplayGainMode.Track)
-                    }
-                controlled.entered.receive()
-                val second =
-                    async(start = CoroutineStart.UNDISPATCHED) {
-                        owner.select(ReplayGainMode.Album)
-                    }
-                assertEquals(ReplayGainMode.Off, owner.state.value.selectedMode)
-                assertTrue(owner.state.value.isBusy)
-                assertEquals(ReplayGainMode.Off, store.selectedMode.first())
-                assertEquals(listOf(ReplayGainMode.Off), applied)
-                assertTrue(controlled.entered.tryReceive().isFailure)
+                try {
+                    owner.restore()
+                    val first =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            owner.select(ReplayGainMode.Track)
+                        }
+                    withTimeout(5_000) { controlled.entered.receive() }
+                    val second =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            owner.select(ReplayGainMode.Album)
+                        }
+                    assertEquals(ReplayGainMode.Off, owner.state.value.selectedMode)
+                    assertTrue(owner.state.value.isBusy)
+                    assertEquals(ReplayGainMode.Off, store.selectedMode.first())
+                    assertEquals(listOf(ReplayGainMode.Off), applied)
+                    assertTrue(controlled.entered.tryReceive().isFailure)
 
-                controlled.permits.send(Unit)
-                first.await()
-                controlled.entered.receive()
-                assertEquals(
-                    ReplayGainMode.Track, owner.state.value.selectedMode)
-                assertEquals(ReplayGainMode.Track, store.selectedMode.first())
-                assertEquals(
-                    listOf(ReplayGainMode.Off, ReplayGainMode.Track), applied)
-                controlled.permits.send(Unit)
-                second.await()
+                    controlled.permits.send(Unit)
+                    withTimeout(5_000) { first.await() }
+                    withTimeout(5_000) { controlled.entered.receive() }
+                    assertEquals(
+                        ReplayGainMode.Track, owner.state.value.selectedMode)
+                    assertEquals(ReplayGainMode.Track, store.selectedMode.first())
+                    assertEquals(
+                        listOf(ReplayGainMode.Off, ReplayGainMode.Track), applied)
+                    controlled.permits.send(Unit)
+                    withTimeout(5_000) { second.await() }
 
-                assertEquals(
-                    ReplayGainMode.Album, owner.state.value.selectedMode)
-                assertEquals(ReplayGainMode.Album, store.selectedMode.first())
-                assertEquals(
-                    listOf(
-                        ReplayGainMode.Off,
-                        ReplayGainMode.Track,
-                        ReplayGainMode.Album),
-                    applied)
-                assertFalse(owner.state.value.isBusy)
+                    assertEquals(
+                        ReplayGainMode.Album, owner.state.value.selectedMode)
+                    assertEquals(ReplayGainMode.Album, store.selectedMode.first())
+                    assertEquals(
+                        listOf(
+                            ReplayGainMode.Off,
+                            ReplayGainMode.Track,
+                            ReplayGainMode.Album),
+                        applied)
+                    assertFalse(owner.state.value.isBusy)
+                } finally {
+                    controlled.permits.close()
+                }
             }
         }
 
@@ -148,10 +156,14 @@ class ReplayGainPreferenceOwnerJvmTest {
                     }
                 val engine = ObservedEngine()
                 val controller = PlaybackController(engine)
+                val applied = mutableListOf<ReplayGainMode>()
                 val owner =
                     ReplayGainPreferenceOwner(
                         DataStoreReplayGainPreferenceStore(delayed),
-                        controller::setReplayGainMode)
+                    ) { mode ->
+                        applied += mode
+                        controller.setReplayGainMode(mode)
+                    }
                 try {
                     controller.setQueue(listOf(taggedTrack()), "tagged")
                     owner.restore()
@@ -159,7 +171,7 @@ class ReplayGainPreferenceOwnerJvmTest {
                         async(start = CoroutineStart.UNDISPATCHED) {
                             owner.select(ReplayGainMode.Album)
                         }
-                    committed.await()
+                    withTimeout(5_000) { committed.await() }
                     assertEquals(
                         ReplayGainMode.Album,
                         DataStoreReplayGainPreferenceStore(dataStore)
@@ -170,13 +182,16 @@ class ReplayGainPreferenceOwnerJvmTest {
                     request.cancel()
                     allowReturn.complete(Unit)
 
+                    withTimeout(5_000) { request.join() }
                     assertFailsWith<CancellationException> { request.await() }
-                    request.join()
                     engine.awaitGain(0.25118864f)
                     assertEquals(
                         ReplayGainMode.Album, owner.state.value.selectedMode)
                     assertFalse(owner.state.value.isBusy)
                     assertFalse(owner.state.value.saveFailed)
+                    assertEquals(
+                        listOf(ReplayGainMode.Off, ReplayGainMode.Album),
+                        applied)
                     assertEquals(0.25118864f, engine.currentGain, 0.000001f)
                 } finally {
                     allowReturn.complete(Unit)
@@ -192,26 +207,30 @@ class ReplayGainPreferenceOwnerJvmTest {
             val store = DataStoreReplayGainPreferenceStore(controlled)
             val applied = mutableListOf<ReplayGainMode>()
             val owner = ReplayGainPreferenceOwner(store, applied::add)
-            owner.restore()
-            val first =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    owner.select(ReplayGainMode.Track)
-                }
-            controlled.entered.receive()
-            val queued =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    owner.select(ReplayGainMode.Album)
-                }
-            queued.cancelAndJoin()
-            controlled.permits.send(Unit)
-            first.await()
+            try {
+                owner.restore()
+                val first =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        owner.select(ReplayGainMode.Track)
+                    }
+                withTimeout(5_000) { controlled.entered.receive() }
+                val queued =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        owner.select(ReplayGainMode.Album)
+                    }
+                withTimeout(5_000) { queued.cancelAndJoin() }
+                controlled.permits.send(Unit)
+                withTimeout(5_000) { first.await() }
 
-            assertEquals(ReplayGainMode.Track, store.selectedMode.first())
-            assertEquals(ReplayGainMode.Track, owner.state.value.selectedMode)
-            assertEquals(
-                listOf(ReplayGainMode.Off, ReplayGainMode.Track), applied)
-            assertTrue(controlled.entered.tryReceive().isFailure)
-            assertFalse(owner.state.value.isBusy)
+                assertEquals(ReplayGainMode.Track, store.selectedMode.first())
+                assertEquals(ReplayGainMode.Track, owner.state.value.selectedMode)
+                assertEquals(
+                    listOf(ReplayGainMode.Off, ReplayGainMode.Track), applied)
+                assertTrue(controlled.entered.tryReceive().isFailure)
+                assertFalse(owner.state.value.isBusy)
+            } finally {
+                controlled.permits.close()
+            }
         }
     }
 
@@ -233,6 +252,48 @@ class ReplayGainPreferenceOwnerJvmTest {
                     listOf(ReplayGainMode.Track, ReplayGainMode.Album), applied)
             }
         }
+
+    @Test
+    fun cancellingStalledStartupRestoreReleasesThePreferenceOwner() =
+        assertCancelledInitialReadDoesNotWrite { restore() }
+
+    @Test
+    fun cancellingSelectionDuringInitialReadDoesNotPersistIt() =
+        assertCancelledInitialReadDoesNotWrite { select(ReplayGainMode.Album) }
+
+    private fun assertCancelledInitialReadDoesNotWrite(
+        operation: suspend ReplayGainPreferenceOwner.() -> Unit,
+    ) = runBlocking {
+        withPreferences { preferences ->
+            val durableStore = DataStoreReplayGainPreferenceStore(preferences)
+            durableStore.setSelectedMode(ReplayGainMode.Track)
+            val readStarted = CompletableDeferred<Unit>()
+            val releaseRead = CompletableDeferred<Unit>()
+            val gatedPreferences = object : DataStore<Preferences> by preferences {
+                override val data = flow {
+                    readStarted.complete(Unit)
+                    releaseRead.await()
+                    emit(preferences.data.first())
+                }
+            }
+            val applied = mutableListOf<ReplayGainMode>()
+            val owner = ReplayGainPreferenceOwner(
+                DataStoreReplayGainPreferenceStore(gatedPreferences), applied::add)
+            val pending = async { owner.operation() }
+            try {
+                withTimeout(5_000) { readStarted.await() }
+                withTimeout(1_000) { pending.cancelAndJoin() }
+                assertFalse(owner.state.value.isBusy)
+                assertTrue(applied.isEmpty())
+                assertEquals(ReplayGainMode.Track, durableStore.selectedMode.first())
+            } finally {
+                releaseRead.complete(Unit)
+            }
+            withTimeout(5_000) { owner.select(ReplayGainMode.Off) }
+            assertEquals(ReplayGainMode.Off, durableStore.selectedMode.first())
+            assertEquals(listOf(ReplayGainMode.Track, ReplayGainMode.Off), applied)
+        }
+    }
 
     private fun taggedTrack(): PlayableTrack =
         PlayableTrack(
@@ -261,14 +322,16 @@ class ReplayGainPreferenceOwnerJvmTest {
                 ))
         } finally {
             job.cancelAndJoin()
-            root.deleteRecursively()
+            check(root.deleteRecursively()) {
+                "Could not delete preference fixture: $root"
+            }
         }
     }
 
     private class FailingWritesDataStore(
         private val delegate: DataStore<Preferences>
     ) : DataStore<Preferences> {
-        var failWrites = false
+        @Volatile var failWrites = false
         override val data: Flow<Preferences> = delegate.data
 
         override suspend fun updateData(

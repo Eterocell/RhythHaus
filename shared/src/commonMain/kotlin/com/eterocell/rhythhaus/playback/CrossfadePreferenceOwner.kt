@@ -49,14 +49,30 @@ public class CrossfadePreferenceOwner(
      * Restores once; a late startup call cannot overwrite a newer selection.
      */
     public suspend fun restore() {
-        gate.withLock {
-            withContext(NonCancellable) {
-                try {
-                    restoreLocked()
-                } finally {
-                    mutableState.value = mutableState.value.copy(isBusy = false)
+        var admitted = false
+        try {
+            gate.withLock {
+                admitted = true
+                withContext(NonCancellable) {
+                    try {
+                        // A restore re-presents the accepted state, so a stale
+                        // save failure from an earlier session is cleared.
+                        restoreLocked()
+                        mutableState.value =
+                            mutableState.value.copy(saveFailed = false)
+                    } finally {
+                        mutableState.value =
+                            mutableState.value.copy(isBusy = false)
+                    }
                 }
             }
+        } catch (failure: CancellationException) {
+            // Cancelled while waiting for admission: the busy default must not
+            // latch, or Settings input stays disabled forever.
+            if (!admitted) {
+                mutableState.value = mutableState.value.copy(isBusy = false)
+            }
+            throw failure
         }
         currentCoroutineContext().ensureActive()
     }
@@ -94,20 +110,24 @@ public class CrossfadePreferenceOwner(
         if (restored) return
         val duration =
             try {
-                store.readDuration()
+                // Mark the restore complete only on a successful read: a
+                // transient store failure must not make the fallback permanent
+                // for the whole process, dropping the persisted preference.
+                store.readDuration().also { restored = true }
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
                 CrossfadeDuration.Off
             }
         publishLocked(duration)
-        restored = true
     }
 
     private fun publishLocked(duration: CrossfadeDuration) {
-        applyDuration(duration)
+        // Commit the durably accepted value to state before the external
+        // callback runs: the callback is caller-supplied and may throw, and a
+        // throw must not leave state disagreeing with the store.
         mutableState.value =
-            mutableState.value.copy(
-                selectedDuration = duration, saveFailed = false)
+            mutableState.value.copy(selectedDuration = duration, saveFailed = false)
+        applyDuration(duration)
     }
 }

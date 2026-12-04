@@ -33,20 +33,13 @@ internal class DataStoreAutomaticResumePreferenceStore(
     override val selectedPolicy: StateFlow<AutomaticResumePolicy> =
         mutablePolicy.asStateFlow()
 
-    override suspend fun readPolicy(): AutomaticResumePolicy = gate.withLock {
+    override suspend fun readPolicy(): AutomaticResumePolicy {
+        // Reads are not serialized by [gate]: holding it across the DataStore
+        // read would block writers and can deadlock against the write actor.
         val policy =
             try {
-                when (dataStore.data
-                    .first()
-                    .asMap()
-                    .entries
-                    .firstOrNull {
-                        it.key.name == AutomaticResumePolicyPreferenceKey.name
-                    }
-                    ?.value as? String) {
+                when (dataStore.data.first()[AutomaticResumePolicyPreferenceKey]) {
                     "never" -> AutomaticResumePolicy.Never
-                    "follow-system" ->
-                        AutomaticResumePolicy.FollowSystemRecommendation
                     else -> AutomaticResumePolicy.FollowSystemRecommendation
                 }
             } catch (failure: CancellationException) {
@@ -55,7 +48,7 @@ internal class DataStoreAutomaticResumePreferenceStore(
                 AutomaticResumePolicy.FollowSystemRecommendation
             }
         mutablePolicy.value = policy
-        policy
+        return policy
     }
 
     override suspend fun setPolicy(policy: AutomaticResumePolicy) {

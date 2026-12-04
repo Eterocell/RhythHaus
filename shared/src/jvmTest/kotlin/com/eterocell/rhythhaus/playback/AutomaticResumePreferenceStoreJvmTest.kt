@@ -25,6 +25,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okio.Path.Companion.toOkioPath
 
 class AutomaticResumePreferenceStoreJvmTest {
@@ -134,10 +135,45 @@ class AutomaticResumePreferenceStoreJvmTest {
     }
 
     @Test
+    fun ownerPublishesDurablePolicyBeforeApplyingRuntimeCallback() = runBlocking {
+        var persisted = AutomaticResumePolicy.FollowSystemRecommendation
+        val store =
+            object : AutomaticResumePreferenceStore {
+                override val selectedPolicy =
+                    kotlinx.coroutines.flow.MutableStateFlow(persisted)
+
+                override suspend fun readPolicy() = persisted
+
+                override suspend fun setPolicy(policy: AutomaticResumePolicy) {
+                    persisted = policy
+                    selectedPolicy.value = policy
+                }
+            }
+        var failApplication = false
+        val owner =
+            AutomaticResumePreferenceOwner(store) { policy ->
+                if (failApplication && policy == AutomaticResumePolicy.Never) {
+                    error("playback engine unavailable")
+                }
+            }
+        owner.restore()
+        failApplication = true
+
+        assertFailsWith<IllegalStateException> {
+            owner.select(AutomaticResumePolicy.Never)
+        }
+
+        assertEquals(AutomaticResumePolicy.Never, persisted)
+        assertEquals(AutomaticResumePolicy.Never, owner.state.value.selectedPolicy)
+        assertFalse(owner.state.value.isBusy)
+    }
+
+    @Test
     fun cancellationAfterDurableCommitPublishesBeforePropagating() =
         runBlocking {
             withPreferenceFile { file ->
-                val dataStore = preferences(file, SupervisorJob())
+                val job = SupervisorJob()
+                val dataStore = preferences(file, job)
                 val committed = CompletableDeferred<Unit>()
                 val release = CompletableDeferred<Unit>()
                 val delayed =
@@ -162,7 +198,7 @@ class AutomaticResumePreferenceStoreJvmTest {
                         async(start = CoroutineStart.UNDISPATCHED) {
                             owner.select(AutomaticResumePolicy.Never)
                         }
-                    committed.await()
+                    withTimeout(5_000) { committed.await() }
                     assertEquals(
                         AutomaticResumePolicy.FollowSystemRecommendation,
                         owner.state.value.selectedPolicy)
@@ -176,6 +212,7 @@ class AutomaticResumePreferenceStoreJvmTest {
                         AutomaticResumePolicy.Never, store.readPolicy())
                 } finally {
                     release.complete(Unit)
+                    job.cancelAndJoin()
                 }
             }
         }
@@ -185,7 +222,9 @@ class AutomaticResumePreferenceStoreJvmTest {
         try {
             block(directory.resolve("automatic_resume.preferences_pb"))
         } finally {
-            directory.deleteRecursively()
+            check(directory.deleteRecursively()) {
+                "Could not delete preference fixture: $directory"
+            }
         }
     }
 

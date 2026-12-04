@@ -23,6 +23,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import okio.Path.Companion.toOkioPath
 
@@ -63,7 +64,7 @@ class ReplayGainPreferenceStoreJvmTest {
     @Test
     fun readFailureDefaultsOffAndFailedWriteDoesNotPublishRequestedMode() =
         runBlocking {
-            val dataStore =
+            val readFailure =
                 object : DataStore<Preferences> {
                     override val data: Flow<Preferences> = flow {
                         throw IOException("unreadable")
@@ -73,17 +74,35 @@ class ReplayGainPreferenceStoreJvmTest {
                         transform: suspend (Preferences) -> Preferences
                     ): Preferences = throw IOException("not writable")
                 }
-            val store = DataStoreReplayGainPreferenceStore(dataStore)
+            assertEquals(
+                ReplayGainMode.Off,
+                DataStoreReplayGainPreferenceStore(readFailure)
+                    .selectedMode
+                    .first())
+
+            val writeFailure =
+                object : DataStore<Preferences> {
+                    override val data: Flow<Preferences> =
+                        flowOf(emptyPreferences())
+
+                    override suspend fun updateData(
+                        transform: suspend (Preferences) -> Preferences
+                    ): Preferences = throw IOException("not writable")
+                }
+            val store = DataStoreReplayGainPreferenceStore(writeFailure)
             assertEquals(ReplayGainMode.Off, store.selectedMode.first())
             assertFailsWith<IOException> {
                 store.setSelectedMode(ReplayGainMode.Track)
             }
-            assertEquals(ReplayGainMode.Off, store.selectedMode.first())
+            assertEquals(
+                ReplayGainMode.Off,
+                store.selectedMode.first(),
+                "a rejected write must not publish the requested mode")
         }
 
     @Test
     fun invalidSerializedModeAndWrongPreferenceTypeDefaultOff() = runBlocking {
-        withPreferences { dataStore, _ ->
+        withPreferences { dataStore ->
             val store = DataStoreReplayGainPreferenceStore(dataStore)
             dataStore.edit {
                 it[stringPreferencesKey("replaygain_mode")] = "loud"
@@ -179,14 +198,12 @@ class ReplayGainPreferenceStoreJvmTest {
         )
 
     private suspend fun withPreferences(
-        block: suspend (DataStore<Preferences>, File) -> Unit
+        block: suspend (DataStore<Preferences>) -> Unit
     ) {
         val root = Files.createTempDirectory("replaygain-preferences").toFile()
         val job = SupervisorJob()
         try {
-            block(
-                preferences(root.resolve("replaygain.preferences_pb"), job),
-                root)
+            block(preferences(root.resolve("replaygain.preferences_pb"), job))
         } finally {
             job.cancelAndJoin()
             root.deleteRecursively()

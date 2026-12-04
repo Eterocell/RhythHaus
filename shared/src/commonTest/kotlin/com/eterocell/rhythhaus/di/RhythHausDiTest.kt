@@ -28,6 +28,7 @@ import com.eterocell.rhythhaus.session.PlaybackSessionStore
 import com.eterocell.rhythhaus.session.RevisionedPlaybackSessionSnapshot
 import com.eterocell.rhythhaus.taglib.TagLibReader
 import com.eterocell.rhythhaus.taglib.TagReadResult
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -46,11 +47,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 
 class RhythHausDiTest {
+    @BeforeTest
+    fun preparePlatformBindings() = prepareDiTestPlatform()
+
     @Test
     fun sharedCompositionResolvesSqlDelightRepositoriesAsSingletons() {
         stopKoin()
@@ -127,8 +132,29 @@ class RhythHausDiTest {
     @Test
     fun concurrentAndRepeatedRestoreOnceInvocationsRunOneCoordinatorRestore() =
         runBlocking {
-            val controller = CountingRestoreController()
-            val processScope = detachedScope(coroutineContext)
+            withRestoreScope { processScope ->
+                val controller = CountingRestoreController()
+                val lifecycle =
+                    PlaybackProcessLifecycle(
+                        coordinator =
+                            PlaybackSessionCoordinator(
+                                controller, EmptySessionStore, processScope),
+                        processScope = processScope,
+                    )
+
+                coroutineScope {
+                    repeat(20) { launch { lifecycle.restoreOnce(emptyList()) } }
+                }
+                lifecycle.restoreOnce(emptyList())
+
+                assertEquals(1, controller.restoreCount)
+            }
+        }
+
+    @Test
+    fun cancelledFirstWaiterDoesNotReplaceSharedRestoreAttempt() = runBlocking {
+        withRestoreScope { processScope ->
+            val controller = CountingRestoreController(blockRestore = true)
             val lifecycle =
                 PlaybackProcessLifecycle(
                     coordinator =
@@ -137,89 +163,69 @@ class RhythHausDiTest {
                     processScope = processScope,
                 )
 
-            coroutineScope {
-                repeat(20) { launch { lifecycle.restoreOnce(emptyList()) } }
-            }
-            lifecycle.restoreOnce(emptyList())
+            val first = launch { lifecycle.restoreOnce(emptyList()) }
+            controller.restoreStarted.await()
+            first.cancelAndJoin()
+
+            val second = async { lifecycle.restoreOnce(emptyList()) }
+            controller.allowRestore.complete(Unit)
+            second.await()
 
             assertEquals(1, controller.restoreCount)
-            processScope.cancel()
         }
-
-    @Test
-    fun cancelledFirstWaiterDoesNotReplaceSharedRestoreAttempt() = runBlocking {
-        val controller = CountingRestoreController(blockRestore = true)
-        val processScope = detachedScope(coroutineContext)
-        val lifecycle =
-            PlaybackProcessLifecycle(
-                coordinator =
-                    PlaybackSessionCoordinator(
-                        controller, EmptySessionStore, processScope),
-                processScope = processScope,
-            )
-
-        val first = launch { lifecycle.restoreOnce(emptyList()) }
-        controller.restoreStarted.await()
-        first.cancelAndJoin()
-
-        val second = async { lifecycle.restoreOnce(emptyList()) }
-        controller.allowRestore.complete(Unit)
-        second.await()
-
-        assertEquals(1, controller.restoreCount)
-        processScope.cancel()
     }
 
     @Test
     fun failedSharedRestoreIsRetainedAndObservedByLaterCallers() = runBlocking {
-        var restoreCount = 0
-        val processScope = detachedScope(coroutineContext)
-        val lifecycle =
-            PlaybackProcessLifecycle(
-                restoreAction = {
-                    restoreCount++
-                    throw IllegalStateException("restore failed")
-                },
-                processScope = processScope,
-            )
+        withRestoreScope { processScope ->
+            var restoreCount = 0
+            val lifecycle =
+                PlaybackProcessLifecycle(
+                    restoreAction = {
+                        restoreCount++
+                        throw IllegalStateException("restore failed")
+                    },
+                    processScope = processScope,
+                )
 
-        assertFailsWith<IllegalStateException> {
-            lifecycle.restoreOnce(emptyList())
+            assertFailsWith<IllegalStateException> {
+                lifecycle.restoreOnce(emptyList())
+            }
+            assertFailsWith<IllegalStateException> {
+                lifecycle.restoreOnce(emptyList())
+            }
+            assertEquals(1, restoreCount)
         }
-        assertFailsWith<IllegalStateException> {
-            lifecycle.restoreOnce(emptyList())
-        }
-        assertEquals(1, restoreCount)
-        processScope.cancel()
     }
 
     @Test
     fun processScopeCancellationTerminatesSharedRestoreAndLaterCallerDoesNotHang() =
         runBlocking {
-            val controller = CountingRestoreController(blockRestore = true)
-            val processScope = detachedScope(coroutineContext)
-            val lifecycle =
-                PlaybackProcessLifecycle(
-                    coordinator =
-                        PlaybackSessionCoordinator(
-                            controller, EmptySessionStore, processScope),
-                    processScope = processScope,
-                )
+            withRestoreScope { processScope ->
+                val controller = CountingRestoreController(blockRestore = true)
+                val lifecycle =
+                    PlaybackProcessLifecycle(
+                        coordinator =
+                            PlaybackSessionCoordinator(
+                                controller, EmptySessionStore, processScope),
+                        processScope = processScope,
+                    )
 
-            val first = async {
-                runCatching { lifecycle.restoreOnce(emptyList()) }
-                    .exceptionOrNull()
-            }
-            controller.restoreStarted.await()
-            processScope.cancel()
-            assertEquals(true, first.await() is CancellationException)
+                val first = async {
+                    runCatching { lifecycle.restoreOnce(emptyList()) }
+                        .exceptionOrNull()
+                }
+                controller.restoreStarted.await()
+                processScope.cancel()
+                assertEquals(true, first.await() is CancellationException)
 
-            val second = async {
-                runCatching { lifecycle.restoreOnce(emptyList()) }
-                    .exceptionOrNull()
+                val second = async {
+                    runCatching { lifecycle.restoreOnce(emptyList()) }
+                        .exceptionOrNull()
+                }
+                assertEquals(true, second.await() is CancellationException)
+                assertEquals(1, controller.restoreCount)
             }
-            assertEquals(true, second.await() is CancellationException)
-            assertEquals(1, controller.restoreCount)
         }
 
     @Test
@@ -259,8 +265,11 @@ class RhythHausDiTest {
                 koin.get<PlaybackProcessLifecycle>(),
                 koin.get<PlaybackProcessLifecycle>())
         } finally {
-            application.koin.get<CoroutineScope>().cancel()
-            stopKoin()
+            try {
+                application.koin.get<CoroutineScope>().cancel()
+            } finally {
+                stopKoin()
+            }
         }
     }
 
@@ -301,7 +310,6 @@ class RhythHausDiTest {
 
             val result = scanner.scan(source)
 
-            assertNotNull(scanner)
             assertEquals(ScanStatus.Completed, result.status)
             assertEquals(0, result.filesVisited)
         } finally {
@@ -309,6 +317,8 @@ class RhythHausDiTest {
         }
     }
 }
+
+internal expect fun prepareDiTestPlatform()
 
 private class CountingRestoreController(
     private val blockRestore: Boolean = false,
@@ -357,9 +367,16 @@ private object EmptySessionStore : PlaybackSessionStore {
     ) = Unit
 }
 
-private fun detachedScope(
-    context: kotlin.coroutines.CoroutineContext
-): CoroutineScope = CoroutineScope(context.minusKey(Job) + SupervisorJob())
+private suspend fun withRestoreScope(
+    block: suspend CoroutineScope.(CoroutineScope) -> Unit,
+) = withTimeout(5_000) {
+    val processScope = CoroutineScope(coroutineContext.minusKey(Job) + SupervisorJob())
+    try {
+        block(processScope)
+    } finally {
+        processScope.cancel()
+    }
+}
 
 private object FakePlatformSourceAccess : PlatformSourceAccess {
     override fun scan(source: LibrarySource): Sequence<PlatformScanEvent> =

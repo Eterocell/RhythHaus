@@ -1,5 +1,6 @@
 package com.eterocell.rhythhaus.playback
 
+import com.eterocell.rhythhaus.jvmAppDataFile
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.emptyPreferences
@@ -27,7 +28,4 @@ public actual fun createGaplessPreferenceStore(): GaplessPreferenceStore =
     gaplessPreferenceStore
 
 private fun defaultGaplessPreferenceFile(): File =
-    File(
-            System.getProperty("user.home"),
-            "Library/Application Support/RhythHaus/$GaplessPreferenceFileName")
-        .also { it.parentFile?.mkdirs() }
+    jvmAppDataFile("Library/Application Support/RhythHaus/$GaplessPreferenceFileName")

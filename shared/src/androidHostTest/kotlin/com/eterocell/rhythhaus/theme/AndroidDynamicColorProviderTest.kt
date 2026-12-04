@@ -117,6 +117,10 @@ class AndroidDynamicColorProviderTest {
             )
 
         assertEquals(HausThemeColorSource.AndroidDynamic, resolved.source)
+        assertEquals(dynamicRoles.background, resolved.colors.background)
+        assertEquals(dynamicRoles.surface, resolved.colors.surface)
+        assertEquals(dynamicRoles.primaryAction, resolved.colors.primaryAction)
+        assertEquals(dynamicRoles.error, resolved.colors.error)
         assertEquals(curated.warning, resolved.colors.warning)
         assertEquals(curated.onWarning, resolved.colors.onWarning)
         assertEquals(curated.warningContainer, resolved.colors.warningContainer)
@@ -131,6 +135,24 @@ class AndroidDynamicColorProviderTest {
         assertEquals(curated.disabledContent, resolved.colors.disabledContent)
         assertEquals(curated.scrimColor, resolved.colors.scrimColor)
         assertEquals(curated.scrimAlpha, resolved.colors.scrimAlpha)
+    }
+
+    @Test
+    fun dynamicRolesAreIgnoredUnlessDynamicColorIsRequested() {
+        val dynamicRoles = androidDynamicSchemeToHaus(platformScheme())
+        val curated = hausPalette(Bay, isDark = false)
+
+        val resolved =
+            resolveHausTheme(
+                mode = Light,
+                paletteId = Bay,
+                systemIsDark = false,
+                dynamicColorRequested = false,
+                dynamicRoles = dynamicRoles,
+            )
+
+        assertEquals(HausThemeColorSource.Curated, resolved.source)
+        assertEquals(curated, resolved.colors)
     }
 }
 

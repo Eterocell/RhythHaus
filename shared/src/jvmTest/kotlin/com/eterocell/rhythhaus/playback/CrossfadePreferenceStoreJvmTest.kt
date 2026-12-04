@@ -69,8 +69,8 @@ class CrossfadePreferenceStoreJvmTest {
     fun corruptFileDefaultsOffAndAllowsDurableRecovery() = runBlocking {
         val root = Files.createTempDirectory("crossfade-corrupt").toFile()
         val file = root.resolve("crossfade.preferences_pb")
-        file.writeBytes(byteArrayOf(0x0a, 0x7f))
         try {
+            file.writeBytes(byteArrayOf(0x0a, 0x7f))
             val firstJob = SupervisorJob()
             try {
                 val store =
@@ -126,10 +126,10 @@ class CrossfadePreferenceStoreJvmTest {
         runBlocking {
             val root =
                 Files.createTempDirectory("crossfade-unreadable").toFile()
-            val file =
-                root.resolve("crossfade.preferences_pb").apply { mkdir() }
+            val file = root.resolve("crossfade.preferences_pb")
             val job = SupervisorJob()
             try {
+                check(file.mkdir()) { "Could not create unreadable file fixture: $file" }
                 val store =
                     DataStoreCrossfadePreferenceStore(preferences(file, job))
                 assertEquals(CrossfadeDuration.Off, store.readDuration())

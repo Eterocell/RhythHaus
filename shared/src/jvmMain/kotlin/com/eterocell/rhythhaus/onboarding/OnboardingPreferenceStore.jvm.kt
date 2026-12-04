@@ -1,6 +1,7 @@
 package com.eterocell.rhythhaus.onboarding
 
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import com.eterocell.rhythhaus.jvmUserHome
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.emptyPreferences
 import java.io.File
@@ -46,10 +47,15 @@ private val onboardingPreferenceStoreFactory =
 public actual fun createOnboardingPreferenceStore(): OnboardingPreferenceStore =
     onboardingPreferenceStoreFactory.createStore()
 
-private fun defaultHomeDirectory(): File = File(System.getProperty("user.home"))
+private fun defaultHomeDirectory(): File = File(jvmUserHome())
 
 private fun onboardingPreferenceFile(rootDirectory: File): File =
     File(
             rootDirectory,
             "Library/Application Support/RhythHaus/$OnboardingPreferenceFileName")
-        .also { it.parentFile?.mkdirs() }
+        .also { file ->
+            val parent = file.parentFile
+            check(parent == null || parent.isDirectory || parent.mkdirs() || parent.isDirectory) {
+                "Could not create preferences directory: $parent"
+            }
+        }

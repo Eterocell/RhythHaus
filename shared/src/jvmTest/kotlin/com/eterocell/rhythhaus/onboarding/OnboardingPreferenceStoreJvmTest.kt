@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
@@ -18,10 +19,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okio.Path.Companion.toOkioPath
 
 class OnboardingPreferenceStoreJvmTest {
@@ -30,13 +33,13 @@ class OnboardingPreferenceStoreJvmTest {
         withStore { store, dataStore ->
             assertEquals(
                 OnboardingEligibility.Required,
-                store.eligibility.first { it != OnboardingEligibility.Loading })
+                store.awaitEligibility())
             dataStore.edit {
                 it[intPreferencesKey("completed_schema_version")] = 0
             }
             assertEquals(
                 OnboardingEligibility.Required,
-                store.eligibility.first { it != OnboardingEligibility.Loading })
+                store.awaitEligibility())
         }
     }
 
@@ -48,13 +51,13 @@ class OnboardingPreferenceStoreJvmTest {
             }
             assertEquals(
                 OnboardingEligibility.Completed,
-                store.eligibility.first { it != OnboardingEligibility.Loading })
+                store.awaitEligibility())
             dataStore.edit {
                 it[intPreferencesKey("completed_schema_version")] = 99
             }
             assertEquals(
                 OnboardingEligibility.Completed,
-                store.eligibility.first { it != OnboardingEligibility.Loading })
+                store.awaitEligibility())
         }
     }
 
@@ -83,9 +86,7 @@ class OnboardingPreferenceStoreJvmTest {
             }
             assertEquals(
                 OnboardingEligibility.Required,
-                store.eligibility.first {
-                    it != OnboardingEligibility.Loading
-                },
+                store.awaitEligibility(),
             )
 
             store.markCurrentVersionCompleted()
@@ -101,9 +102,7 @@ class OnboardingPreferenceStoreJvmTest {
             )
             assertEquals(
                 OnboardingEligibility.Completed,
-                store.eligibility.first {
-                    it != OnboardingEligibility.Loading
-                },
+                store.awaitEligibility(),
             )
         }
     }
@@ -111,7 +110,9 @@ class OnboardingPreferenceStoreJvmTest {
     @Test
     fun corruptFileRecoversToRequiredAndRemainsWritable() = runBlocking {
         val root = Files.createTempDirectory("onboarding-corrupt").toFile()
-        val file =
+        val job = SupervisorJob()
+        val scope = CoroutineScope(Dispatchers.IO + job)
+        try {
             File(
                     root,
                     "Library/Application Support/RhythHaus/onboarding.preferences_pb")
@@ -119,20 +120,20 @@ class OnboardingPreferenceStoreJvmTest {
                     parentFile?.mkdirs()
                     writeText("not preferences")
                 }
-        try {
             val store =
                 createJvmOnboardingPreferenceStore(
                     rootDirectory = root,
-                    scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+                    scope = scope,
                 )
             assertEquals(
                 OnboardingEligibility.Required,
-                store.eligibility.first { it != OnboardingEligibility.Loading })
+                store.awaitEligibility())
             store.markCurrentVersionCompleted()
             assertEquals(
                 OnboardingEligibility.Completed,
-                store.eligibility.first { it != OnboardingEligibility.Loading })
+                store.awaitEligibility())
         } finally {
+            job.cancelAndJoin()
             root.deleteRecursively()
         }
     }
@@ -151,9 +152,7 @@ class OnboardingPreferenceStoreJvmTest {
             }
         assertEquals(
             OnboardingEligibility.Required,
-            DataStoreOnboardingPreferenceStore(failing).eligibility.first {
-                it != OnboardingEligibility.Loading
-            })
+            DataStoreOnboardingPreferenceStore(failing).awaitEligibility())
     }
 
     @Test
@@ -176,13 +175,13 @@ class OnboardingPreferenceStoreJvmTest {
 
         assertEquals(
             OnboardingEligibility.Required,
-            store.eligibility.first { it != OnboardingEligibility.Loading },
+            store.awaitEligibility(),
         )
         store.markCurrentVersionCompleted()
 
         assertEquals(
             OnboardingEligibility.Completed,
-            store.eligibility.first { it != OnboardingEligibility.Loading },
+            store.awaitEligibility(),
         )
     }
 
@@ -199,52 +198,47 @@ class OnboardingPreferenceStoreJvmTest {
                         transform: suspend (t: Preferences) -> Preferences
                     ): Preferences = error("unused")
                 }
-            assertFailsWith<CancellationException> {
+            val failure = assertFailsWith<CancellationException> {
                 DataStoreOnboardingPreferenceStore(cancelling)
-                    .eligibility
-                    .first { it != OnboardingEligibility.Loading }
+                    .awaitEligibility()
             }
+            assertEquals("cancel", failure.message)
         }
     }
 
     @Test
-    fun onboardingStorageDoesNotReadOrOverwriteThemeOrPlaybackKeys() =
+    fun onboardingStorageDoesNotOverwriteThemeOrPlaybackKeys() =
         runBlocking {
             val root = Files.createTempDirectory("onboarding-home").toFile()
-            val applicationSupport =
-                File(root, "Library/Application Support/RhythHaus")
-            val themeFile =
-                File(applicationSupport, "theme.preferences_pb").apply {
-                    parentFile?.mkdirs()
-                    writeBytes(byteArrayOf(1, 2, 3, 4))
-                }
-            val playbackFile =
-                File(applicationSupport, "playback_session.preferences_pb")
-                    .apply { writeBytes(byteArrayOf(9, 8, 7, 6)) }
-            val themeBytes = themeFile.readBytes()
-            val playbackBytes = playbackFile.readBytes()
+            val job = SupervisorJob()
+            val scope = CoroutineScope(Dispatchers.IO + job)
             try {
+                val applicationSupport =
+                    File(root, "Library/Application Support/RhythHaus")
+                val themeFile =
+                    File(applicationSupport, "theme.preferences_pb").apply {
+                        parentFile?.mkdirs()
+                        writeBytes(byteArrayOf(1, 2, 3, 4))
+                    }
+                val playbackFile =
+                    File(applicationSupport, "playback_session.preferences_pb")
+                        .apply { writeBytes(byteArrayOf(9, 8, 7, 6)) }
+                val themeBytes = themeFile.readBytes()
+                val playbackBytes = playbackFile.readBytes()
                 val store =
                     createJvmOnboardingPreferenceStore(
                         rootDirectory = root,
-                        scope =
-                            CoroutineScope(Dispatchers.IO + SupervisorJob()),
+                        scope = scope,
                     )
                 assertEquals(
                     OnboardingEligibility.Required,
-                    store.eligibility.first {
-                        it != OnboardingEligibility.Loading
-                    })
+                    store.awaitEligibility())
                 store.markCurrentVersionCompleted()
                 assertEquals(
                     OnboardingEligibility.Completed,
-                    store.eligibility.first {
-                        it != OnboardingEligibility.Loading
-                    })
-                assertEquals(
-                    themeBytes.toList(), themeFile.readBytes().toList())
-                assertEquals(
-                    playbackBytes.toList(), playbackFile.readBytes().toList())
+                    store.awaitEligibility())
+                assertContentEquals(themeBytes, themeFile.readBytes())
+                assertContentEquals(playbackBytes, playbackFile.readBytes())
                 val expectedOnboardingFile =
                     File(
                         root,
@@ -252,6 +246,7 @@ class OnboardingPreferenceStoreJvmTest {
                 assertTrue(expectedOnboardingFile.isFile)
                 assertTrue(expectedOnboardingFile.length() > 0)
             } finally {
+                job.cancelAndJoin()
                 root.deleteRecursively()
             }
         }
@@ -271,16 +266,24 @@ class OnboardingPreferenceStoreJvmTest {
             File.createTempFile("onboarding", ".preferences_pb").apply {
                 delete()
             }
+        val job = SupervisorJob()
+        val scope = CoroutineScope(Dispatchers.IO + job)
         try {
             val dataStore =
                 PreferenceDataStoreFactory.createWithPath(
                     corruptionHandler = null,
                     migrations = emptyList(),
-                    scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+                    scope = scope,
                     produceFile = { file.toOkioPath() })
             block(DataStoreOnboardingPreferenceStore(dataStore), dataStore)
         } finally {
+            job.cancelAndJoin()
             file.delete()
         }
     }
+
+    private suspend fun OnboardingPreferenceStore.awaitEligibility() =
+        withTimeout(5_000) {
+            eligibility.first { it != OnboardingEligibility.Loading }
+        }
 }

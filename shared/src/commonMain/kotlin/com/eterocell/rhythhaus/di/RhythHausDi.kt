@@ -21,6 +21,7 @@ import com.eterocell.rhythhaus.session.createPlaybackSessionStore
 import com.eterocell.rhythhaus.theme.ThemePreferenceOwner
 import com.eterocell.rhythhaus.theme.ThemePreferenceStore
 import com.eterocell.rhythhaus.theme.createThemePreferenceStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -102,11 +103,22 @@ fun rhythHausModule(): Module = module {
                 com.eterocell.rhythhaus.playback.AutomaticResumePreferenceOwner>()
         PlaybackProcessLifecycle(
             restoreAction = { tracks ->
-                normalization.restore()
-                crossfade.restore()
-                gapless.restore()
-                automaticResume.restore()
-                coordinator.restoreOnce(tracks)
+                // One failing preference read must not keep the remaining
+                // preferences and the session restore from being applied.
+                suspend fun restoreEach(block: suspend () -> Unit) {
+                    try {
+                        block()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Fall back to the stored default for this preference.
+                    }
+                }
+                restoreEach { normalization.restore() }
+                restoreEach { crossfade.restore() }
+                restoreEach { gapless.restore() }
+                restoreEach { automaticResume.restore() }
+                restoreEach { coordinator.restoreOnce(tracks) }
             },
             processScope = get(),
         )

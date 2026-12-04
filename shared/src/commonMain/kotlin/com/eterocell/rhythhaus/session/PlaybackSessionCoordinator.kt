@@ -8,12 +8,16 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 enum class PlaybackSessionPhase {
     NotRestored,
@@ -39,13 +43,17 @@ internal class PlaybackSessionCoordinator(
     private val processScope: CoroutineScope,
 ) : PlaybackSessionReconciler {
     private val commands = Channel<Command>(Channel.UNLIMITED)
+    // A checkpoint run retains at most its newest Immediate and Position.
+    // Barriers seal the run under the same lock as accept(), preserving FIFO
+    // order while bounding checkpoint payloads during slow persistence.
+    private val checkpointAdmissionMutex = Mutex()
+    private var openCheckpointRun: PendingCheckpointRun? = null
     private val _phase = MutableStateFlow(PlaybackSessionPhase.NotRestored)
     val phase: StateFlow<PlaybackSessionPhase> = _phase.asStateFlow()
     private var durableSnapshot = PlaybackSessionSnapshot()
     private var checkpointCollectionStarted = false
     private var checkpointCollectorJob: Job? = null
     private val checkpointCollectorReady = CompletableDeferred<Unit>()
-    private var terminalFailure: Throwable? = null
     private var highestPersistedSnapshotRevision: Long? = null
     private var highestPersistedPositionRevision: Long? = null
     private val actorJob: Job
@@ -59,7 +67,7 @@ internal class PlaybackSessionCoordinator(
 
     suspend fun restoreOnce(tracks: List<PlayableTrack>) {
         val reply = CompletableDeferred<Unit>()
-        enqueue(Command.Restore(tracks, reply))
+        enqueueBarrier(Command.Restore(tracks, reply))
         reply.await()
     }
 
@@ -67,27 +75,51 @@ internal class PlaybackSessionCoordinator(
         tracks: List<LibraryTrack>
     ): PlaybackSessionReconcileResult {
         val reply = CompletableDeferred<PlaybackSessionReconcileResult>()
-        enqueue(Command.Reconcile(tracks, reply))
+        enqueueBarrier(Command.Reconcile(tracks, reply))
         return reply.await()
     }
 
-    fun accept(checkpoint: PlaybackCheckpoint) {
-        commands.trySend(Command.Checkpoint(checkpoint))
+    suspend fun accept(checkpoint: PlaybackCheckpoint) {
+        checkpointAdmissionMutex.withLock {
+            val current = openCheckpointRun
+            val run = if (current == null) {
+                val created = PendingCheckpointRun()
+                if (commands.trySend(Command.CheckpointRun(created)).isFailure) {
+                    return@withLock
+                }
+                openCheckpointRun = created
+                created
+            } else {
+                current
+            }
+            when (checkpoint) {
+                is PlaybackCheckpoint.Immediate ->
+                    run.immediate = newerImmediate(run.immediate, checkpoint)
+
+                is PlaybackCheckpoint.Position ->
+                    run.position = newerPosition(run.position, checkpoint)
+            }
+        }
     }
 
     suspend fun flush() {
         checkpointCollectorReady.await()
         controller.awaitCheckpointFence()
         val reply = CompletableDeferred<Unit>()
-        enqueue(Command.Flush(reply))
+        enqueueBarrier(Command.Flush(reply))
         reply.await()
     }
 
-    private fun enqueue(command: Command) {
-        if (commands.trySend(command).isSuccess) return
-        throw terminalFailure
-            ?: CancellationException(
-                "Playback session coordinator is not running")
+    private suspend fun enqueueBarrier(command: Command) {
+        checkpointAdmissionMutex.withLock {
+            openCheckpointRun = null
+            val result = commands.trySend(command)
+            if (result.isFailure) {
+                throw result.exceptionOrNull()
+                    ?: CancellationException(
+                        "Playback session coordinator is not running")
+            }
+        }
     }
 
     private suspend fun runActor() {
@@ -100,7 +132,7 @@ internal class PlaybackSessionCoordinator(
                     pending ?: commands.receiveCatching().getOrNull() ?: return
                 active = command
                 pending = null
-                if (command is Command.Checkpoint) {
+                if (command.isCheckpointCommand()) {
                     var newestImmediate: PlaybackCheckpoint.Immediate? = null
                     var newestPosition: PlaybackCheckpoint.Position? = null
                     fun offer(checkpoint: PlaybackCheckpoint) {
@@ -114,11 +146,21 @@ internal class PlaybackSessionCoordinator(
                                     newerPosition(newestPosition, checkpoint)
                         }
                     }
-                    offer(command.checkpoint)
+                    suspend fun offerCommand(candidate: Command) {
+                        when (candidate) {
+                            is Command.CheckpointRun -> {
+                                val run = takeCheckpointRun(candidate.run)
+                                run.immediate?.let(::offer)
+                                run.position?.let(::offer)
+                            }
+                            else -> Unit
+                        }
+                    }
+                    offerCommand(command)
                     while (true) {
                         val next = commands.tryReceive().getOrNull() ?: break
-                        if (next is Command.Checkpoint) {
-                            offer(next.checkpoint)
+                        if (next.isCheckpointCommand()) {
+                            offerCommand(next)
                         } else {
                             pending = next
                             break
@@ -157,14 +199,15 @@ internal class PlaybackSessionCoordinator(
             terminal = throwable
             throw throwable
         } finally {
-            terminate(
-                terminal
-                    ?: terminalFailure
-                    ?: CancellationException(
-                        "Playback session coordinator stopped"),
-                active,
-                pending,
-            )
+            withContext(NonCancellable) {
+                terminate(
+                    terminal
+                        ?: CancellationException(
+                            "Playback session coordinator stopped"),
+                    active,
+                    pending,
+                )
+            }
         }
     }
 
@@ -191,12 +234,34 @@ internal class PlaybackSessionCoordinator(
         if (first == null || second.revision >= first.revision) second
         else first
 
+    /** Whether [this] command belongs to the coalescable checkpoint lane. */
+    private fun Command.isCheckpointCommand(): Boolean =
+        this is Command.CheckpointRun
+
+    /** Seals a run when the actor reaches its marker. */
+    private suspend fun takeCheckpointRun(
+        run: PendingCheckpointRun
+    ): CheckpointRunSnapshot = checkpointAdmissionMutex.withLock {
+        if (openCheckpointRun === run) openCheckpointRun = null
+        CheckpointRunSnapshot(run.immediate, run.position)
+    }
+
+    private class PendingCheckpointRun {
+        var immediate: PlaybackCheckpoint.Immediate? = null
+        var position: PlaybackCheckpoint.Position? = null
+    }
+
+    private data class CheckpointRunSnapshot(
+        val immediate: PlaybackCheckpoint.Immediate?,
+        val position: PlaybackCheckpoint.Position?,
+    )
+
     private suspend fun processBarrier(command: Command) {
         when (command) {
             is Command.Restore -> restore(command)
             is Command.Reconcile -> reconcile(command)
             is Command.Flush -> command.reply.complete(Unit)
-            is Command.Checkpoint ->
+            is Command.CheckpointRun ->
                 error("Checkpoint runs are handled before barriers")
         }
     }
@@ -229,11 +294,19 @@ internal class PlaybackSessionCoordinator(
             enterFailedSafe()
             applyEmptyPaused(command.tracks)
         } finally {
-            if (!cancelled) startCheckpointCollection()
-            controller.setCommandsEnabled(true)
-            if (_phase.value != PlaybackSessionPhase.FailedSafe)
-                _phase.value = PlaybackSessionPhase.Ready
-            if (!command.reply.isCompleted) command.reply.complete(Unit)
+            // A cancelled restore leaves a half-applied snapshot: do not
+            // report the session as ready, re-enable commands, or start the
+            // checkpoint collector on it.
+            if (cancelled) {
+                if (_phase.value == PlaybackSessionPhase.Restoring)
+                    _phase.value = PlaybackSessionPhase.NotRestored
+            } else {
+                startCheckpointCollection()
+                controller.setCommandsEnabled(true)
+                if (_phase.value != PlaybackSessionPhase.FailedSafe)
+                    _phase.value = PlaybackSessionPhase.Ready
+                if (!command.reply.isCompleted) command.reply.complete(Unit)
+            }
         }
     }
 
@@ -271,8 +344,8 @@ internal class PlaybackSessionCoordinator(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (throwable: Throwable) {
-                    terminalFailure = throwable
                     commands.close(throwable)
+                    checkpointCollectorReady.completeExceptionally(throwable)
                     actorJob.cancel(
                         cancellation(
                             "Playback checkpoint collector failed", throwable))
@@ -283,9 +356,8 @@ internal class PlaybackSessionCoordinator(
             checkpointCollectorReady.complete(Unit)
         } else if (!checkpointCollectorReady.isCompleted) {
             checkpointCollectorReady.completeExceptionally(
-                terminalFailure
-                    ?: CancellationException(
-                        "Playback checkpoint collector did not start"),
+                CancellationException(
+                    "Playback checkpoint collector did not start"),
             )
         }
     }
@@ -419,13 +491,13 @@ internal class PlaybackSessionCoordinator(
         _phase.value = PlaybackSessionPhase.FailedSafe
     }
 
-    private fun terminate(
+    private suspend fun terminate(
         failure: Throwable,
         active: Command?,
         pending: Command?
     ) {
-        terminalFailure = failure
         commands.close(failure)
+        checkpointAdmissionMutex.withLock { openCheckpointRun = null }
         checkpointCollectorReady.completeExceptionally(failure)
         checkpointCollectorJob?.cancel(
             cancellation("Playback session coordinator stopped", failure))
@@ -442,12 +514,12 @@ internal class PlaybackSessionCoordinator(
             is Command.Restore -> reply.completeExceptionally(failure)
             is Command.Reconcile -> reply.completeExceptionally(failure)
             is Command.Flush -> reply.completeExceptionally(failure)
-            is Command.Checkpoint -> Unit
+            is Command.CheckpointRun -> Unit
         }
     }
 
     private sealed interface Command {
-        data class Checkpoint(val checkpoint: PlaybackCheckpoint) : Command
+        data class CheckpointRun(val run: PendingCheckpointRun) : Command
 
         data class Restore(
             val tracks: List<PlayableTrack>,

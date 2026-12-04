@@ -33,9 +33,8 @@ public data class ReplayGainPreferenceState(
  *
  * Call [restore] at startup, observe [state] for Settings, and route selections
  * through [select]. [applyMode] is the controller's non-suspending mode
- * callback. The write and publication form one admitted transaction:
- * cancellation while waiting for admission does nothing; after admission it
- * waits for persistence and publication to settle before propagating. Never
+ * callback. Initial restoration is cancellable. Once the write starts,
+ * cancellation waits for persistence and publication to settle before propagating. Never
  * also collect the store into the controller, which would bypass this
  * accepted-state boundary.
  */
@@ -55,14 +54,28 @@ public class ReplayGainPreferenceOwner(
      * Restores once; a late startup call cannot overwrite a newer selection.
      */
     public suspend fun restore() {
-        gate.withLock {
-            withContext(NonCancellable) {
+        var admitted = false
+        try {
+            gate.withLock {
+                admitted = true
                 try {
+                    // A restore re-presents the accepted state, so a stale
+                    // save failure from an earlier session is cleared.
                     restoreLocked()
+                    mutableState.value =
+                        mutableState.value.copy(saveFailed = false)
                 } finally {
-                    mutableState.value = mutableState.value.copy(isBusy = false)
+                    mutableState.value =
+                        mutableState.value.copy(isBusy = false)
                 }
             }
+        } catch (failure: CancellationException) {
+            // Cancelled while waiting for admission: the busy default must not
+            // latch, or Settings input stays disabled forever.
+            if (!admitted) {
+                mutableState.value = mutableState.value.copy(isBusy = false)
+            }
+            throw failure
         }
         currentCoroutineContext().ensureActive()
     }
@@ -72,9 +85,10 @@ public class ReplayGainPreferenceOwner(
      */
     public suspend fun select(mode: ReplayGainMode) {
         gate.withLock {
-            withContext(NonCancellable) {
-                try {
-                    restoreLocked()
+            try {
+                restoreLocked()
+                currentCoroutineContext().ensureActive()
+                withContext(NonCancellable) {
                     mutableState.value =
                         mutableState.value.copy(
                             isBusy = true, saveFailed = false)
@@ -88,9 +102,9 @@ public class ReplayGainPreferenceOwner(
                         return@withContext
                     }
                     publishLocked(mode)
-                } finally {
-                    mutableState.value = mutableState.value.copy(isBusy = false)
                 }
+            } finally {
+                mutableState.value = mutableState.value.copy(isBusy = false)
             }
         }
         currentCoroutineContext().ensureActive()
@@ -98,21 +112,26 @@ public class ReplayGainPreferenceOwner(
 
     private suspend fun restoreLocked() {
         if (restored) return
-        val mode =
+        val storedMode =
             try {
                 store.selectedMode.first()
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
-                ReplayGainMode.Off
+                null
             }
-        publishLocked(mode)
-        restored = true
+        currentCoroutineContext().ensureActive()
+        // A transient read failure must not make the fallback permanent.
+        if (storedMode != null) restored = true
+        publishLocked(storedMode ?: ReplayGainMode.Off)
     }
 
     private fun publishLocked(mode: ReplayGainMode) {
-        applyMode(mode)
+        // Commit the durably accepted value to state before the external
+        // callback runs: the callback is caller-supplied and may throw, and a
+        // throw must not leave state disagreeing with the store.
         mutableState.value =
             mutableState.value.copy(selectedMode = mode, saveFailed = false)
+        applyMode(mode)
     }
 }

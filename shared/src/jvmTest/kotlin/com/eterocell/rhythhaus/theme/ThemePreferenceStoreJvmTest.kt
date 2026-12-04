@@ -9,15 +9,20 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.eterocell.rhythhaus.resolveSharedHausTheme
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import okio.Path.Companion.toOkioPath
 
 class ThemePreferenceStoreJvmTest {
@@ -57,8 +62,7 @@ class ThemePreferenceStoreJvmTest {
                     store.state.first(),
                 )
             } finally {
-                scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
-                tempFile.delete()
+                scope.closePreferenceFixture(tempFile)
             }
         }
 
@@ -87,8 +91,7 @@ class ThemePreferenceStoreJvmTest {
                 assertEquals("future-palette", persisted[PaletteIdKey])
                 assertEquals("keep", persisted[UnrelatedPreferenceKey])
             } finally {
-                scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
-                tempFile.delete()
+                scope.closePreferenceFixture(tempFile)
             }
         }
 
@@ -111,7 +114,7 @@ class ThemePreferenceStoreJvmTest {
                 ),
                 firstStore.state.first(),
             )
-            firstScope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
+            firstScope.stopPreferenceScope()
 
             val secondScope = newPreferenceScope()
             try {
@@ -127,12 +130,10 @@ class ThemePreferenceStoreJvmTest {
                     restored.state.first(),
                 )
             } finally {
-                secondScope.coroutineContext[kotlinx.coroutines.Job]
-                    ?.cancelAndJoin()
+                secondScope.stopPreferenceScope()
             }
         } finally {
-            firstScope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
-            tempFile.delete()
+            firstScope.closePreferenceFixture(tempFile)
         }
     }
 
@@ -203,8 +204,7 @@ class ThemePreferenceStoreJvmTest {
 
             assertEquals(RhythHausThemeMode.Dark, store.state.first().mode)
         } finally {
-            scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
-            tempFile.delete()
+            scope.closePreferenceFixture(tempFile)
         }
     }
 
@@ -274,10 +274,37 @@ class ThemePreferenceStoreJvmTest {
                         .colors,
                 )
             } finally {
-                scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
-                tempFile.delete()
+                scope.closePreferenceFixture(tempFile)
             }
         }
+
+    @Test
+    fun fatalWriteFailurePropagatesAndReenablesAppearanceWrites() = runBlocking {
+        val tempFile = newPreferencesFile("rhythhaus-theme-owner-fatal")
+        val scope = newPreferenceScope()
+        try {
+            val failure = AssertionError("Injected fatal write failure")
+            val store =
+                DataStoreThemePreferenceStore(
+                    FailOnceDataStore(newDataStore(tempFile, scope), failure))
+            val owner = ThemePreferenceOwner(store)
+
+            assertEquals(
+                failure.message,
+                assertFailsWith<AssertionError> {
+                    owner.selectMode(RhythHausThemeMode.Dark)
+                }.message,
+            )
+            assertEquals(ThemePreferenceWriteState(), owner.state.value)
+            assertEquals(RhythHausThemeMode.System, store.state.first().mode)
+
+            owner.selectMode(RhythHausThemeMode.Dark)
+
+            assertEquals(RhythHausThemeMode.Dark, store.state.first().mode)
+        } finally {
+            scope.closePreferenceFixture(tempFile)
+        }
+    }
 
     private suspend fun withStore(
         fileName: String,
@@ -288,8 +315,7 @@ class ThemePreferenceStoreJvmTest {
         try {
             block(DataStoreThemePreferenceStore(newDataStore(tempFile, scope)))
         } finally {
-            scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
-            tempFile.delete()
+            scope.closePreferenceFixture(tempFile)
         }
     }
 }
@@ -301,10 +327,27 @@ private val DynamicColorEnabledKey =
 private val UnrelatedPreferenceKey = stringPreferencesKey("unrelated")
 
 private fun newPreferencesFile(name: String): File =
-    File.createTempFile(name, ".preferences_pb").apply { delete() }
+    File.createTempFile(name, ".preferences_pb").apply {
+        check(delete()) { "Could not prepare preference fixture: $this" }
+    }
 
 private fun newPreferenceScope() =
     CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+private suspend fun CoroutineScope.stopPreferenceScope() {
+    val job = coroutineContext.job
+    withContext(NonCancellable) {
+        withTimeout(5_000) { job.cancelAndJoin() }
+    }
+}
+
+private suspend fun CoroutineScope.closePreferenceFixture(file: File) {
+    try {
+        stopPreferenceScope()
+    } finally {
+        file.delete()
+    }
+}
 
 private fun newDataStore(
     file: File,
@@ -319,15 +362,16 @@ private fun newDataStore(
 
 private class FailOnceDataStore(
     private val backing: DataStore<Preferences>,
+    private val failure: Throwable =
+        IOException("Injected DataStore write failure"),
 ) : DataStore<Preferences> by backing {
-    private var failNextUpdate = true
+    private val failNextUpdate = AtomicBoolean(true)
 
     override suspend fun updateData(
         transform: suspend (t: Preferences) -> Preferences,
     ): Preferences {
-        if (failNextUpdate) {
-            failNextUpdate = false
-            throw IOException("Injected DataStore write failure")
+        if (failNextUpdate.getAndSet(false)) {
+            throw failure
         }
         return backing.updateData(transform)
     }

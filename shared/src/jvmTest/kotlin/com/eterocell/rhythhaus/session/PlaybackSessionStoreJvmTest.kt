@@ -20,7 +20,10 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,7 +47,7 @@ class PlaybackSessionStoreJvmTest {
             val snapshot =
                 PlaybackSessionSnapshot(
                     queue = queue,
-                    currentOccurrenceId = "occurrence-10000",
+                    currentOccurrenceId = queue.last().occurrenceId,
                     positionMillis = 42L,
                     repeatMode = RepeatMode.RepeatPlaylist,
                     shuffleMode = ShuffleMode.On,
@@ -55,7 +58,7 @@ class PlaybackSessionStoreJvmTest {
 
                 val restored = store.read()
                 assertEquals(queue, restored.queue)
-                assertEquals("occurrence-10000", restored.currentOccurrenceId)
+                assertEquals(queue.last().occurrenceId, restored.currentOccurrenceId)
                 assertEquals("track-1", restored.currentTrackId)
                 assertEquals(42L, restored.positionMillis)
                 assertEquals(RepeatMode.RepeatPlaylist, restored.repeatMode)
@@ -76,7 +79,7 @@ class PlaybackSessionStoreJvmTest {
                     .save(
                         PlaybackSessionSnapshot(
                             queue = queue,
-                            currentOccurrenceId = "occurrence-10000",
+                            currentOccurrenceId = queue.last().occurrenceId,
                             positionMillis = 9_000L,
                         ),
                     )
@@ -84,7 +87,7 @@ class PlaybackSessionStoreJvmTest {
                 val reopened = newStore(reopen(), legacySource)
                 val restored = reopened.read()
                 assertEquals(queue, restored.queue)
-                assertEquals("occurrence-10000", restored.currentOccurrenceId)
+                assertEquals(queue.last().occurrenceId, restored.currentOccurrenceId)
                 assertEquals(9_000L, restored.positionMillis)
                 val controller = PlaybackController(FakePlaybackEngine())
                 try {
@@ -198,7 +201,9 @@ class PlaybackSessionStoreJvmTest {
                 """
                     .trimIndent(),
                 0)
-            kotlin.test.assertFails { newStore(database, legacySource).read() }
+            val failure = assertFails { newStore(database, legacySource).read() }
+            assertTrue(failure.message.orEmpty().contains("interrupt import"))
+            assertEquals(1, legacySource.reads)
             assertEquals(
                 emptyList(),
                 database.playbackSessionQueries
@@ -278,6 +283,10 @@ class PlaybackSessionStoreJvmTest {
                 """
                     .trimIndent(),
                 0)
+            val failure = assertFails {
+                driver.execute(null, "DELETE FROM playback_session_queue", 0)
+            }
+            assertTrue(failure.message.orEmpty().contains("unchanged queue rewritten"))
             store.save(saved.copy(repeatMode = RepeatMode.RepeatOne))
             for (second in 1L..60L) store.savePosition("one", second * 1_000L)
             assertEquals(
@@ -379,13 +388,18 @@ class PlaybackSessionStoreJvmTest {
                     preferences[ShuffleModeKey] = ShuffleMode.On.name
                 }
 
-                withDatabase { database, _ ->
-                    val store =
-                        SqlDelightPlaybackSessionStore(
-                            database = database,
-                            legacySource =
-                                DataStorePlaybackSessionLegacySource(dataStore),
+                withDatabase { database, reopen ->
+                    var fileLookups = 0
+                    val legacySource =
+                        DataStorePlaybackSessionLegacySource(
+                            file = {
+                                fileLookups++
+                                file.toOkioPath()
+                            },
+                            dispatcher = Dispatchers.IO,
                         )
+                    val store = newStore(database, legacySource)
+                    assertEquals(0, fileLookups)
 
                     val imported = store.read()
                     assertEquals(
@@ -401,9 +415,31 @@ class PlaybackSessionStoreJvmTest {
                     assertEquals(321L, imported.positionMillis)
                     assertEquals(RepeatMode.RepeatOne, imported.repeatMode)
                     assertEquals(ShuffleMode.On, imported.shuffleMode)
+                    assertEquals(
+                        imported, newStore(reopen(), legacySource).read())
+                    assertEquals(1, fileLookups)
                 }
             }
         }
+
+    @Test
+    fun missingOrCorruptLegacyFileReturnsEmptyWithoutWritingIt() = runBlocking {
+        val file = newPreferencesFile("rhythhaus-playback-unreadable")
+        val legacySource =
+            DataStorePlaybackSessionLegacySource(
+                file = { file.toOkioPath() }, dispatcher = Dispatchers.IO)
+        try {
+            assertEquals(PlaybackSessionSnapshot(), legacySource.read())
+            assertFalse(file.exists())
+
+            val corruptFile = "invalid legacy preferences"
+            file.writeText(corruptFile)
+            assertEquals(PlaybackSessionSnapshot(), legacySource.read())
+            assertEquals(corruptFile, file.readText())
+        } finally {
+            file.delete()
+        }
+    }
 
     private class FakeLegacySource(
         private val snapshot: PlaybackSessionSnapshot =

@@ -3,6 +3,7 @@ package com.eterocell.rhythhaus.session
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.emptyPreferences
+import com.eterocell.rhythhaus.jvmUserHome
 import com.eterocell.rhythhaus.library.LibraryDatabase
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +24,12 @@ internal class JvmPlaybackSessionStoreFactory(
                 homeDirectory,
                 "Library/Application Support/RhythHaus/$PlaybackSessionPreferenceFileName",
             )
-            .also { file -> file.parentFile?.mkdirs() }
+            .also { file ->
+                val parent = file.parentFile
+                check(parent == null || parent.isDirectory || parent.mkdirs() || parent.isDirectory) {
+                    "Could not create preferences directory: $parent"
+                }
+            }
 
     private val legacyDataStore by lazy {
         PreferenceDataStoreFactory.createWithPath(
@@ -45,7 +51,7 @@ internal class JvmPlaybackSessionStoreFactory(
 
 private val playbackSessionStoreFactory =
     JvmPlaybackSessionStoreFactory(
-        homeDirectory = File(System.getProperty("user.home")),
+        homeDirectory = File(jvmUserHome()),
         scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
     )
 

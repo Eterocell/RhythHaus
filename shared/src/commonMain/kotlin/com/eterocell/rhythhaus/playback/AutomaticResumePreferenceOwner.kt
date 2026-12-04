@@ -31,14 +31,30 @@ public class AutomaticResumePreferenceOwner(
         mutableState.asStateFlow()
 
     public suspend fun restore() {
-        gate.withLock {
-            withContext(NonCancellable) {
-                try {
-                    restoreLocked()
-                } finally {
-                    mutableState.value = mutableState.value.copy(isBusy = false)
+        var admitted = false
+        try {
+            gate.withLock {
+                admitted = true
+                withContext(NonCancellable) {
+                    try {
+                        // A restore re-presents the accepted state, so a stale
+                        // save failure from an earlier session is cleared.
+                        restoreLocked()
+                        mutableState.value =
+                            mutableState.value.copy(saveFailed = false)
+                    } finally {
+                        mutableState.value =
+                            mutableState.value.copy(isBusy = false)
+                    }
                 }
             }
+        } catch (failure: CancellationException) {
+            // Cancelled while waiting for admission: the busy default must not
+            // latch, or Settings input stays disabled forever.
+            if (!admitted) {
+                mutableState.value = mutableState.value.copy(isBusy = false)
+            }
+            throw failure
         }
         currentCoroutineContext().ensureActive()
     }
@@ -73,19 +89,21 @@ public class AutomaticResumePreferenceOwner(
         if (restored) return
         val policy =
             try {
-                store.readPolicy()
+                // Mark the restore complete only on a successful read: a
+                // transient store failure must not make the fallback permanent
+                // for the whole process, dropping the persisted preference.
+                store.readPolicy().also { restored = true }
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
                 AutomaticResumePolicy.FollowSystemRecommendation
             }
         publishLocked(policy)
-        restored = true
     }
 
     private fun publishLocked(policy: AutomaticResumePolicy) {
-        applyPolicy(policy)
         mutableState.value =
             mutableState.value.copy(selectedPolicy = policy, saveFailed = false)
+        applyPolicy(policy)
     }
 }

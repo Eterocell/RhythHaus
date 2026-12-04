@@ -5,8 +5,11 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 private val ThemeModePreferenceKey = stringPreferencesKey("theme_mode")
@@ -49,18 +52,25 @@ class DataStoreThemePreferenceStore(
     private val dataStore: DataStore<Preferences>,
 ) : ThemePreferenceStore {
     override val state: Flow<ThemePreferenceState> =
-        dataStore.data.map { preferences ->
-            ThemePreferenceState(
-                mode =
-                    RhythHausThemeMode.fromSerialized(
-                        preferences[ThemeModePreferenceKey]),
-                paletteId =
-                    HausPaletteId.fromSerialized(
-                        preferences[PaletteIdPreferenceKey]),
-                dynamicColorEnabled =
-                    preferences[DynamicColorEnabledPreferenceKey] ?: false,
-            )
-        }
+        dataStore.data
+            .catch { failure ->
+                if (failure is CancellationException) throw failure
+                // An unreadable preferences file must not terminate the
+                // appearance flow: fall back to the documented defaults.
+                emit(emptyPreferences())
+            }
+            .map { preferences ->
+                ThemePreferenceState(
+                    mode =
+                        RhythHausThemeMode.fromSerialized(
+                            preferences[ThemeModePreferenceKey]),
+                    paletteId =
+                        HausPaletteId.fromSerialized(
+                            preferences[PaletteIdPreferenceKey]),
+                    dynamicColorEnabled =
+                        preferences[DynamicColorEnabledPreferenceKey] ?: false,
+                )
+            }
 
     override suspend fun setMode(mode: RhythHausThemeMode) {
         dataStore.edit { preferences ->

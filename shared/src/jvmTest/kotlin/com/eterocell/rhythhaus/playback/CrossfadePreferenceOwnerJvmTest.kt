@@ -22,6 +22,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okio.Path.Companion.toOkioPath
 
 class CrossfadePreferenceOwnerJvmTest {
@@ -89,7 +90,7 @@ class CrossfadePreferenceOwnerJvmTest {
                         owner.select(CrossfadeDuration.Seconds5)
                     }
                 try {
-                    committed.await()
+                    withTimeout(5_000) { committed.await() }
                     assertEquals(
                         CrossfadeDuration.Seconds5,
                         DataStoreCrossfadePreferenceStore(dataStore)
@@ -101,8 +102,8 @@ class CrossfadePreferenceOwnerJvmTest {
                     assertTrue(owner.state.value.isBusy)
                     request.cancel()
                     allowReturn.complete(Unit)
+                    withTimeout(5_000) { request.join() }
                     assertFailsWith<CancellationException> { request.await() }
-                    request.join()
 
                     assertEquals(
                         CrossfadeDuration.Seconds5,
@@ -131,44 +132,49 @@ class CrossfadePreferenceOwnerJvmTest {
                 val store = DataStoreCrossfadePreferenceStore(controlled)
                 val applied = mutableListOf<CrossfadeDuration>()
                 val owner = CrossfadePreferenceOwner(store, applied::add)
-                owner.restore()
-                val first =
-                    async(start = CoroutineStart.UNDISPATCHED) {
-                        owner.select(CrossfadeDuration.Seconds3)
-                    }
-                controlled.entered.receive()
-                val second =
-                    async(start = CoroutineStart.UNDISPATCHED) {
-                        owner.select(CrossfadeDuration.Seconds8)
-                    }
-                assertEquals(
-                    CrossfadeDuration.Off, owner.state.value.selectedDuration)
-                assertEquals(
-                    CrossfadeDuration.Off, store.selectedDuration.value)
-                assertTrue(owner.state.value.isBusy)
-                assertTrue(controlled.entered.tryReceive().isFailure)
+                try {
+                    owner.restore()
+                    val first =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            owner.select(CrossfadeDuration.Seconds3)
+                        }
+                    withTimeout(5_000) { controlled.entered.receive() }
+                    val second =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            owner.select(CrossfadeDuration.Seconds8)
+                        }
+                    assertEquals(
+                        CrossfadeDuration.Off, owner.state.value.selectedDuration)
+                    assertEquals(
+                        CrossfadeDuration.Off, store.selectedDuration.value)
+                    assertTrue(owner.state.value.isBusy)
+                    assertTrue(controlled.entered.tryReceive().isFailure)
 
-                controlled.permits.send(Unit)
-                first.await()
-                controlled.entered.receive()
-                assertEquals(
-                    CrossfadeDuration.Seconds3,
-                    owner.state.value.selectedDuration)
-                controlled.permits.send(Unit)
-                second.await()
-
-                assertEquals(
-                    CrossfadeDuration.Seconds8,
-                    owner.state.value.selectedDuration)
-                assertEquals(CrossfadeDuration.Seconds8, store.readDuration())
-                assertEquals(
-                    listOf(
-                        CrossfadeDuration.Off,
+                    controlled.permits.send(Unit)
+                    withTimeout(5_000) { first.await() }
+                    withTimeout(5_000) { controlled.entered.receive() }
+                    assertEquals(
                         CrossfadeDuration.Seconds3,
-                        CrossfadeDuration.Seconds8),
-                    applied,
-                )
-                assertFalse(owner.state.value.isBusy)
+                        owner.state.value.selectedDuration)
+                    controlled.permits.send(Unit)
+                    withTimeout(5_000) { second.await() }
+
+                    assertEquals(
+                        CrossfadeDuration.Seconds8,
+                        owner.state.value.selectedDuration)
+                    assertEquals(CrossfadeDuration.Seconds8, store.readDuration())
+                    assertEquals(
+                        listOf(
+                            CrossfadeDuration.Off,
+                            CrossfadeDuration.Seconds3,
+                            CrossfadeDuration.Seconds8),
+                        applied,
+                    )
+                    assertFalse(owner.state.value.isBusy)
+                } finally {
+                    controlled.entered.close()
+                    controlled.permits.close()
+                }
             }
         }
 
@@ -180,28 +186,33 @@ class CrossfadePreferenceOwnerJvmTest {
                 val store = DataStoreCrossfadePreferenceStore(controlled)
                 val applied = mutableListOf<CrossfadeDuration>()
                 val owner = CrossfadePreferenceOwner(store, applied::add)
-                owner.restore()
-                val first =
-                    async(start = CoroutineStart.UNDISPATCHED) {
-                        owner.select(CrossfadeDuration.Seconds3)
-                    }
-                controlled.entered.receive()
-                val queued =
-                    async(start = CoroutineStart.UNDISPATCHED) {
-                        owner.select(CrossfadeDuration.Seconds8)
-                    }
-                queued.cancelAndJoin()
-                controlled.permits.send(Unit)
-                first.await()
+                try {
+                    owner.restore()
+                    val first =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            owner.select(CrossfadeDuration.Seconds3)
+                        }
+                    withTimeout(5_000) { controlled.entered.receive() }
+                    val queued =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            owner.select(CrossfadeDuration.Seconds8)
+                        }
+                    withTimeout(5_000) { queued.cancelAndJoin() }
+                    controlled.permits.send(Unit)
+                    withTimeout(5_000) { first.await() }
 
-                assertEquals(
-                    CrossfadeDuration.Seconds3,
-                    owner.state.value.selectedDuration)
-                assertEquals(CrossfadeDuration.Seconds3, store.readDuration())
-                assertEquals(
-                    listOf(CrossfadeDuration.Off, CrossfadeDuration.Seconds3),
-                    applied)
-                assertTrue(controlled.entered.tryReceive().isFailure)
+                    assertEquals(
+                        CrossfadeDuration.Seconds3,
+                        owner.state.value.selectedDuration)
+                    assertEquals(CrossfadeDuration.Seconds3, store.readDuration())
+                    assertEquals(
+                        listOf(CrossfadeDuration.Off, CrossfadeDuration.Seconds3),
+                        applied)
+                    assertTrue(controlled.entered.tryReceive().isFailure)
+                } finally {
+                    controlled.entered.close()
+                    controlled.permits.close()
+                }
             }
         }
 
@@ -243,7 +254,9 @@ class CrossfadePreferenceOwnerJvmTest {
             )
         } finally {
             job.cancelAndJoin()
-            root.deleteRecursively()
+            check(root.deleteRecursively()) {
+                "Could not delete preference fixture: $root"
+            }
         }
     }
 
