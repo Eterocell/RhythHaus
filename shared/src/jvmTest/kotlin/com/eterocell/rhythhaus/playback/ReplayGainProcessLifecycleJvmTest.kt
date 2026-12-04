@@ -33,24 +33,29 @@ class ReplayGainProcessLifecycleJvmTest {
         runBlocking {
             val preferences = DelayedPreferences()
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
-            val application = try {
-                koinApplication {
-                    modules(
-                        rhythHausModule(),
-                        module {
-                            single<CoroutineScope> { scope }
-                            single<PlatformPlaybackEngine> { FakePlaybackEngine() }
-                            single<ReplayGainPreferenceStore> { preferences }
-                            single<CrossfadePreferenceStore> {
-                                InMemoryCrossfadePreferences()
-                            }
-                        },
-                        isolatedLifecyclePreferenceModule())
+            val application =
+                try {
+                    koinApplication {
+                        modules(
+                            rhythHausModule(),
+                            module {
+                                single<CoroutineScope> { scope }
+                                single<PlatformPlaybackEngine> {
+                                    FakePlaybackEngine()
+                                }
+                                single<ReplayGainPreferenceStore> {
+                                    preferences
+                                }
+                                single<CrossfadePreferenceStore> {
+                                    InMemoryCrossfadePreferences()
+                                }
+                            },
+                            isolatedLifecyclePreferenceModule())
+                    }
+                } catch (failure: Throwable) {
+                    scope.cancel()
+                    throw failure
                 }
-            } catch (failure: Throwable) {
-                scope.cancel()
-                throw failure
-            }
             var controller: PlaybackController? = null
             try {
                 controller = application.koin.get()
@@ -63,9 +68,10 @@ class ReplayGainProcessLifecycleJvmTest {
                 withTimeout(5_000) { preferences.writeStarted.await() }
                 val recreated =
                     application.koin.get<ReplayGainPreferenceOwner>()
-                val restoring = async(start = CoroutineStart.UNDISPATCHED) {
-                    recreated.restore()
-                }
+                val restoring =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        recreated.restore()
+                    }
                 assertTrue(!restoring.isCompleted)
                 preferences.allowWrite.complete(Unit)
                 withTimeout(5_000) { writing.await() }
@@ -93,42 +99,47 @@ class ReplayGainProcessLifecycleJvmTest {
             val preferences = DelayedPreferences(blockRead = true)
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
             var sessionReads = 0
-            val application = try {
-                koinApplication {
-                    modules(
-                        rhythHausModule(),
-                        module {
-                            single<CoroutineScope> { scope }
-                            single<PlatformPlaybackEngine> { FakePlaybackEngine() }
-                            single<ReplayGainPreferenceStore> { preferences }
-                            single<CrossfadePreferenceStore> {
-                                InMemoryCrossfadePreferences()
-                            }
-                            single<PlaybackSessionStore> {
-                                object : PlaybackSessionStore {
-                                    override suspend fun read():
-                                        PlaybackSessionSnapshot {
-                                        sessionReads++
-                                        return PlaybackSessionSnapshot()
-                                    }
-
-                                    override suspend fun save(
-                                        snapshot: PlaybackSessionSnapshot
-                                    ) = Unit
-
-                                    override suspend fun savePosition(
-                                        currentOccurrenceId: String,
-                                        positionMillis: Long,
-                                    ) = Unit
+            val application =
+                try {
+                    koinApplication {
+                        modules(
+                            rhythHausModule(),
+                            module {
+                                single<CoroutineScope> { scope }
+                                single<PlatformPlaybackEngine> {
+                                    FakePlaybackEngine()
                                 }
-                            }
-                        },
-                        isolatedLifecyclePreferenceModule())
+                                single<ReplayGainPreferenceStore> {
+                                    preferences
+                                }
+                                single<CrossfadePreferenceStore> {
+                                    InMemoryCrossfadePreferences()
+                                }
+                                single<PlaybackSessionStore> {
+                                    object : PlaybackSessionStore {
+                                        override suspend fun read():
+                                            PlaybackSessionSnapshot {
+                                            sessionReads++
+                                            return PlaybackSessionSnapshot()
+                                        }
+
+                                        override suspend fun save(
+                                            snapshot: PlaybackSessionSnapshot
+                                        ) = Unit
+
+                                        override suspend fun savePosition(
+                                            currentOccurrenceId: String,
+                                            positionMillis: Long,
+                                        ) = Unit
+                                    }
+                                }
+                            },
+                            isolatedLifecyclePreferenceModule())
+                    }
+                } catch (failure: Throwable) {
+                    scope.cancel()
+                    throw failure
                 }
-            } catch (failure: Throwable) {
-                scope.cancel()
-                throw failure
-            }
             var ownedController: PlaybackController? = null
             try {
                 val controller = application.koin.get<PlaybackController>()

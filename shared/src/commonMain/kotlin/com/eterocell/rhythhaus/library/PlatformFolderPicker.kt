@@ -11,8 +11,9 @@ import androidx.compose.runtime.Composable
  * expect in the Shared framework ABI (see `IOSLibraryImport.kt`).
  *
  * @param onResult callback invoked with the folder-pick result.
- * @param onRecoveryResult callback invoked instead of [onResult] for a successful
- *   recovery pick, with the existing source ID and picked replacement source.
+ * @param onRecoveryResult callback invoked instead of [onResult] for a
+ *   successful recovery pick, with the existing source ID and picked
+ *   replacement source.
  */
 @Composable
 expect fun rememberPlatformFolderPickerLauncher(

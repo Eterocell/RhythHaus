@@ -113,7 +113,8 @@ fun reduceTrackSelection(
                     .copy(
                         selectedTrackIds =
                             action.visibleTrackIds.filterTo(mutableSetOf()) {
-                                it in normalized.selectedTrackIds && it.isNotBlank()
+                                it in normalized.selectedTrackIds &&
+                                    it.isNotBlank()
                             },
                     )
                     .normalized()

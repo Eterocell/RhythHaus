@@ -559,8 +559,7 @@ internal class AndroidPlaybackEngine(
         playbackRunId: Long,
         incomingGeneration: Long,
     ) {
-        startIncomingInternal(
-            playbackRunId, incomingGeneration, gapless = true)
+        startIncomingInternal(playbackRunId, incomingGeneration, gapless = true)
     }
 
     private fun startIncomingInternal(
@@ -790,12 +789,14 @@ internal class AndroidPlaybackEngine(
             var releaseLocally = true
             try {
                 if (sendServiceCommand != null) {
-                    sendServiceCommand.invoke(AndroidServiceEngineCommand.Release)
+                    sendServiceCommand.invoke(
+                        AndroidServiceEngineCommand.Release)
                 } else if (connected != null) {
                     val result =
                         connected.sendCustomCommand(
                             androidEngineSessionCommand(),
-                            AndroidServiceEngineCommand.Release.toAndroidBundle())
+                            AndroidServiceEngineCommand.Release
+                                .toAndroidBundle())
                     result.addListener(
                         { connected.release() },
                         { runnable ->
@@ -804,7 +805,9 @@ internal class AndroidPlaybackEngine(
                     releaseLocally = false
                 }
             } catch (failure: RuntimeException) {
-                playbackLog.e { "Could not release Android playback service: ${failure.stackTraceToString()}" }
+                playbackLog.e {
+                    "Could not release Android playback service: ${failure.stackTraceToString()}"
+                }
             } finally {
                 if (releaseLocally) {
                     if (connected != null) connected.release()

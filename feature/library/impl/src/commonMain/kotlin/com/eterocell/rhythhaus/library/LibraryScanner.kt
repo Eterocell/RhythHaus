@@ -136,10 +136,9 @@ class LibraryScanner(
                 session = session.cancelled()
             } else {
                 val completedAt = now()
-                val missingTracks =
-                    previousTracks.filter {
-                        it.sourceLocalKey !in observedKeys
-                    }
+                val missingTracks = previousTracks.filter {
+                    it.sourceLocalKey !in observedKeys
+                }
                 session =
                     session.copy(
                         status = ScanStatus.Completed,
@@ -297,7 +296,9 @@ private fun AudioScanCandidate.toLibraryTrack(
         cleanupMetadataAudioSource?.invoke()
     }
 
-private fun AudioMetadataReader.readOrNull(source: AudioSource): AudioMetadata? =
+private fun AudioMetadataReader.readOrNull(
+    source: AudioSource
+): AudioMetadata? =
     try {
         read(source)
     } catch (cancellation: CancellationException) {

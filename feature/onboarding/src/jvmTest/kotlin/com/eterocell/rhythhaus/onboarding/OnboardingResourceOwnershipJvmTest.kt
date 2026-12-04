@@ -49,7 +49,9 @@ class OnboardingResourceOwnershipJvmTest {
                 "feature/onboarding/src/commonMain/composeResources/$relativePath",
             )
             .also {
-                assertTrue(it.isFile, "missing onboarding resource catalog: ${it.absolutePath}")
+                assertTrue(
+                    it.isFile,
+                    "missing onboarding resource catalog: ${it.absolutePath}")
             }
     }
 }

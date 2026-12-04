@@ -29,8 +29,7 @@ class PlaylistScreensTest {
     fun failedDeleteOutcomeRetainsConfirmationAndPlaylistSnapshot() {
         val playlist = PlaylistSummary("playlist-1", "Name", 0, 1)
         val failure =
-            PlaylistStateAction.MutationFailed(
-                PlaylistMutationFailedMessage, 9)
+            PlaylistStateAction.MutationFailed(PlaylistMutationFailedMessage, 9)
         val state =
             reducePlaylistState(
                 PlaylistState(

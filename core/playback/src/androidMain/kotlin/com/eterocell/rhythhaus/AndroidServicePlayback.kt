@@ -394,8 +394,7 @@ internal class AndroidServicePlayback(
     fun isPlaying(): Boolean =
         current?.player?.isPlaying == true && current?.terminal == false
 
-    fun currentItemIdentity(): String? =
-        current?.item?.mediaId
+    fun currentItemIdentity(): String? = current?.item?.mediaId
 
     /**
      * Only the native logical current source/run may change its progress

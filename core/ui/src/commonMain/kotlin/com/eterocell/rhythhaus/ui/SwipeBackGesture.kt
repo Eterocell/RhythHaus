@@ -27,8 +27,7 @@ public fun Modifier.leftEdgeSwipeBack(onBack: () -> Unit): Modifier =
                 }
             },
             onDragEnd = {
-                if (startedAtLeftEdge &&
-                    accumulatedDrag >= triggerDistancePx) {
+                if (startedAtLeftEdge && accumulatedDrag >= triggerDistancePx) {
                     onBack()
                 }
                 startedAtLeftEdge = false

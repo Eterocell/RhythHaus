@@ -16,7 +16,9 @@ private class IosNativeTagLibReader : TagLibReader {
     override fun readPath(path: String): TagReadResult {
         // The native call must sit inside the try: any failure after the C side
         // allocated its strings has to reach the finally that frees the result.
-        var pending: CValue<com.eterocell.rhythhaus.taglib.cinterop.RhTagLibResult>? = null
+        var pending:
+            CValue<com.eterocell.rhythhaus.taglib.cinterop.RhTagLibResult>? =
+            null
         return try {
             val result = rh_taglib_read_path(path)
             pending = result

@@ -137,6 +137,7 @@ internal class AppLibraryOperationsHost(
 
     private val folderPickerImportActive: Boolean
         get() = isFolderPickerAvailable && folderPickerLauncher.isImportActive
+
     val operationCoordinator = AppLibraryOperationCoordinator {
         scanCancellationRequested.value = true
         scanProgress = scanProgress.requestScanCancellation()
@@ -279,34 +280,50 @@ internal class AppLibraryOperationsHost(
                 },
                 cancellationRequested = { scanCancellationRequested.value },
             )
-        val message = when (result) {
-            is DesktopDropScanResult.PublicationFailed ->
-                labels().desktopDropPublicationFailedFormat
-                    .replace("%1\$s", result.failure.appFailureMessage())
-            is DesktopDropScanResult.ScanAborted ->
-                labels().desktopDropScanAbortedFormat
-                    .replace("%1\$s", result.source.displayName)
-                    .replace("%2\$s", result.failure.appFailureMessage())
-            is DesktopDropScanResult.Finished -> {
-                val failures = result.sessions.filter { it.status == ScanStatus.Failed }
-                val failureMessage = if (failures.isEmpty()) null else {
-                    val details = failures.joinToString("; ") { session ->
-                        val name = sources.firstOrNull { it.id == session.sourceId }
-                            ?.displayName ?: session.sourceId
-                        session.terminalMessage?.let { "$name: $it" } ?: name
+        val message =
+            when (result) {
+                is DesktopDropScanResult.PublicationFailed ->
+                    labels()
+                        .desktopDropPublicationFailedFormat
+                        .replace("%1\$s", result.failure.appFailureMessage())
+                is DesktopDropScanResult.ScanAborted ->
+                    labels()
+                        .desktopDropScanAbortedFormat
+                        .replace("%1\$s", result.source.displayName)
+                        .replace("%2\$s", result.failure.appFailureMessage())
+                is DesktopDropScanResult.Finished -> {
+                    val failures =
+                        result.sessions.filter {
+                            it.status == ScanStatus.Failed
+                        }
+                    val failureMessage =
+                        if (failures.isEmpty()) null
+                        else {
+                            val details =
+                                failures.joinToString("; ") { session ->
+                                    val name =
+                                        sources
+                                            .firstOrNull {
+                                                it.id == session.sourceId
+                                            }
+                                            ?.displayName ?: session.sourceId
+                                    session.terminalMessage?.let {
+                                        "$name: $it"
+                                    } ?: name
+                                }
+                            desktopDropFailedFormat
+                                .replace("%1\$d", failures.size.toString())
+                                .replace("%2\$s", details)
+                        }
+                    if (result.cancelled) {
+                        val cancelled = labels().desktopDropScanCancelled
+                        if (failureMessage == null) cancelled
+                        else "$cancelled $failureMessage"
+                    } else {
+                        failureMessage
                     }
-                    desktopDropFailedFormat
-                        .replace("%1\$d", failures.size.toString())
-                        .replace("%2\$s", details)
-                }
-                if (result.cancelled) {
-                    val cancelled = labels().desktopDropScanCancelled
-                    if (failureMessage == null) cancelled else "$cancelled $failureMessage"
-                } else {
-                    failureMessage
                 }
             }
-        }
         if (message != null) {
             libraryOrchestrator.publishIfCurrent(token) {
                 withContext(Dispatchers.Main) {

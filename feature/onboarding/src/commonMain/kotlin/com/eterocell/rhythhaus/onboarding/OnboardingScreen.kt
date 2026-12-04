@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -155,9 +154,11 @@ public fun OnboardingScreen(
                         // jump, but never navigate away mid-save: the footer
                         // Back is disabled for the same reason.
                         onBack =
-                            onBack.takeIf { backAvailable }?.let { navigateBack ->
-                                { if (!saving) navigateBack() }
-                            },
+                            onBack
+                                .takeIf { backAvailable }
+                                ?.let { navigateBack ->
+                                    { if (!saving) navigateBack() }
+                                },
                     )
                 }
                 item {

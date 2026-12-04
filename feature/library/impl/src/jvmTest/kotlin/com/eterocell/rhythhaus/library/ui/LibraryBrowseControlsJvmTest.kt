@@ -334,107 +334,102 @@ class LibraryBrowseControlsJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun sourceChoicesUseDisplayNames() =
-        runComposeUiTest {
-            val sourceChanges = mutableListOf<String?>()
-            var query by
-                mutableStateOf(LibraryBrowseQuery(sourceId = "source-a"))
-            setContent {
-                Box(Modifier.size(1_200.dp, 1_200.dp)) {
-                    LibraryBrowseControls(
-                        query = query,
-                        browseMode = BrowseMode.Songs,
-                        sourceOptions =
-                            listOf(
-                                LibraryBrowseSourceOption(
-                                    id = "source-a",
-                                    displayName = "Listening room",
-                                ),
-                                LibraryBrowseSourceOption(
-                                    id = "source-b",
-                                    displayName = "Archive",
-                                ),
+    fun sourceChoicesUseDisplayNames() = runComposeUiTest {
+        val sourceChanges = mutableListOf<String?>()
+        var query by mutableStateOf(LibraryBrowseQuery(sourceId = "source-a"))
+        setContent {
+            Box(Modifier.size(1_200.dp, 1_200.dp)) {
+                LibraryBrowseControls(
+                    query = query,
+                    browseMode = BrowseMode.Songs,
+                    sourceOptions =
+                        listOf(
+                            LibraryBrowseSourceOption(
+                                id = "source-a",
+                                displayName = "Listening room",
                             ),
-                        onSortChange = {},
-                        onSortDirectionChange = {},
-                        onFavoriteOnlyChange = {},
-                        onArtworkOnlyChange = {},
-                        onSourceIdChange = { sourceId ->
-                            sourceChanges += sourceId
-                            query = query.copy(sourceId = sourceId)
-                        },
-                    )
-                }
-            }
-            waitForIdle()
-            onNodeWithTag("browse-controls-source").performClick()
-            waitForIdle()
-
-            onNode(
-                    hasText("Listening room", substring = false) and
-                        SemanticsMatcher.expectValue(
-                            SemanticsProperties.Selected,
-                            true,
+                            LibraryBrowseSourceOption(
+                                id = "source-b",
+                                displayName = "Archive",
+                            ),
                         ),
+                    onSortChange = {},
+                    onSortDirectionChange = {},
+                    onFavoriteOnlyChange = {},
+                    onArtworkOnlyChange = {},
+                    onSourceIdChange = { sourceId ->
+                        sourceChanges += sourceId
+                        query = query.copy(sourceId = sourceId)
+                    },
                 )
-                .assertIsDisplayed()
-            onAllNodes(hasText("source-a", substring = false))
-                .assertCountEquals(0)
-            onNode(hasText("Archive", substring = false)).performClick()
-            waitForIdle()
-            onNodeWithTag("browse-controls-source").performClick()
-            waitForIdle()
-            onNode(hasText("All sources", substring = false)).performClick()
-            waitForIdle()
-            assertEquals(listOf("source-b", null), sourceChanges)
+            }
         }
+        waitForIdle()
+        onNodeWithTag("browse-controls-source").performClick()
+        waitForIdle()
+
+        onNode(
+                hasText("Listening room", substring = false) and
+                    SemanticsMatcher.expectValue(
+                        SemanticsProperties.Selected,
+                        true,
+                    ),
+            )
+            .assertIsDisplayed()
+        onAllNodes(hasText("source-a", substring = false)).assertCountEquals(0)
+        onNode(hasText("Archive", substring = false)).performClick()
+        waitForIdle()
+        onNodeWithTag("browse-controls-source").performClick()
+        waitForIdle()
+        onNode(hasText("All sources", substring = false)).performClick()
+        waitForIdle()
+        assertEquals(listOf("source-b", null), sourceChanges)
+    }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun staleSourceSelectionFallsBackToUnavailableSource() =
-        runComposeUiTest {
-            val staleSourceChanges = mutableListOf<String?>()
-            var staleQuery by
-                mutableStateOf(LibraryBrowseQuery(sourceId = "removed"))
-            setContent {
-                Box(Modifier.size(1_200.dp, 260.dp)) {
-                    LibraryBrowseControls(
-                        query = staleQuery,
-                        browseMode = BrowseMode.Songs,
-                        sourceOptions = emptyList(),
-                        onSortChange = {},
-                        onSortDirectionChange = {},
-                        onFavoriteOnlyChange = {},
-                        onArtworkOnlyChange = {},
-                        onSourceIdChange = { sourceId ->
-                            staleSourceChanges += sourceId
-                            staleQuery = staleQuery.copy(sourceId = sourceId)
-                        },
-                    )
-                }
-            }
-            waitForIdle()
-            onNode(
-                    hasContentDescription(
-                        "Source: Unavailable source",
-                        substring = false,
-                    ),
+    fun staleSourceSelectionFallsBackToUnavailableSource() = runComposeUiTest {
+        val staleSourceChanges = mutableListOf<String?>()
+        var staleQuery by
+            mutableStateOf(LibraryBrowseQuery(sourceId = "removed"))
+        setContent {
+            Box(Modifier.size(1_200.dp, 260.dp)) {
+                LibraryBrowseControls(
+                    query = staleQuery,
+                    browseMode = BrowseMode.Songs,
+                    sourceOptions = emptyList(),
+                    onSortChange = {},
+                    onSortDirectionChange = {},
+                    onFavoriteOnlyChange = {},
+                    onArtworkOnlyChange = {},
+                    onSourceIdChange = { sourceId ->
+                        staleSourceChanges += sourceId
+                        staleQuery = staleQuery.copy(sourceId = sourceId)
+                    },
                 )
-                .assertIsDisplayed()
-            onNode(hasText("Unavailable source", substring = true))
-                .assertIsDisplayed()
-            onAllNodes(
-                    hasContentDescription(
-                        "Source: All sources", substring = false))
-                .assertCountEquals(0)
-            onAllNodes(hasText("All sources", substring = false))
-                .assertCountEquals(0)
-            onNodeWithTag("browse-controls-source").performClick()
-            waitForIdle()
-            onNode(hasText("All sources", substring = false)).performClick()
-            waitForIdle()
-            assertEquals(listOf<String?>(null), staleSourceChanges)
+            }
         }
+        waitForIdle()
+        onNode(
+                hasContentDescription(
+                    "Source: Unavailable source",
+                    substring = false,
+                ),
+            )
+            .assertIsDisplayed()
+        onNode(hasText("Unavailable source", substring = true))
+            .assertIsDisplayed()
+        onAllNodes(
+                hasContentDescription("Source: All sources", substring = false))
+            .assertCountEquals(0)
+        onAllNodes(hasText("All sources", substring = false))
+            .assertCountEquals(0)
+        onNodeWithTag("browse-controls-source").performClick()
+        waitForIdle()
+        onNode(hasText("All sources", substring = false)).performClick()
+        waitForIdle()
+        assertEquals(listOf<String?>(null), staleSourceChanges)
+    }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
@@ -777,14 +772,16 @@ class LibraryBrowseControlsJvmTest {
             english.getValue("filtered_empty"),
         )
         assertEquals("没有符合当前筛选条件的曲目。", chinese.getValue("filtered_empty"))
-        assertTrue(chinese.getValue("scan_summary_format").contains("跳过 %5\$d 个文件"))
+        assertTrue(
+            chinese.getValue("scan_summary_format").contains("跳过 %5\$d 个文件"))
     }
 
     private fun repositoryRoot(): File {
         var directory = File(System.getProperty("user.dir")).absoluteFile
         while (!File(directory, "settings.gradle.kts").isFile) {
-            directory = directory.parentFile
-                ?: error("Could not find repository settings.gradle.kts")
+            directory =
+                directory.parentFile
+                    ?: error("Could not find repository settings.gradle.kts")
         }
         return directory
     }

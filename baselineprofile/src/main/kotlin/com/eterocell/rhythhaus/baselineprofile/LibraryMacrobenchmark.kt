@@ -34,7 +34,9 @@ class LibraryMacrobenchmark {
             startupMode = StartupMode.COLD,
             iterations = STARTUP_ITERATIONS,
             setupBlock = { pressHome() },
-        ) { launchReadyLibrary() }
+        ) {
+            launchReadyLibrary()
+        }
 
     private fun firstScroll(compilation: CompilationMode) =
         benchmark.measureRepeated(
@@ -48,8 +50,11 @@ class LibraryMacrobenchmark {
                 launchReadyLibrary()
                 prepareSongs()
             },
-        ) { flingSongs() }
+        ) {
+            flingSongs()
+        }
 
     private fun profileRequired(): CompilationMode =
-        CompilationMode.Partial(baselineProfileMode = BaselineProfileMode.Require)
+        CompilationMode.Partial(
+            baselineProfileMode = BaselineProfileMode.Require)
 }

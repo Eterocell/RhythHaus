@@ -35,28 +35,34 @@ class PlatformPlaylistBackupDocumentsJvmTest {
     @Test
     fun documentOperationsPropagateCancellation() {
         val cancelled = CancellationException("cancelled")
-        assertSame(cancelled, assertFailsWith<CancellationException> {
-            saveJvmPlaylistBackupDocument(
-                bytes = byteArrayOf(),
-                selectFile = { throw cancelled },
-                writeFile = { _, _ -> },
-            )
-        })
-        assertSame(cancelled, assertFailsWith<CancellationException> {
-            openJvmPlaylistBackupDocument(
-                selectFile = { File("playlist") },
-                readFile = { throw cancelled },
-            )
-        })
+        assertSame(
+            cancelled,
+            assertFailsWith<CancellationException> {
+                saveJvmPlaylistBackupDocument(
+                    bytes = byteArrayOf(),
+                    selectFile = { throw cancelled },
+                    writeFile = { _, _ -> },
+                )
+            })
+        assertSame(
+            cancelled,
+            assertFailsWith<CancellationException> {
+                openJvmPlaylistBackupDocument(
+                    selectFile = { File("playlist") },
+                    readFile = { throw cancelled },
+                )
+            })
     }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun launcherIdentitySurvivesCallbackRecomposition() = runComposeUiTest {
-        val callback = mutableStateOf<(PlaylistBackupDocumentSaveResult) -> Unit>({})
+        val callback =
+            mutableStateOf<(PlaylistBackupDocumentSaveResult) -> Unit>({})
         var launcher: PlaylistBackupDocumentLauncher? = null
         setContent {
-            launcher = rememberJvmPlaylistBackupDocumentLauncher(callback.value) {}
+            launcher =
+                rememberJvmPlaylistBackupDocumentLauncher(callback.value) {}
         }
         waitForIdle()
         val original = launcher
@@ -138,14 +144,17 @@ class PlatformPlaylistBackupDocumentsJvmTest {
         val destination = File(directory, "backup$PlaylistBackupFileExtension")
         destination.writeBytes(byteArrayOf(1, 2, 3))
 
-        val result = saveJvmPlaylistBackupDocument(
-            byteArrayOf(4, 5), { destination },
-        ) { file, payload ->
-            writeJvmPlaylistBackupAtomically(file, payload) { temporary, _ ->
-                temporary.writeBytes(byteArrayOf(4))
-                error("disk full")
+        val result =
+            saveJvmPlaylistBackupDocument(
+                byteArrayOf(4, 5),
+                { destination },
+            ) { file, payload ->
+                writeJvmPlaylistBackupAtomically(file, payload) { temporary, _
+                    ->
+                    temporary.writeBytes(byteArrayOf(4))
+                    error("disk full")
+                }
             }
-        }
 
         assertIs<PlaylistBackupDocumentSaveResult.Failure>(result)
         assertContentEquals(byteArrayOf(1, 2, 3), destination.readBytes())
@@ -158,9 +167,13 @@ class PlatformPlaylistBackupDocumentsJvmTest {
         val destination = File(directory, "backup$PlaylistBackupFileExtension")
         destination.writeBytes(byteArrayOf(1))
 
-        val result = saveJvmPlaylistBackupDocument(
-            byteArrayOf(4, 5), { destination },
-        ) { file, bytes -> writeJvmPlaylistBackupAtomically(file, bytes) }
+        val result =
+            saveJvmPlaylistBackupDocument(
+                byteArrayOf(4, 5),
+                { destination },
+            ) { file, bytes ->
+                writeJvmPlaylistBackupAtomically(file, bytes)
+            }
 
         assertIs<PlaylistBackupDocumentSaveResult.Success>(result)
         assertContentEquals(byteArrayOf(4, 5), destination.readBytes())
@@ -174,9 +187,13 @@ class PlatformPlaylistBackupDocumentsJvmTest {
         destination.mkdir()
         File(destination, "existing").writeText("keep")
 
-        val result = saveJvmPlaylistBackupDocument(
-            byteArrayOf(4, 5), { destination },
-        ) { file, bytes -> writeJvmPlaylistBackupAtomically(file, bytes) }
+        val result =
+            saveJvmPlaylistBackupDocument(
+                byteArrayOf(4, 5),
+                { destination },
+            ) { file, bytes ->
+                writeJvmPlaylistBackupAtomically(file, bytes)
+            }
 
         assertIs<PlaylistBackupDocumentSaveResult.Failure>(result)
         assertEquals("keep", File(destination, "existing").readText())
@@ -190,7 +207,9 @@ class PlatformPlaylistBackupDocumentsJvmTest {
         assertContentEquals(
             exact,
             assertIs<PlaylistBackupDocumentOpenResult.Success>(
-                    openJvmPlaylistBackupDocument({ selected }) { exact.copyOf() },
+                    openJvmPlaylistBackupDocument({ selected }) {
+                        exact.copyOf()
+                    },
                 )
                 .bytes,
         )
@@ -263,7 +282,9 @@ class PlatformPlaylistBackupDocumentsJvmTest {
 
         assertFailsWith<IllegalStateException> {
             withJvmDocumentDialogMode(properties) {
-                assertNull(properties.getProperty("apple.awt.fileDialogForDirectories"))
+                assertNull(
+                    properties.getProperty(
+                        "apple.awt.fileDialogForDirectories"))
                 error("dialog failed")
             }
         }
@@ -273,23 +294,26 @@ class PlatformPlaylistBackupDocumentsJvmTest {
 
     @Test
     fun dialogModeRestoresExactExistingPropertyAfterThrowingBlock() {
-        val properties = Properties().apply {
-            setProperty("apple.awt.fileDialogForDirectories", "custom")
-        }
+        val properties =
+            Properties().apply {
+                setProperty("apple.awt.fileDialogForDirectories", "custom")
+            }
 
         assertFailsWith<IllegalStateException> {
             withJvmDocumentDialogMode(properties) { error("dialog failed") }
         }
 
         assertEquals(
-            "custom", properties.getProperty("apple.awt.fileDialogForDirectories"))
+            "custom",
+            properties.getProperty("apple.awt.fileDialogForDirectories"))
     }
 
     @Test
     fun folderAndDocumentDialogsCannotOverlapOrCorruptMode() {
-        val properties = Properties().apply {
-            setProperty("apple.awt.fileDialogForDirectories", "original")
-        }
+        val properties =
+            Properties().apply {
+                setProperty("apple.awt.fileDialogForDirectories", "original")
+            }
         val opened = CountDownLatch(1)
         val release = CountDownLatch(1)
         val folder = thread {
@@ -300,24 +324,34 @@ class PlatformPlaylistBackupDocumentsJvmTest {
         }
         try {
             check(opened.await(5, TimeUnit.SECONDS))
-            val overlapping = assertFailsWith<IllegalStateException> {
-                withJvmDocumentDialogMode(properties) {}
-            }
-            assertEquals("Another file dialog is already open", overlapping.message)
-            assertEquals("true", properties.getProperty("apple.awt.fileDialogForDirectories"))
+            val overlapping =
+                assertFailsWith<IllegalStateException> {
+                    withJvmDocumentDialogMode(properties) {}
+                }
+            assertEquals(
+                "Another file dialog is already open", overlapping.message)
+            assertEquals(
+                "true",
+                properties.getProperty("apple.awt.fileDialogForDirectories"))
         } finally {
             release.countDown()
             folder.join()
         }
-        assertEquals("original", properties.getProperty("apple.awt.fileDialogForDirectories"))
+        assertEquals(
+            "original",
+            properties.getProperty("apple.awt.fileDialogForDirectories"))
         withJvmDocumentDialogMode(properties) {
-            assertNull(properties.getProperty("apple.awt.fileDialogForDirectories"))
-            val nested = assertFailsWith<IllegalStateException> {
-                withJvmFileDialogMode(true, properties) {}
-            }
+            assertNull(
+                properties.getProperty("apple.awt.fileDialogForDirectories"))
+            val nested =
+                assertFailsWith<IllegalStateException> {
+                    withJvmFileDialogMode(true, properties) {}
+                }
             assertEquals("Another file dialog is already open", nested.message)
         }
-        assertEquals("original", properties.getProperty("apple.awt.fileDialogForDirectories"))
+        assertEquals(
+            "original",
+            properties.getProperty("apple.awt.fileDialogForDirectories"))
     }
 }
 

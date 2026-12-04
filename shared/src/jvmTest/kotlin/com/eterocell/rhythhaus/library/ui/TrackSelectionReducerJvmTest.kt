@@ -38,11 +38,13 @@ class TrackSelectionReducerJvmTest {
 
     @Test
     fun selectAllStartsNewPageWhenPreviousSelectionIsEmpty() {
-        val state = reduceTrackSelection(
-            TrackSelectionState(TrackSelectionPageKey.Album("A"), emptySet()),
-            TrackSelectionAction.SelectAll(
-                TrackSelectionPageKey.Album("B"), listOf("x", "y")),
-        )
+        val state =
+            reduceTrackSelection(
+                TrackSelectionState(
+                    TrackSelectionPageKey.Album("A"), emptySet()),
+                TrackSelectionAction.SelectAll(
+                    TrackSelectionPageKey.Album("B"), listOf("x", "y")),
+            )
 
         assertEquals(TrackSelectionPageKey.Album("B"), state.pageKey)
         assertEquals(setOf("x", "y"), state.selectedTrackIds)

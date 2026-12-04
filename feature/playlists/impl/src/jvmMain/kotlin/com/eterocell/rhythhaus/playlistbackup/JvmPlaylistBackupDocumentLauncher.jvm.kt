@@ -96,12 +96,15 @@ internal fun writeJvmPlaylistBackupAtomically(
     },
 ) {
     val target = destination.toPath().toAbsolutePath()
-    val temporary = Files.createTempFile(target.parent, ".playlist-backup-", ".tmp")
+    val temporary =
+        Files.createTempFile(target.parent, ".playlist-backup-", ".tmp")
     try {
         writeTemporary(temporary.toFile(), bytes)
         Files.move(
-            temporary, target,
-            StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
+            temporary,
+            target,
+            StandardCopyOption.ATOMIC_MOVE,
+            StandardCopyOption.REPLACE_EXISTING,
         )
     } finally {
         Files.deleteIfExists(temporary)

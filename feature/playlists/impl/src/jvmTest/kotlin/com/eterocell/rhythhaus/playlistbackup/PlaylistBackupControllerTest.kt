@@ -90,8 +90,8 @@ class PlaylistBackupControllerTest {
         }
         assertEquals(
             PlaylistBackupOperation.Opening,
-            controller.beginOpen(
-                    PlaylistBackupUiState(), PlaylistDocumentFormat.M3u)
+            controller
+                .beginOpen(PlaylistBackupUiState(), PlaylistDocumentFormat.M3u)
                 .operation,
         )
     }
@@ -115,7 +115,8 @@ class PlaylistBackupControllerTest {
                 saving, PlaylistBackupDocumentSaveResult.Success))
         assertEquals(
             PlaylistBackupOperation.Opening,
-            controller.beginOpen(settled, PlaylistDocumentFormat.RhythHausJson)
+            controller
+                .beginOpen(settled, PlaylistDocumentFormat.RhythHausJson)
                 .operation)
     }
 

@@ -3,11 +3,14 @@ package com.eterocell.rhythhaus.taglib
 actual fun createTagLibReader(): TagLibReader = AndroidNativeTagLibReader()
 
 private class AndroidNativeTagLibReader : TagLibReader {
-    override fun readPath(path: String): TagReadResult =
-        nativeRead { readPathNative(path) }
+    override fun readPath(path: String): TagReadResult = nativeRead {
+        readPathNative(path)
+    }
 
     override fun readFd(fd: Int, displayName: String): TagReadResult =
-        nativeRead { readFdNative(fd, displayName) }
+        nativeRead {
+            readFdNative(fd, displayName)
+        }
 
     override fun readProperties(path: String): Map<String, String> =
         try {

@@ -40,7 +40,10 @@ public fun interface HausWindowOverlayPublisher {
         restoreInvokerFocus: (() -> Boolean)?,
     )
 
-    /** Publishes content under an owner whose later release cannot clear a replacement. */
+    /**
+     * Publishes content under an owner whose later release cannot clear a
+     * replacement.
+     */
     public fun publish(
         content: @Composable () -> Unit,
         restoreInvokerFocus: (() -> Boolean)?,

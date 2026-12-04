@@ -12,6 +12,7 @@ internal expect fun AppSystemBarAppearance(
 
 internal fun systemBarUsesLightIcons(surface: Color): Boolean {
     val luminance = surface.luminance()
-    // Compare white's (1.05 / (L + 0.05)) and black's ((L + 0.05) / 0.05) contrast.
+    // Compare white's (1.05 / (L + 0.05)) and black's ((L + 0.05) / 0.05)
+    // contrast.
     return (luminance + 0.05f) * (luminance + 0.05f) < 0.0525f
 }

@@ -292,7 +292,9 @@ class SettingsRouteAdapterJvmTest {
         assertEquals(originalEntry, state.navigation.currentEntry)
     }
 
-    @OptIn(ExperimentalTestApi::class, kotlin.test.ExperimentalKotlinTestApi::class)
+    @OptIn(
+        ExperimentalTestApi::class,
+        kotlin.test.ExperimentalKotlinTestApi::class)
     @Test
     fun projectsSourcesAndSuppliesPickerScanningPlaylistAndClearSlots() =
         runComposeUiTest {
@@ -1454,7 +1456,8 @@ class SettingsRouteAdapterJvmTest {
                             .sources
                             .single()
                             .copy(
-                                accessStatus = LibrarySourceAccessStatus.LostAccess)
+                                accessStatus =
+                                    LibrarySourceAccessStatus.LostAccess)
                     val rescanned = mutableListOf<LibrarySource>()
                     setContent {
                         Box(Modifier.size(500.dp, 1600.dp)) {
@@ -1614,8 +1617,9 @@ class SettingsRouteAdapterJvmTest {
 
     @Composable
     private fun Harness(
-        route: MutableState<LibraryRoute> =
-            remember { mutableStateOf(LibraryRoute.Settings) },
+        route: MutableState<LibraryRoute> = remember {
+            mutableStateOf(LibraryRoute.Settings)
+        },
         appState: LibraryAppState? = null,
         sources: List<LibrarySource> = emptyList(),
         hasTracks: Boolean = false,
@@ -1656,7 +1660,9 @@ class SettingsRouteAdapterJvmTest {
         val state =
             appState
                 ?: androidx.compose.runtime.remember { LibraryAppState(null) }
-        val playbackController = remember { PlaybackController(FakePlaybackEngine()) }
+        val playbackController = remember {
+            PlaybackController(FakePlaybackEngine())
+        }
         DisposableEffect(playbackController) {
             onDispose { playbackController.release() }
         }

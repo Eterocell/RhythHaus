@@ -111,7 +111,8 @@ public data class LibrarySnapshot(
 
     /** Sum of non-negative track durations in seconds. */
     public val totalDurationSeconds: Int =
-        tracks.sumOf { max(0, it.durationSeconds).toLong() }
+        tracks
+            .sumOf { max(0, it.durationSeconds).toLong() }
             .coerceAtMost(Int.MAX_VALUE.toLong())
             .toInt()
 }

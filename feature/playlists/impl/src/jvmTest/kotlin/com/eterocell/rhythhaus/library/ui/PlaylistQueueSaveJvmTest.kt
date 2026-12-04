@@ -402,9 +402,14 @@ class PlaylistQueueSaveJvmTest {
         val originalLocale = Locale.getDefault()
         Locale.setDefault(Locale.ENGLISH)
         try {
-            var playback by mutableStateOf(
-                playbackState("current", "current" to "a", "next-b" to "b", "next-c" to "c"),
-            )
+            var playback by
+                mutableStateOf(
+                    playbackState(
+                        "current",
+                        "current" to "a",
+                        "next-b" to "b",
+                        "next-c" to "c"),
+                )
             setContent {
                 QueueContentTestHost(
                     playbackState = playback,
@@ -413,7 +418,11 @@ class PlaylistQueueSaveJvmTest {
                     onReorderUpcoming = { _, _ ->
                         QueueMutationFeedback(
                             playback.copy(
-                                queue = listOf(playback.queue[0], playback.queue[2], playback.queue[1]),
+                                queue =
+                                    listOf(
+                                        playback.queue[0],
+                                        playback.queue[2],
+                                        playback.queue[1]),
                             ),
                             false,
                         )
@@ -421,7 +430,8 @@ class PlaylistQueueSaveJvmTest {
                 )
             }
             onNode(hasContentDescription("Move b down in queue"))
-                .performScrollTo().performClick()
+                .performScrollTo()
+                .performClick()
             waitForIdle()
             playback = playback.copy(positionMillis = 100)
             waitForIdle()
@@ -440,9 +450,15 @@ class PlaylistQueueSaveJvmTest {
         val originalLocale = Locale.getDefault()
         Locale.setDefault(Locale.ENGLISH)
         try {
-            var playback by mutableStateOf(
-                playbackState("current", "current" to "a", "b" to "b", "c" to "c", "d" to "d"),
-            )
+            var playback by
+                mutableStateOf(
+                    playbackState(
+                        "current",
+                        "current" to "a",
+                        "b" to "b",
+                        "c" to "c",
+                        "d" to "d"),
+                )
             val moves = mutableListOf<Pair<String, Int>>()
             setContent {
                 Box(Modifier.size(600.dp, 900.dp)) {
@@ -453,7 +469,9 @@ class PlaylistQueueSaveJvmTest {
                         onReorderUpcoming = { id, target ->
                             moves += id to target
                             val queue = playback.queue.toMutableList()
-                            val moved = queue.removeAt(queue.indexOfFirst { it.id == id })
+                            val moved =
+                                queue.removeAt(
+                                    queue.indexOfFirst { it.id == id })
                             queue.add(target + 1, moved)
                             playback = playback.copy(queue = queue)
                             QueueMutationFeedback(playback, false)
@@ -465,8 +483,11 @@ class PlaylistQueueSaveJvmTest {
             waitForIdle()
             val handle = onNode(hasContentDescription("Reorder c in queue"))
             val from = handle.fetchSemanticsNode().boundsInRoot.center
-            val to = onNode(hasContentDescription("Reorder d in queue"))
-                .fetchSemanticsNode().boundsInRoot.center
+            val to =
+                onNode(hasContentDescription("Reorder d in queue"))
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+                    .center
             handle.performTouchInput {
                 down(center)
                 advanceEventTime(600)

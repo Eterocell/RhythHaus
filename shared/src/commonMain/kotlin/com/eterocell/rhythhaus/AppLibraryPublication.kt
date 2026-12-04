@@ -70,8 +70,7 @@ internal data class AuthoritativeLibraryPublication(
 
 internal class AuthoritativeLibraryPublicationOwner {
     private val mutex = Mutex()
-    val publications =
-        MutableStateFlow<AuthoritativeLibraryPublication?>(null)
+    val publications = MutableStateFlow<AuthoritativeLibraryPublication?>(null)
 
     var revision: Long = 0L
         private set
@@ -405,10 +404,11 @@ internal suspend fun setTrackFavoriteAndPublish(
     trackId: String,
     favorite: Boolean,
     ioDispatcher: CoroutineDispatcher,
-    publish: suspend (
-        LibraryOperationToken,
-        AuthoritativeLibraryPublication,
-    ) -> Unit,
+    publish:
+        suspend (
+            LibraryOperationToken,
+            AuthoritativeLibraryPublication,
+        ) -> Unit,
 ): Boolean {
     var published = false
     orchestrator.launch(LibraryOperationKind.SetTrackFavorite) { token ->

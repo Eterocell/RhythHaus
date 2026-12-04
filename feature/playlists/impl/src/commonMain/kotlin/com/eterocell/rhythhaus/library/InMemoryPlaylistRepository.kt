@@ -178,8 +178,7 @@ internal class InMemoryPlaylistRepository(
             entries[entry.id] = entry.copy(position = position)
         }
         val playlist = playlists[playlistId] ?: return
-        playlists[playlistId] =
-            playlist.copy(updatedAtEpochMillis = now())
+        playlists[playlistId] = playlist.copy(updatedAtEpochMillis = now())
     }
 }
 

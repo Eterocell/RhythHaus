@@ -1686,26 +1686,30 @@ class LibraryNavigationTest {
     @Test
     fun albumRouteMatchesTracksThroughNormalizedIdentity() {
         val padded =
-            testTrack("padded").copy(
-                album = "  Night  ",
-                artist = "  Miles Davis  ",
-                albumArtist = "  Miles Davis  ",
-            )
+            testTrack("padded")
+                .copy(
+                    album = "  Night  ",
+                    artist = "  Miles Davis  ",
+                    albumArtist = "  Miles Davis  ",
+                )
         val trimmed =
-            testTrack("trimmed").copy(
-                album = "Night",
-                artist = "Miles Davis",
-            )
+            testTrack("trimmed")
+                .copy(
+                    album = "Night",
+                    artist = "Miles Davis",
+                )
         val album = "Night"
         val albumArtist = "Miles Davis"
 
         assertTrue(padded.matchesAlbumRoute(album, albumArtist))
         assertTrue(trimmed.matchesAlbumRoute(album, albumArtist))
         assertFalse(
-            padded.copy(album = "  Day  ")
+            padded
+                .copy(album = "  Day  ")
                 .matchesAlbumRoute(album, albumArtist))
         assertFalse(
-            padded.copy(albumArtist = "  John Coltrane  ")
+            padded
+                .copy(albumArtist = "  John Coltrane  ")
                 .matchesAlbumRoute(album, albumArtist))
     }
 }

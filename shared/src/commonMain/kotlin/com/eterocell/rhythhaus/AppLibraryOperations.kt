@@ -80,7 +80,8 @@ internal suspend fun removeMissingTracksInBackground(
             LibraryMutationPublication(
                 content = null,
                 playlists = null,
-                errorMessage = removeMissingTracksRejectionMessage(result.reason),
+                errorMessage =
+                    removeMissingTracksRejectionMessage(result.reason),
                 scanErrors = null,
             ))
     } else {
@@ -205,7 +206,8 @@ internal sealed interface DesktopDropScanResult {
 /**
  * Registers all dropped sources and publishes them before scanning in input
  * order. Post-registration failures leave sources available for retry.
- * Cooperative cancellation retains completed sessions; job cancellation propagates.
+ * Cooperative cancellation retains completed sessions; job cancellation
+ * propagates.
  */
 internal suspend fun registerAndScanDesktopSources(
     sources: List<LibrarySource>,
@@ -214,17 +216,18 @@ internal suspend fun registerAndScanDesktopSources(
     scan: suspend (LibrarySource) -> ScanSession,
     cancellationRequested: () -> Boolean,
 ): DesktopDropScanResult {
-    val publicationFailure = withContext(NonCancellable) {
-        sources.forEach(repository::upsertSource)
-        try {
-            publishRegistered()
-            null
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            failure
+    val publicationFailure =
+        withContext(NonCancellable) {
+            sources.forEach(repository::upsertSource)
+            try {
+                publishRegistered()
+                null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                failure
+            }
         }
-    }
     if (publicationFailure != null) {
         return DesktopDropScanResult.PublicationFailed(publicationFailure)
     }
@@ -233,13 +236,14 @@ internal suspend fun registerAndScanDesktopSources(
         if (cancellationRequested()) {
             return DesktopDropScanResult.Finished(outcomes, cancelled = true)
         }
-        val session = try {
-            scan(source)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            return DesktopDropScanResult.ScanAborted(source, failure)
-        }
+        val session =
+            try {
+                scan(source)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                return DesktopDropScanResult.ScanAborted(source, failure)
+            }
         outcomes += session
         if (session.status == ScanStatus.Cancelled) {
             return DesktopDropScanResult.Finished(outcomes, cancelled = true)

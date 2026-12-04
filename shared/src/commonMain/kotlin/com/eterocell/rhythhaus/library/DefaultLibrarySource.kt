@@ -31,8 +31,8 @@ internal fun registerMissingDefaultLibrarySource(
             existing.platformKind == defaultSource.platformKind) {
             return null
         }
-        return when (val result = repository.rebindSource(
-            existing.id, defaultSource)) {
+        return when (val result =
+            repository.rebindSource(existing.id, defaultSource)) {
             is SourceRebindResult.Rebound -> result.source
             else -> null
         }

@@ -94,12 +94,14 @@ internal inline fun <reified T : Any> requiredAndroidServiceField(
 ): T {
     require(present) { "Missing required numeric field: $field" }
     return value as? T
-        ?: throw IllegalArgumentException("Invalid required numeric field: $field")
+        ?: throw IllegalArgumentException(
+            "Invalid required numeric field: $field")
 }
 
 @Suppress("DEPRECATION")
-private inline fun <reified T : Any> Bundle.requiredServiceField(field: String): T =
-    requiredAndroidServiceField(field, containsKey(field), get(field))
+private inline fun <reified T : Any> Bundle.requiredServiceField(
+    field: String
+): T = requiredAndroidServiceField(field, containsKey(field), get(field))
 
 internal fun androidServiceEngineCommand(
     args: Bundle

@@ -499,7 +499,8 @@ class PlaybackSessionCoordinatorTest {
                         SessionQueueEntry("upcoming-a-2", "upcoming-track"),
                     )
                 assertEquals(replacementSnapshot, store.saved.last())
-                assertFalse(store.saved.any { it.queue == obsoleteMutationQueue })
+                assertFalse(
+                    store.saved.any { it.queue == obsoleteMutationQueue })
             } finally {
                 scope.cancel()
             }
@@ -597,9 +598,10 @@ class PlaybackSessionCoordinatorTest {
             val restore = async { coordinator.restoreOnce(emptyList()) }
             withTimeout(5_000) { controller.restoreStarted.await() }
 
-            val flush = async(start = CoroutineStart.UNDISPATCHED) {
-                runCatching { coordinator.flush() }
-            }
+            val flush =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    runCatching { coordinator.flush() }
+                }
             assertFalse(flush.isCompleted)
             controller.allowRestore.complete(Unit)
 
@@ -623,9 +625,10 @@ class PlaybackSessionCoordinatorTest {
             val restore = async { coordinator.restoreOnce(emptyList()) }
             withTimeout(5_000) { store.readStarted.await() }
 
-            val flush = async(start = CoroutineStart.UNDISPATCHED) {
-                runCatching { coordinator.flush() }
-            }
+            val flush =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    runCatching { coordinator.flush() }
+                }
             assertFalse(flush.isCompleted)
             store.allowReadFailure.complete(Unit)
 
@@ -679,9 +682,10 @@ class PlaybackSessionCoordinatorTest {
                 runCatching { coordinator.restoreOnce(emptyList()) }
             }
             withTimeout(5_000) { controller.restoreStarted.await() }
-            val flush = async(start = CoroutineStart.UNDISPATCHED) {
-                runCatching { coordinator.flush() }
-            }
+            val flush =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    runCatching { coordinator.flush() }
+                }
             assertFalse(flush.isCompleted)
 
             processJob.cancel()
@@ -786,17 +790,20 @@ class PlaybackSessionCoordinatorTest {
                 assertEquals(
                     "checkpoint collection failed",
                     runCatching { coordinator.flush() }
-                        .exceptionOrNull()?.message,
+                        .exceptionOrNull()
+                        ?.message,
                 )
                 assertEquals(
                     "checkpoint collection failed",
                     runCatching { coordinator.reconcile(emptyList()) }
-                        .exceptionOrNull()?.message,
+                        .exceptionOrNull()
+                        ?.message,
                 )
                 assertEquals(
                     "checkpoint collection failed",
                     runCatching { coordinator.restoreOnce(emptyList()) }
-                        .exceptionOrNull()?.message,
+                        .exceptionOrNull()
+                        ?.message,
                 )
             }
             scope.cancel()
@@ -953,9 +960,9 @@ class PlaybackSessionCoordinatorTest {
             coordinator.flush()
             store.events.clear()
 
-            // All three positions were admitted while the structural save was blocked.
-            assertEquals(
-                listOf("entry-1" to 3_000L), store.savedPositions)
+            // All three positions were admitted while the structural save was
+            // blocked.
+            assertEquals(listOf("entry-1" to 3_000L), store.savedPositions)
 
             // A structural Immediate across the barrier is never dropped even
             // though it is surrounded by position samples.
@@ -987,19 +994,30 @@ class PlaybackSessionCoordinatorTest {
         val coordinator = PlaybackSessionCoordinator(controller, store, scope)
         try {
             coordinator.restoreOnce(emptyList())
-            coordinator.accept(PlaybackCheckpoint.Immediate(occurrenceSnapshot("entry", 0L), 1L))
+            coordinator.accept(
+                PlaybackCheckpoint.Immediate(
+                    occurrenceSnapshot("entry", 0L), 1L))
             store.blockedSaveStarted.await()
             for (revision in 2L..100L) {
-                coordinator.accept(PlaybackCheckpoint.Immediate(occurrenceSnapshot("entry", revision), revision))
+                coordinator.accept(
+                    PlaybackCheckpoint.Immediate(
+                        occurrenceSnapshot("entry", revision), revision))
             }
-            coordinator.accept(PlaybackCheckpoint.Position(1L, "entry", 101L, 101L))
-            val flush = async(start = CoroutineStart.UNDISPATCHED) { coordinator.flush() }
-            coordinator.accept(PlaybackCheckpoint.Position(1L, "entry", 102L, 102L))
+            coordinator.accept(
+                PlaybackCheckpoint.Position(1L, "entry", 101L, 101L))
+            val flush =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    coordinator.flush()
+                }
+            coordinator.accept(
+                PlaybackCheckpoint.Position(1L, "entry", 102L, 102L))
             store.allowBlockedSave.complete(Unit)
             flush.await()
             coordinator.flush()
-            assertEquals(listOf("entry" to 101L, "entry" to 102L), store.savedPositions)
-            assertEquals(listOf(0L, 0L, 100L), store.saved.map { it.positionMillis })
+            assertEquals(
+                listOf("entry" to 101L, "entry" to 102L), store.savedPositions)
+            assertEquals(
+                listOf(0L, 0L, 100L), store.saved.map { it.positionMillis })
         } finally {
             scope.cancel()
         }

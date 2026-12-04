@@ -57,14 +57,12 @@ internal class PlaylistBackupMatcher(destinationTracks: List<LibraryTrack>) {
             return PlaylistBackupMatch.Unmatched
         }
         val candidates =
-            candidatesByText[key]
-                .orEmpty()
-                .filter { candidate ->
-                    candidate.durationSeconds in
-                        (entry.durationSeconds.toLong() -
-                            DURATION_TOLERANCE_SECONDS)..(entry.durationSeconds
-                                .toLong() + DURATION_TOLERANCE_SECONDS)
-                }
+            candidatesByText[key].orEmpty().filter { candidate ->
+                candidate.durationSeconds in
+                    (entry.durationSeconds.toLong() -
+                        DURATION_TOLERANCE_SECONDS)..(entry.durationSeconds
+                            .toLong() + DURATION_TOLERANCE_SECONDS)
+            }
         return when (candidates.size) {
             0 -> PlaylistBackupMatch.Unmatched
             1 -> PlaylistBackupMatch.Unique(candidates.single().trackId)

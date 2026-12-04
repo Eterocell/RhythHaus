@@ -113,7 +113,8 @@ class IOSPlaylistBackupAbiFacadeTest {
 
         assertContentEquals(
             byteArrayOf(3, 4),
-            assertIs<PlaylistBackupDocumentOpenResult.Success>(openResults[0]).bytes,
+            assertIs<PlaylistBackupDocumentOpenResult.Success>(openResults[0])
+                .bytes,
         )
         assertEquals(
             PlaylistBackupDocumentOpenResult.Failure(

@@ -42,18 +42,23 @@ internal fun DrillDownScrollbar(
     listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {
-    val canScroll by remember(listState) {
-        derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
-    }
+    val canScroll by
+        remember(listState) {
+            derivedStateOf {
+                listState.canScrollForward || listState.canScrollBackward
+            }
+        }
     if (!canScroll) return
 
-    val scrollTargets = remember(listState) { Channel<Float>(Channel.CONFLATED) }
+    val scrollTargets =
+        remember(listState) { Channel<Float>(Channel.CONFLATED) }
     val scrollFraction by
         remember(listState) { derivedStateOf { listState.scrollbarFraction() } }
     LaunchedEffect(listState, scrollTargets) {
         for (target in scrollTargets) {
             try {
-                // A competing list gesture may cancel this scroll without ending the reader.
+                // A competing list gesture may cancel this scroll without
+                // ending the reader.
                 coroutineScope { listState.scrollToScrollbarFraction(target) }
             } catch (_: CancellationException) {
                 currentCoroutineContext().ensureActive()
@@ -61,7 +66,8 @@ internal fun DrillDownScrollbar(
         }
     }
 
-    // The LazyColumn owns accessible scrolling; this overlay is a pointer shortcut.
+    // The LazyColumn owns accessible scrolling; this overlay is a pointer
+    // shortcut.
     BoxWithConstraints(
         modifier =
             modifier
@@ -88,9 +94,11 @@ internal fun DrillDownScrollbar(
                         onDragStart = { down, _, _ ->
                             val thumbHeight = size.height * ThumbProportion
                             val travel = size.height - thumbHeight
-                            val currentTop = travel * listState.scrollbarFraction()
+                            val currentTop =
+                                travel * listState.scrollbarFraction()
                             thumbTop =
-                                if (down.position.y in currentTop..(currentTop + thumbHeight))
+                                if (down.position.y in
+                                    currentTop..(currentTop + thumbHeight))
                                     currentTop
                                 else down.position.y - thumbHeight / 2f
                         },
@@ -124,8 +132,8 @@ private fun LazyListState.scrollbarFraction(): Float {
     if (!canScrollForward) return 1f
     val indicator = scrollIndicatorState ?: return 0f
     val range = indicator.contentSize - indicator.viewportSize
-    return (indicator.scrollOffset.toFloat() / range.coerceAtLeast(1))
-        .coerceIn(0f, 1f)
+    return (indicator.scrollOffset.toFloat() / range.coerceAtLeast(1)).coerceIn(
+        0f, 1f)
 }
 
 private suspend fun LazyListState.scrollToScrollbarFraction(fraction: Float) {
@@ -142,21 +150,28 @@ private suspend fun LazyListState.scrollToScrollbarFraction(fraction: Float) {
             val current = layoutInfo
             val last = current.visibleItemsInfo.lastOrNull() ?: return
             val remaining =
-                last.offset + last.size + current.afterContentPadding - current.viewportEndOffset
+                last.offset + last.size + current.afterContentPadding -
+                    current.viewportEndOffset
             if (remaining > 0) scrollBy(remaining.toFloat())
         }
         else -> {
-            // Outside the viewport, use Foundation's estimated extent to skip offscreen items.
-            val range = (indicator.contentSize - indicator.viewportSize).coerceAtLeast(1)
+            // Outside the viewport, use Foundation's estimated extent to skip
+            // offscreen items.
+            val range =
+                (indicator.contentSize - indicator.viewportSize).coerceAtLeast(
+                    1)
             val target = range * fraction
             val distance = target - indicator.scrollOffset
             if (abs(distance) <= indicator.viewportSize) {
                 scrollBy(distance)
             } else {
                 val itemExtent =
-                    ((indicator.contentSize.toFloat() - layout.beforeContentPadding -
-                        layout.afterContentPadding + layout.mainAxisItemSpacing) /
-                        layout.totalItemsCount).coerceAtLeast(1f)
+                    ((indicator.contentSize.toFloat() -
+                            layout.beforeContentPadding -
+                            layout.afterContentPadding +
+                            layout.mainAxisItemSpacing) /
+                            layout.totalItemsCount)
+                        .coerceAtLeast(1f)
                 val index = (target / itemExtent).toInt().coerceIn(0, lastIndex)
                 scrollToItem(index, (target - index * itemExtent).roundToInt())
             }

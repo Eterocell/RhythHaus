@@ -33,7 +33,10 @@ public data class DesktopDropResult(
     /** Number of excess inputs rejected without reading their paths. */
     public val overflowEntryCount: Int = 0,
 ) {
-    /** Failed inputs, including unstored overflow; duplicates are counted separately. */
+    /**
+     * Failed inputs, including unstored overflow; duplicates are counted
+     * separately.
+     */
     public val rejectedEntryCount: Int
         get() = failures.size + overflowEntryCount
 

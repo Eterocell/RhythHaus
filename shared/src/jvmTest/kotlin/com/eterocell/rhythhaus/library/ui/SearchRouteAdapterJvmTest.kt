@@ -334,86 +334,90 @@ class SearchRouteAdapterJvmTest {
         Locale.setDefault(Locale.ENGLISH)
         try {
             openArtworkRouteHarness().use { harness ->
-            val knownArtworkColor = Color(0xFFFF3355)
-            harness.seedTrack(
-                "alpha",
-                "Song Alpha",
-                solidArtwork(knownArtworkColor),
-            )
-            harness.seedTrack("bravo", "Song Bravo", null)
-            harness.seedTrack(
-                "charlie", "Song Charlie", byteArrayOf(1, 2, 3, 4))
+                val knownArtworkColor = Color(0xFFFF3355)
+                harness.seedTrack(
+                    "alpha",
+                    "Song Alpha",
+                    solidArtwork(knownArtworkColor),
+                )
+                harness.seedTrack("bravo", "Song Bravo", null)
+                harness.seedTrack(
+                    "charlie", "Song Charlie", byteArrayOf(1, 2, 3, 4))
 
-            val tracks = harness.repository.tracks()
-            // The list projection stays BLOB-free; bytes arrive only by ID.
-            assertTrue(tracks.all { it.artworkBytes == null })
-            assertEquals(
-                setOf("alpha", "charlie"),
-                harness.repository.artworkTrackIds(),
-            )
+                val tracks = harness.repository.tracks()
+                // The list projection stays BLOB-free; bytes arrive only by ID.
+                assertTrue(tracks.all { it.artworkBytes == null })
+                assertEquals(
+                    setOf("alpha", "charlie"),
+                    harness.repository.artworkTrackIds(),
+                )
 
-            val controller = PlaybackController(FakePlaybackEngine())
-            runComposeUiTest {
-                setContent {
-                    CompositionLocalProvider(
-                        LocalTrackArtworkLoader provides
-                            { id ->
-                                harness.repository.artworkForTrack(id)
-                            },
-                    ) {
-                        searchOverlay(
-                            TrackSelectionState(),
-                            mutableListOf(),
-                            tracks = tracks,
-                            playbackController = controller,
-                        )
+                val controller = PlaybackController(FakePlaybackEngine())
+                runComposeUiTest {
+                    setContent {
+                        CompositionLocalProvider(
+                            LocalTrackArtworkLoader provides
+                                { id ->
+                                    harness.repository.artworkForTrack(id)
+                                },
+                        ) {
+                            searchOverlay(
+                                TrackSelectionState(),
+                                mutableListOf(),
+                                tracks = tracks,
+                                playbackController = controller,
+                            )
+                        }
                     }
-                }
-                onNode(hasSetTextAction()).performTextInput("Song")
-                waitForIdle()
+                    onNode(hasSetTextAction()).performTextInput("Song")
+                    waitForIdle()
 
-                fun artworkSlotArgb(): Int =
-                    onNode(
+                    fun artworkSlotArgb(): Int =
+                        onNode(
+                                hasTestTag(SearchArtworkSlotTag) and
+                                    hasAnyAncestor(searchRow("Song Alpha")),
+                                useUnmergedTree = true,
+                            )
+                            .captureToImage()
+                            .toPixelMap()
+                            .let { pixels ->
+                                pixels[pixels.width / 2, pixels.height / 2]
+                                    .toArgb()
+                            }
+
+                    waitUntil(timeoutMillis = 10_000) {
+                        val slots =
+                            onAllNodes(
+                                    hasTestTag(SearchArtworkSlotTag),
+                                    useUnmergedTree = true,
+                                )
+                                .fetchSemanticsNodes()
+                        val neutralFallbacks =
+                            onAllNodes(
+                                    hasTestTag(SearchNeutralArtworkTag),
+                                    useUnmergedTree = true,
+                                )
+                                .fetchSemanticsNodes()
+                        slots.size == 3 &&
+                            neutralFallbacks.size == 2 &&
+                            artworkSlotArgb() == knownArtworkColor.toArgb()
+                    }
+
+                    onAllNodes(
                             hasTestTag(SearchArtworkSlotTag) and
-                                hasAnyAncestor(searchRow("Song Alpha")),
+                                hasClickAction(),
                             useUnmergedTree = true,
                         )
-                        .captureToImage()
-                        .toPixelMap()
-                        .let { pixels ->
-                            pixels[pixels.width / 2, pixels.height / 2].toArgb()
-                        }
+                        .assertCountEquals(0)
 
-                waitUntil(timeoutMillis = 10_000) {
-                    val slots =
-                        onAllNodes(
-                                hasTestTag(SearchArtworkSlotTag),
-                                useUnmergedTree = true,
-                            )
-                            .fetchSemanticsNodes()
-                    val neutralFallbacks =
-                        onAllNodes(
-                                hasTestTag(SearchNeutralArtworkTag),
-                                useUnmergedTree = true,
-                            )
-                            .fetchSemanticsNodes()
-                    slots.size == 3 &&
-                        neutralFallbacks.size == 2 &&
-                        artworkSlotArgb() == knownArtworkColor.toArgb()
+                    // Playback stays owned by the row, not the decorative
+                    // artwork.
+                    onNode(searchRow("Song Alpha"), useUnmergedTree = true)
+                        .performClick()
+                    waitForIdle()
+                    assertEquals(
+                        "alpha", controller.state.value.currentTrack?.id)
                 }
-
-                onAllNodes(
-                        hasTestTag(SearchArtworkSlotTag) and hasClickAction(),
-                        useUnmergedTree = true,
-                    )
-                    .assertCountEquals(0)
-
-                // Playback stays owned by the row, not the decorative artwork.
-                onNode(searchRow("Song Alpha"), useUnmergedTree = true)
-                    .performClick()
-                waitForIdle()
-                assertEquals("alpha", controller.state.value.currentTrack?.id)
-            }
             }
         } finally {
             Locale.setDefault(previousLocale)
@@ -695,4 +699,3 @@ private fun solidArtwork(color: Color): ByteArray {
         output.toByteArray()
     }
 }
-

@@ -38,10 +38,11 @@ class MediaStoreSourceRegistrationTest {
     fun reAddingAfterLostAccessRestoresAccessAndKeepsHistory() {
         val repository = InMemoryLibraryRepository()
         val lost =
-            androidMediaStoreAudioSource(20).copy(
-                accessStatus = LibrarySourceAccessStatus.LostAccess,
-                lastScanAtEpochMillis = 30,
-            )
+            androidMediaStoreAudioSource(20)
+                .copy(
+                    accessStatus = LibrarySourceAccessStatus.LostAccess,
+                    lastScanAtEpochMillis = 30,
+                )
         repository.upsertSource(lost)
 
         val repaired =

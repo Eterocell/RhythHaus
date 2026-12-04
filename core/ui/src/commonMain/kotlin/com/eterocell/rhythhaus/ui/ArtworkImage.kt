@@ -45,17 +45,18 @@ public fun ArtworkImage(
         return
     }
     val platformContext = LocalPlatformContext.current
-    val request = remember(artworkBytes, role, platformContext) {
-        val cacheKey = artworkMemoryCacheKey(artworkBytes, role)
-        ImageRequest.Builder(platformContext)
-            .data(artworkBytes)
-            .memoryCacheKey(cacheKey)
-            .diskCacheKey(cacheKey)
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .diskCachePolicy(CachePolicy.ENABLED)
-            .crossfade(false)
-            .build()
-    }
+    val request =
+        remember(artworkBytes, role, platformContext) {
+            val cacheKey = artworkMemoryCacheKey(artworkBytes, role)
+            ImageRequest.Builder(platformContext)
+                .data(artworkBytes)
+                .memoryCacheKey(cacheKey)
+                .diskCacheKey(cacheKey)
+                .memoryCachePolicy(CachePolicy.ENABLED)
+                .diskCachePolicy(CachePolicy.ENABLED)
+                .crossfade(false)
+                .build()
+        }
     SubcomposeAsyncImage(
         model = request,
         contentDescription = contentDescription,

@@ -61,10 +61,9 @@ internal fun canRequestPermission(
 /**
  * The application notification settings route may be opened only for a
  * settings-required denial. Resolving the implicit settings intent in advance
- * is unreliable (`resolveActivity` returns null for undeclared packages on
- * API 30+), so the host catches `ActivityNotFoundException` at launch instead.
+ * is unreliable (`resolveActivity` returns null for undeclared packages on API
+ * 30+), so the host catches `ActivityNotFoundException` at launch instead.
  */
 internal fun shouldOpenNotificationSettings(
     state: MediaNotificationPermissionState,
-): Boolean =
-    state == MediaNotificationPermissionState.SettingsRequired
+): Boolean = state == MediaNotificationPermissionState.SettingsRequired

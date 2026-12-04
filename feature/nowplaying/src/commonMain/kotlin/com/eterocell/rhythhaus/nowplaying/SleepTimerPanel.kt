@@ -363,7 +363,8 @@ internal fun sleepTimerActiveSummary(
         }
 
         SleepTimerMode.TrackCount -> {
-            val remainingTracks = state.remainingTracks?.coerceAtLeast(0) ?: return null
+            val remainingTracks =
+                state.remainingTracks?.coerceAtLeast(0) ?: return null
             pluralStringResource(
                 Res.plurals.sleep_timer_tracks_summary,
                 remainingTracks,

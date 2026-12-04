@@ -588,10 +588,14 @@ fun LibraryHomeScreen(
             TrackSelectionPageKey.HomeSongs -> homeVisibleTrackIds
             is TrackSelectionPageKey.Album ->
                 detailTracks
-                    .filter { it.matchesAlbumRoute(pageKey.album, pageKey.albumArtist) }
+                    .filter {
+                        it.matchesAlbumRoute(pageKey.album, pageKey.albumArtist)
+                    }
                     .map(Track::id)
             is TrackSelectionPageKey.Artist ->
-                detailTracks.filter { it.artist == pageKey.artist }.map(Track::id)
+                detailTracks
+                    .filter { it.artist == pageKey.artist }
+                    .map(Track::id)
             TrackSelectionPageKey.Search -> searchVisibleTrackIds
         }
     fun openSelectedTracksPicker() {
@@ -639,8 +643,7 @@ fun LibraryHomeScreen(
     val nowPlayingVisible = appState.showNowPlaying && selectedTrack != null
     val playlistBrowserVisible =
         playlistState.browser?.let { browser ->
-            playlistState.confirmedSnapshot.playlist(browser.playlistId) !=
-                null
+            playlistState.confirmedSnapshot.playlist(browser.playlistId) != null
         } == true
     val foregroundLayerVisible =
         nowPlayingVisible ||

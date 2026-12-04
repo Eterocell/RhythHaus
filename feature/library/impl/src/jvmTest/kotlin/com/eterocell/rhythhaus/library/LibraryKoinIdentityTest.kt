@@ -15,7 +15,8 @@ class LibraryKoinIdentityTest {
         val database = LibraryDatabase(directory.resolve("library.db"))
         val application = koinApplication {
             allowOverride(true)
-            modules(libraryImplementationModule(), module { single { database } })
+            modules(
+                libraryImplementationModule(), module { single { database } })
         }
         try {
             val koin = application.koin

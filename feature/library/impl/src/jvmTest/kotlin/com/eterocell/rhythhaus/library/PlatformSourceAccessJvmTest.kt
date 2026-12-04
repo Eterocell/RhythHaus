@@ -71,9 +71,11 @@ class PlatformSourceAccessJvmTest {
                 "nested folder must be reported: $foldersVisited")
 
             val candidates =
-                events.filterIsInstance<PlatformScanEvent.AudioCandidate>().map {
-                    it.candidate
-                }
+                events
+                    .filterIsInstance<PlatformScanEvent.AudioCandidate>()
+                    .map {
+                        it.candidate
+                    }
             val first = candidates.single { it.displayName == "01 First.mp3" }
             assertEquals("Album One/01 First.mp3", first.sourceLocalKey)
             assertEquals("Album One/01 First.mp3", first.displayPath)
@@ -163,7 +165,8 @@ class PlatformSourceAccessJvmTest {
         try {
             val album = Files.createDirectory(root.toPath().resolve("Album"))
             Files.createSymbolicLink(album.resolve("loop"), root.toPath())
-            val events = createPlatformSourceAccess().scan(folderSource(root.path))
+            val events =
+                createPlatformSourceAccess().scan(folderSource(root.path))
             assertFails { events.take(20).toList() }
         } finally {
             root.deleteRecursively()
@@ -177,10 +180,12 @@ class PlatformSourceAccessJvmTest {
             val album = Files.createDirectory(root.toPath().resolve("Album"))
             Files.createFile(album.resolve("Song.mp3"))
             Files.createSymbolicLink(root.toPath().resolve("Alias"), album)
-            val keys = createPlatformSourceAccess().scan(folderSource(root.path))
-                .filterIsInstance<PlatformScanEvent.AudioCandidate>()
-                .map { it.candidate.sourceLocalKey }
-                .toSet()
+            val keys =
+                createPlatformSourceAccess()
+                    .scan(folderSource(root.path))
+                    .filterIsInstance<PlatformScanEvent.AudioCandidate>()
+                    .map { it.candidate.sourceLocalKey }
+                    .toSet()
             assertEquals(setOf("Alias/Song.mp3", "Album/Song.mp3"), keys)
         } finally {
             root.deleteRecursively()
@@ -192,7 +197,10 @@ class PlatformSourceAccessJvmTest {
         val root = Files.createTempDirectory("rhythhaus-jvm-vanished").toFile()
         try {
             val album = Files.createDirectory(root.toPath().resolve("Album"))
-            val events = createPlatformSourceAccess().scan(folderSource(root.path)).iterator()
+            val events =
+                createPlatformSourceAccess()
+                    .scan(folderSource(root.path))
+                    .iterator()
             assertIs<PlatformScanEvent.FolderVisited>(events.next())
             assertIs<PlatformScanEvent.FolderVisited>(events.next())
             Files.delete(album)

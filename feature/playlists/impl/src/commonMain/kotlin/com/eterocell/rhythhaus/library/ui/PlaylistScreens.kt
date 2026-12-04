@@ -680,7 +680,8 @@ public fun PlaylistHubScreen(
                             appearanceSource.next("create-type")
                     },
                     modifier =
-                        Modifier.fillMaxWidth().height(48.dp)
+                        Modifier.fillMaxWidth()
+                            .height(48.dp)
                             .testTag("playlist-hub-create"),
                     cornerRadius = 16.dp,
                     colors =

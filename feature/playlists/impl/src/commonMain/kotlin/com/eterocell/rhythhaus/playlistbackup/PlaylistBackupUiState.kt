@@ -366,7 +366,8 @@ public data class PlaylistBackupImportConfirmation(
             val revision = playlistPublicationRevision ?: return null
             val snapshot = confirmedSnapshot
             return if (snapshot == null) {
-                PlaylistStateAction.ReadFailed(PlaylistReadFailedMessage, revision)
+                PlaylistStateAction.ReadFailed(
+                    PlaylistReadFailedMessage, revision)
             } else {
                 PlaylistStateAction.SnapshotConfirmed(snapshot, revision)
             }
@@ -479,11 +480,11 @@ internal constructor(
                             snapshot.playlist(playlistId) == null) {
                             PlaylistBackupExportPreparation.Failed(
                                 PlaylistBackupUiError.ExportMissingPlaylist)
-                        } else if (snapshot.entries(playlistId).any { occurrence ->
-                                val track = byId[occurrence.trackId]
-                                track == null ||
-                                    !canReadTrack(track.audioSource)
-                            }) {
+                        } else if (snapshot.entries(playlistId).any { occurrence
+                            ->
+                            val track = byId[occurrence.trackId]
+                            track == null || !canReadTrack(track.audioSource)
+                        }) {
                             PlaylistBackupExportPreparation.Failed(
                                 PlaylistBackupUiError.ExportMissingTrack)
                         } else {
@@ -499,16 +500,26 @@ internal constructor(
                                 is PlaylistInteroperabilityExportResult.Failure ->
                                     PlaylistBackupExportPreparation.Failed(
                                         when (result.reason) {
-                                            PlaylistInteroperabilityExportFailureReason.PlaylistMissing ->
-                                                PlaylistBackupUiError.ExportMissingPlaylist
-                                            PlaylistInteroperabilityExportFailureReason.TrackMissing ->
-                                                PlaylistBackupUiError.ExportMissingTrack
-                                            PlaylistInteroperabilityExportFailureReason.DurationMissing ->
-                                                PlaylistBackupUiError.ExportMissingDuration
-                                            PlaylistInteroperabilityExportFailureReason.InvalidDuration ->
-                                                PlaylistBackupUiError.ExportInvalidDuration
-                                            PlaylistInteroperabilityExportFailureReason.InvalidData ->
-                                                PlaylistBackupUiError.ExportInvalidData
+                                            PlaylistInteroperabilityExportFailureReason
+                                                .PlaylistMissing ->
+                                                PlaylistBackupUiError
+                                                    .ExportMissingPlaylist
+                                            PlaylistInteroperabilityExportFailureReason
+                                                .TrackMissing ->
+                                                PlaylistBackupUiError
+                                                    .ExportMissingTrack
+                                            PlaylistInteroperabilityExportFailureReason
+                                                .DurationMissing ->
+                                                PlaylistBackupUiError
+                                                    .ExportMissingDuration
+                                            PlaylistInteroperabilityExportFailureReason
+                                                .InvalidDuration ->
+                                                PlaylistBackupUiError
+                                                    .ExportInvalidDuration
+                                            PlaylistInteroperabilityExportFailureReason
+                                                .InvalidData ->
+                                                PlaylistBackupUiError
+                                                    .ExportInvalidData
                                         })
                             }
                         }
@@ -757,8 +768,7 @@ internal constructor(
             return PlaylistBackupImportConfirmation(state, null)
         }
         return try {
-            val plan =
-                previewPlan?.takeIf { it.first === preview }?.second
+            val plan = previewPlan?.takeIf { it.first === preview }?.second
             if (plan == null) {
                 // A newer open replaced the retained plan, or this preview was
                 // already imported. Settle the stale confirmation without

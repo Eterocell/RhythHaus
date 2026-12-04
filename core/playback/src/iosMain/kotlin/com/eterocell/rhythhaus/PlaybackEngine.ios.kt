@@ -306,7 +306,8 @@ public class IOSPlaybackEngine(
                         }
                     })
             }
-            if (withTimeoutOrNull(nativeLoadTimeoutMillis) { result.await() } != true) {
+            if (withTimeoutOrNull(nativeLoadTimeoutMillis) { result.await() } !=
+                true) {
                 withIOSPlaybackMainContext {
                     if (!isCurrentSource(load.generation, load.version)) {
                         throw CancellationException(
@@ -438,8 +439,7 @@ public class IOSPlaybackEngine(
         playbackRunId: Long,
         incomingGeneration: Long,
     ) {
-        startIncomingInternal(
-            playbackRunId, incomingGeneration, gapless = true)
+        startIncomingInternal(playbackRunId, incomingGeneration, gapless = true)
     }
 
     private fun startIncomingInternal(
@@ -711,7 +711,10 @@ public class IOSPlaybackEngine(
         }
     }
 
-    /** Swift routes system-media commands through CarPlayFacade for session admission. */
+    /**
+     * Swift routes system-media commands through CarPlayFacade for session
+     * admission.
+     */
     override fun setUserTransportEnabled(enabled: Boolean): Unit = Unit
 
     override fun setPlaybackGain(gain: Float) {

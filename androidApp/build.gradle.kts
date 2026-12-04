@@ -56,17 +56,17 @@ val rhythHausVersionCodeRaw =
             })
 // Single validated provider: Android requires 1..2100000000, and packaging
 // accepts a value outside it only to fail much later.
-val rhythHausVersionCode =
-    rhythHausVersionCodeRaw.map { raw ->
-        val code = raw.toIntOrNull()
+val rhythHausVersionCode = rhythHausVersionCodeRaw.map { raw ->
+    val code =
+        raw.toIntOrNull()
             ?: throw GradleException(
                 "Gradle property 'rhythhaus.versionCode' must be an integer, was '$raw'")
-        if (code !in 1..2_100_000_000) {
-            throw GradleException(
-                "Gradle property 'rhythhaus.versionCode' must be between 1 and 2100000000, was '$raw'")
-        }
-        code
+    if (code !in 1..2_100_000_000) {
+        throw GradleException(
+            "Gradle property 'rhythhaus.versionCode' must be between 1 and 2100000000, was '$raw'")
     }
+    code
+}
 val androidAbiContract =
     extensions.getByType<RhythHausAndroidAbiContractExtension>()
 val splitApksRequested =
@@ -133,6 +133,7 @@ val androidComponents =
     extensions.getByType<ApplicationAndroidComponentsExtension>()
 
 val profilingBuildTypes = setOf("nonMinifiedRelease", "benchmarkRelease")
+
 androidComponents.finalizeDsl { extension ->
     profilingBuildTypes.forEach { name ->
         // Lenient: the baseline-profile plugin creates these build types, and
@@ -143,11 +144,13 @@ androidComponents.finalizeDsl { extension ->
         }
     }
 }
+
 androidComponents.beforeVariants { variant ->
     if (variant.buildType !in profilingBuildTypes) {
         (variant as? HasUnitTestBuilder)?.enableUnitTest = true
     }
 }
+
 val androidSdkDirectory = androidComponents.sdkComponents.sdkDirectory
 val resolvedAapt2 = androidSdkDirectory.map {
     resolveAapt2(it.asFile, androidExtension.buildToolsVersion)
@@ -155,14 +158,13 @@ val resolvedAapt2 = androidSdkDirectory.map {
 val resolvedApkAnalyzer = androidSdkDirectory.map {
     resolveApkAnalyzer(it.asFile)
 }
-val resolvedApkSigner =
-    androidSdkDirectory.map {
-        resolveApkSigner(it.asFile, androidExtension.buildToolsVersion)
-            ?: throw GradleException(
-                "Android SDK apksigner is unavailable for Build-Tools " +
-                    "${androidExtension.buildToolsVersion}; install a matching " +
-                    "Android SDK Build-Tools package.")
-    }
+val resolvedApkSigner = androidSdkDirectory.map {
+    resolveApkSigner(it.asFile, androidExtension.buildToolsVersion)
+        ?: throw GradleException(
+            "Android SDK apksigner is unavailable for Build-Tools " +
+                "${androidExtension.buildToolsVersion}; install a matching " +
+                "Android SDK Build-Tools package.")
+}
 
 androidComponents.onVariants(
     androidComponents.selector().withBuildType("release")) { variant ->

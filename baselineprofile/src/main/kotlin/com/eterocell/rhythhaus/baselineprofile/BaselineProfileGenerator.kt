@@ -13,20 +13,26 @@ class BaselineProfileGenerator {
     @Test
     fun coldStartup() {
         val target = targetPackage()
-        profile.collect(target, outputFilePrefix = "cold-startup", includeInStartupProfile = true) {
-            pressHome()
-            launchReadyLibrary()
-        }
+        profile.collect(
+            target,
+            outputFilePrefix = "cold-startup",
+            includeInStartupProfile = true) {
+                pressHome()
+                launchReadyLibrary()
+            }
     }
 
     @Test
     fun firstSongsScroll() {
         val target = targetPackage()
-        profile.collect(target, outputFilePrefix = "first-songs-scroll", includeInStartupProfile = false) {
-            pressHome()
-            launchReadyLibrary()
-            prepareSongs()
-            flingSongs()
-        }
+        profile.collect(
+            target,
+            outputFilePrefix = "first-songs-scroll",
+            includeInStartupProfile = false) {
+                pressHome()
+                launchReadyLibrary()
+                prepareSongs()
+                flingSongs()
+            }
     }
 }

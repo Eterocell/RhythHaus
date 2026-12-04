@@ -109,26 +109,36 @@ internal fun SmartRuleEditor(
                             .orEmpty()),
                 stringResource(Res.string.smart_album) to
                     libraryTracks
-                        .firstOrNull { it.artist.isNotBlank() && it.album.isNotBlank() }
+                        .firstOrNull {
+                            it.artist.isNotBlank() && it.album.isNotBlank()
+                        }
                         ?.let { SmartPlaylistRule.Album(it.artist, it.album) }
                         .let { it ?: SmartPlaylistRule.Album("", "") },
                 stringResource(Res.string.smart_saved) to
                     SmartPlaylistRule.SavedPlaylist(
-                        snapshot.playlists.firstOrNull { it.id.isNotBlank() }?.id.orEmpty()),
+                        snapshot.playlists
+                            .firstOrNull { it.id.isNotBlank() }
+                            ?.id
+                            .orEmpty()),
             )
             .filter { (_, candidate) ->
                 candidate::class == rule::class ||
                     when (candidate) {
-                        is SmartPlaylistRule.Artist -> candidate.artist.isNotBlank()
+                        is SmartPlaylistRule.Artist ->
+                            candidate.artist.isNotBlank()
                         is SmartPlaylistRule.Album ->
-                            candidate.artist.isNotBlank() && candidate.album.isNotBlank()
-                        is SmartPlaylistRule.SavedPlaylist -> candidate.playlistId.isNotBlank()
+                            candidate.artist.isNotBlank() &&
+                                candidate.album.isNotBlank()
+                        is SmartPlaylistRule.SavedPlaylist ->
+                            candidate.playlistId.isNotBlank()
                         else -> true
                     }
             }
             .forEach { (label, candidate) ->
                 SmartChoice(label, rule::class == candidate::class) {
-                    onRule(if (rule::class == candidate::class) rule else candidate)
+                    onRule(
+                        if (rule::class == candidate::class) rule
+                        else candidate)
                 }
             }
         when (rule) {
@@ -219,13 +229,15 @@ internal fun validSmartDraft(
         is SmartPlaylistRule.RecentlyAdded -> rule.count in setOf(10, 25, 50)
         is SmartPlaylistRule.Artist ->
             rule.artist.isNotBlank() &&
-                (originalRule == rule || libraryTracks.any { it.artist == rule.artist })
-        is SmartPlaylistRule.Album ->
-            rule.artist.isNotBlank() && rule.album.isNotBlank() &&
                 (originalRule == rule ||
-                libraryTracks.any {
-                    it.artist == rule.artist && it.album == rule.album
-                })
+                    libraryTracks.any { it.artist == rule.artist })
+        is SmartPlaylistRule.Album ->
+            rule.artist.isNotBlank() &&
+                rule.album.isNotBlank() &&
+                (originalRule == rule ||
+                    libraryTracks.any {
+                        it.artist == rule.artist && it.album == rule.album
+                    })
         is SmartPlaylistRule.SavedPlaylist ->
             (originalRule == rule && rule.playlistId.isNotBlank()) ||
                 snapshot.playlist(rule.playlistId) != null
@@ -259,7 +271,11 @@ internal fun SmartRuleDialog(
                         TextField(
                             value = draft.name,
                             onValueChange = {
-                                onChange(draft.copy(name = it, failed = false, validationFailed = false))
+                                onChange(
+                                    draft.copy(
+                                        name = it,
+                                        failed = false,
+                                        validationFailed = false))
                             },
                             modifier =
                                 Modifier.fillMaxWidth()
@@ -272,12 +288,17 @@ internal fun SmartRuleDialog(
                             enabled = !draft.pending,
                             singleLine = true)
                         SmartRuleEditor(draft.rule, libraryTracks, snapshot) {
-                            onChange(draft.copy(rule = it, failed = false, validationFailed = false))
+                            onChange(
+                                draft.copy(
+                                    rule = it,
+                                    failed = false,
+                                    validationFailed = false))
                         }
                         if (draft.validationFailed)
                             Text(
                                 stringResource(
-                                    if (draft.name.isBlank()) Res.string.smart_name_required
+                                    if (draft.name.isBlank())
+                                        Res.string.smart_name_required
                                     else Res.string.smart_choose_option),
                                 color = HausColors.current.error)
                         if (draft.failed)
@@ -300,9 +321,17 @@ internal fun SmartRuleDialog(
                             Modifier.weight(1f),
                             enabled = !draft.pending,
                             onClick = {
-                                if (validSmartDraft(draft, snapshot, libraryTracks, originalRule))
+                                if (validSmartDraft(
+                                    draft,
+                                    snapshot,
+                                    libraryTracks,
+                                    originalRule))
                                     onConfirm()
-                                else onChange(draft.copy(failed = false, validationFailed = true))
+                                else
+                                    onChange(
+                                        draft.copy(
+                                            failed = false,
+                                            validationFailed = true))
                             })
                     }
             })

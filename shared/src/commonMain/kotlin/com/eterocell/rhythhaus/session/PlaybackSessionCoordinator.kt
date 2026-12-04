@@ -82,16 +82,19 @@ internal class PlaybackSessionCoordinator(
     suspend fun accept(checkpoint: PlaybackCheckpoint) {
         checkpointAdmissionMutex.withLock {
             val current = openCheckpointRun
-            val run = if (current == null) {
-                val created = PendingCheckpointRun()
-                if (commands.trySend(Command.CheckpointRun(created)).isFailure) {
-                    return@withLock
+            val run =
+                if (current == null) {
+                    val created = PendingCheckpointRun()
+                    if (commands
+                        .trySend(Command.CheckpointRun(created))
+                        .isFailure) {
+                        return@withLock
+                    }
+                    openCheckpointRun = created
+                    created
+                } else {
+                    current
                 }
-                openCheckpointRun = created
-                created
-            } else {
-                current
-            }
             when (checkpoint) {
                 is PlaybackCheckpoint.Immediate ->
                     run.immediate = newerImmediate(run.immediate, checkpoint)

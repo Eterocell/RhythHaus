@@ -46,12 +46,19 @@ class HausDialogSemanticsJvmTest {
         val secondOwner = Any()
         setContent {
             HausWindowOverlayHost {
-                publisher = checkNotNull(LocalHausWindowOverlayPublisher.current)
+                publisher =
+                    checkNotNull(LocalHausWindowOverlayPublisher.current)
             }
         }
         runOnIdle {
-            publisher.publish({ Text("First", Modifier.testTag("first-overlay")) }, null, firstOwner)
-            publisher.publish({ Text("Second", Modifier.testTag("second-overlay")) }, null, secondOwner)
+            publisher.publish(
+                { Text("First", Modifier.testTag("first-overlay")) },
+                null,
+                firstOwner)
+            publisher.publish(
+                { Text("Second", Modifier.testTag("second-overlay")) },
+                null,
+                secondOwner)
             publisher.release(firstOwner)
         }
         onNodeWithTag("first-overlay").assertDoesNotExist()

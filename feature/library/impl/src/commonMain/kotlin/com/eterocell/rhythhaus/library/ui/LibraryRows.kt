@@ -397,9 +397,10 @@ public fun TrackRow(
         },
         trailing = {
             if (!selectionModeActive || onEditMetadata != null) {
-                var moreActionsExpanded by remember(track.id, selectionModeActive) {
-                    mutableStateOf(false)
-                }
+                var moreActionsExpanded by
+                    remember(track.id, selectionModeActive) {
+                        mutableStateOf(false)
+                    }
                 val moreLabel =
                     stringResource(
                         Res.string.track_more_actions_format,
@@ -1058,7 +1059,8 @@ private fun BrowseModeButton(
 ) {
     val label = stringResource(mode.displayLabelResource())
     val taggedModifier =
-        if (mode == BrowseMode.Songs) modifier.testTag("rhythhaus-library-songs")
+        if (mode == BrowseMode.Songs)
+            modifier.testTag("rhythhaus-library-songs")
         else modifier
     Button(
         onClick = { onModeChange(mode) },
@@ -1177,8 +1179,7 @@ internal fun AlbumCard(
                             Res.string.artist_album_tracks_format,
                             album.artist,
                             trackCountString(album.tracks.size))
-                    else
-                        trackCountString(album.tracks.size),
+                    else trackCountString(album.tracks.size),
                 color = HausColors.current.textSecondary,
                 style = HausTypography.label,
                 maxLines = 1,

@@ -168,14 +168,17 @@ internal class SqlDelightLibraryRepository(
     ): SourceRebindResult {
         var result: SourceRebindResult = SourceRebindResult.UnknownSource
         database.transaction {
-            val sources = database.librarySourceQueries.selectAllSources().executeAsList()
+            val sources =
+                database.librarySourceQueries.selectAllSources().executeAsList()
             val current = sources.firstOrNull { it.id == sourceId }
             if (current == null) return@transaction
             if (current.platformKind != replacement.platformKind.name) {
                 result = SourceRebindResult.PlatformMismatch
                 return@transaction
             }
-            if (sources.any { it.id != sourceId && it.handle == replacement.handle }) {
+            if (sources.any {
+                it.id != sourceId && it.handle == replacement.handle
+            }) {
                 result = SourceRebindResult.HandleConflict
                 return@transaction
             }

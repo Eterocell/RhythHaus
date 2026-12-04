@@ -27,7 +27,8 @@ class AppStartupDrawnTest {
     @Test
     fun recoverableHomeCanUseAnAppliedNewerPublication() {
         val failed =
-            pending.failSafe(emptyLibrary, IllegalStateException("restore failed"))
+            pending.failSafe(
+                emptyLibrary, IllegalStateException("restore failed"))
         assertFalse(failed.isAppliedAt(3))
 
         val initial = failed.copy(publicationRevision = 2)

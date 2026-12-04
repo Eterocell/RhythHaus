@@ -184,8 +184,7 @@ class LibraryRouteAdapterJvmTest {
         }
         waitForIdle()
 
-        onNode(hasContentDescription("Two, Artist, Album, 3:03"))
-            .performClick()
+        onNode(hasContentDescription("Two, Artist, Album, 3:03")).performClick()
         waitForIdle()
 
         assertEquals("e-2", controller.state.value.currentOccurrenceId)
@@ -206,8 +205,7 @@ class LibraryRouteAdapterJvmTest {
         }
         waitForIdle()
 
-        onNode(hasContentDescription("One, Artist, Album, 3:03"))
-            .performClick()
+        onNode(hasContentDescription("One, Artist, Album, 3:03")).performClick()
         waitForIdle()
 
         assertTrue(
@@ -226,7 +224,8 @@ class LibraryRouteAdapterJvmTest {
                     controller,
                     libraryTracks =
                         listOf(
-                            libraryTrack("t-1", "One"), libraryTrack("t-2", "Two")),
+                            libraryTrack("t-1", "One"),
+                            libraryTrack("t-2", "Two")),
                     entries = entries("pl-1", "e-1" to "t-1", "e-2" to "t-2"),
                 )
             }
@@ -236,7 +235,8 @@ class LibraryRouteAdapterJvmTest {
             onNode(row).performClick()
             waitForIdle()
             assertEquals(
-                listOf("e-1", "e-2"), controller.state.value.queue.map { it.id })
+                listOf("e-1", "e-2"),
+                controller.state.value.queue.map { it.id })
 
             waitUntil(timeoutMillis = 5_000) {
                 controller.state.value.status == PlaybackStatus.Playing
@@ -251,7 +251,10 @@ class LibraryRouteAdapterJvmTest {
                 listOf("e-1", "e-2"),
                 controller.state.value.queue.map { it.id },
                 "a repeated click restarts the current occurrence instead of re-settling")
-            assertEquals(1, engine.loads.get(), "restart must not reload the selected track")
+            assertEquals(
+                1,
+                engine.loads.get(),
+                "restart must not reload the selected track")
             assertEquals(0L, controller.state.value.positionMillis)
         } finally {
             controller.release()

@@ -38,7 +38,8 @@ internal class DataStoreAutomaticResumePreferenceStore(
         // read would block writers and can deadlock against the write actor.
         val policy =
             try {
-                when (dataStore.data.first()[AutomaticResumePolicyPreferenceKey]) {
+                when (dataStore.data
+                    .first()[AutomaticResumePolicyPreferenceKey]) {
                     "never" -> AutomaticResumePolicy.Never
                     else -> AutomaticResumePolicy.FollowSystemRecommendation
                 }

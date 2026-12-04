@@ -30,8 +30,7 @@ public sealed interface PlaylistInteroperabilityExportResult {
         val reason: PlaylistInteroperabilityExportFailureReason,
         /** Affected track identity, if the cause belongs to one entry. */
         val trackId: String? = null,
-    ) :
-        PlaylistInteroperabilityExportResult
+    ) : PlaylistInteroperabilityExportResult
 }
 
 /** Export one static playlist; smart rules are intentionally not serialized. */
@@ -51,12 +50,14 @@ public fun exportPlaylistInteroperability(
             val track =
                 byId[occurrence.trackId]
                     ?: return PlaylistInteroperabilityExportResult.Failure(
-                        PlaylistInteroperabilityExportFailureReason.TrackMissing,
+                        PlaylistInteroperabilityExportFailureReason
+                            .TrackMissing,
                         occurrence.trackId)
             val durationMillis =
                 track.durationMillis
                     ?: return PlaylistInteroperabilityExportResult.Failure(
-                        PlaylistInteroperabilityExportFailureReason.DurationMissing,
+                        PlaylistInteroperabilityExportFailureReason
+                            .DurationMissing,
                         track.id)
             val durationSeconds = durationMillis / 1_000
             if (durationMillis < 0L ||

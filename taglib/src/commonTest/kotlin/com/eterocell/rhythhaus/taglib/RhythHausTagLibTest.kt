@@ -34,7 +34,8 @@ class RhythHausTagLibTest {
         // hand-built result literal.
         val reader = PlainReader()
 
-        val result = assertIs<TagReadResult.Unsupported>(reader.readFd(7, "track.mp3"))
+        val result =
+            assertIs<TagReadResult.Unsupported>(reader.readFd(7, "track.mp3"))
 
         assertEquals(
             "Native TagLib reader does not support file descriptors",
@@ -50,7 +51,9 @@ class RhythHausTagLibTest {
         assertSame(expected, RhythHausTagLib.readFd(3, "track.flac", reader))
         assertEquals(3, reader.fileDescriptors.single())
         assertEquals("track.flac", reader.displayNames.single())
-        assertEquals(mapOf("TITLE" to "Maple Garden"), RhythHausTagLib.readProperties("/music/a.flac", reader))
+        assertEquals(
+            mapOf("TITLE" to "Maple Garden"),
+            RhythHausTagLib.readProperties("/music/a.flac", reader))
         assertEquals(listOf("/music/a.flac"), reader.paths)
     }
 
@@ -82,6 +85,7 @@ class RhythHausTagLibTest {
         override fun readPath(path: String): TagReadResult =
             TagReadResult.Unsupported("unused")
 
-        override fun readProperties(path: String): Map<String, String> = emptyMap()
+        override fun readProperties(path: String): Map<String, String> =
+            emptyMap()
     }
 }

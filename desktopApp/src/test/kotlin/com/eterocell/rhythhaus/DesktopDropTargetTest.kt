@@ -75,11 +75,16 @@ class DesktopDropTargetTest {
                     onFilesDropped = { drops.trySend(it).isSuccess },
                 ),
             )
-            val second = FileListTransferable(listOf(file.resolveSibling("second.mp3")))
-            assertFalse(admitDesktopDrop(second, true) { drops.trySend(it).isSuccess })
+            val second =
+                FileListTransferable(listOf(file.resolveSibling("second.mp3")))
+            assertFalse(
+                admitDesktopDrop(second, true) { drops.trySend(it).isSuccess })
             assertEquals(listOf(file.path), drops.tryReceive().getOrThrow())
-            assertTrue(admitDesktopDrop(second, true) { drops.trySend(it).isSuccess })
-            assertEquals(listOf(file.resolveSibling("second.mp3").path), drops.tryReceive().getOrThrow())
+            assertTrue(
+                admitDesktopDrop(second, true) { drops.trySend(it).isSuccess })
+            assertEquals(
+                listOf(file.resolveSibling("second.mp3").path),
+                drops.tryReceive().getOrThrow())
             assertTrue(file.exists())
         } finally {
             drops.close()

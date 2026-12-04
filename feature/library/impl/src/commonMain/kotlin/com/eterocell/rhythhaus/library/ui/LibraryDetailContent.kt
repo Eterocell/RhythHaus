@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -33,7 +32,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.flow.distinctUntilChanged
 import com.eterocell.rhythhaus.Track
 import com.eterocell.rhythhaus.theme.HausColors
 import com.eterocell.rhythhaus.theme.HausShapes
@@ -43,6 +41,7 @@ import com.eterocell.rhythhaus.ui.ArtworkImageRole
 import com.eterocell.rhythhaus.ui.leftEdgeSwipeBack
 import com.eterocell.rhythhaus.ui.recordRhythHausBackdrop
 import com.eterocell.rhythhaus.ui.rememberRhythHausBackdrop
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.jetbrains.compose.resources.stringResource
 import rhythhaus.feature.library.generated.resources.Res
 import rhythhaus.feature.library.generated.resources.album_detail_subtitle_format
@@ -153,7 +152,8 @@ public fun DrillDownView(
                     albumCountString(summary.albumCount),
                     trackCountString(summary.trackCount))
         }
-    val latestScrollPositionChanged by rememberUpdatedState(onScrollPositionChanged)
+    val latestScrollPositionChanged by
+        rememberUpdatedState(onScrollPositionChanged)
     val latestVisibleTrackIdsChanged by
         rememberUpdatedState(onVisibleTrackIdsChanged)
 
@@ -177,9 +177,9 @@ public fun DrillDownView(
             (topBarArtworkState as? TrackArtworkLoadState.Available)?.bytes
         LaunchedEffect(listState) {
             snapshotFlow {
-                    listState.firstVisibleItemIndex to
-                        listState.firstVisibleItemScrollOffset
-                }
+                listState.firstVisibleItemIndex to
+                    listState.firstVisibleItemScrollOffset
+            }
                 .distinctUntilChanged()
                 .collect { (index, offset) ->
                     latestScrollPositionChanged(index, offset)

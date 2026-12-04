@@ -35,8 +35,12 @@ public class NowPlayingBarSemanticsJvmTest {
     public fun swipeWithUnmeasuredScreenHeightExpandsPlayer(): Unit =
         runComposeUiTest {
             var expansions = 0
-            setContent { bar(interactive = true, onExpand = { expansions += 1 }) }
-            onNodeWithTag(NowPlayingBarRootTestTag).performTouchInput { swipeUp() }
+            setContent {
+                bar(interactive = true, onExpand = { expansions += 1 })
+            }
+            onNodeWithTag(NowPlayingBarRootTestTag).performTouchInput {
+                swipeUp()
+            }
             waitForIdle()
             assertEquals(1, expansions)
         }

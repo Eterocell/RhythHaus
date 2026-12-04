@@ -76,8 +76,10 @@ class LibraryHomeContentJvmTest {
             )
         }
 
-        onNodeWithContentDescription("Folder picker unavailable").assertIsDisplayed()
-        onAllNodes(hasContentDescription("Add music folder")).assertCountEquals(0)
+        onNodeWithContentDescription("Folder picker unavailable")
+            .assertIsDisplayed()
+        onAllNodes(hasContentDescription("Add music folder"))
+            .assertCountEquals(0)
     }
 
     @OptIn(ExperimentalTestApi::class)

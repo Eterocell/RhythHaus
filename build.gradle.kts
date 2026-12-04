@@ -64,9 +64,13 @@ abstract class SyncIosVersionXcconfigTask : DefaultTask() {
 
     /** xcconfig treats `//` as a comment start and newlines split the value. */
     private fun validatedVersionName(raw: String): String {
-        require(raw.isNotBlank() && raw.none { it.isWhitespace() } && "//" !in raw && "/" != raw.first().toString()) {
-            "Gradle property 'rhythhaus.versionName' is not safe for an xcconfig value: '$raw'"
-        }
+        require(
+            raw.isNotBlank() &&
+                raw.none { it.isWhitespace() } &&
+                "//" !in raw &&
+                "/" != raw.first().toString()) {
+                "Gradle property 'rhythhaus.versionName' is not safe for an xcconfig value: '$raw'"
+            }
         return raw
     }
 }
@@ -89,7 +93,8 @@ fun isNonStable(version: String): Boolean {
 }
 
 tasks.withType<DependencyUpdatesTask> {
-    // Full group:name coordinates: the candidate module alone never matches a coordinate.
+    // Full group:name coordinates: the candidate module alone never matches a
+    // coordinate.
     val nonStableModuleAllowList = listOf("androidx.security:security-state")
     val nonStableGroupAllowList =
         listOf(

@@ -7,7 +7,9 @@ import platform.MediaPlayer.MPRemoteCommand
 import platform.MediaPlayer.MPRemoteCommandCenter
 import platform.MediaPlayer.MPRemoteCommandHandlerStatusSuccess
 
-/** Verifies that registering a MediaPlayer target preserves its enabled state. */
+/**
+ * Verifies that registering a MediaPlayer target preserves its enabled state.
+ */
 @OptIn(ExperimentalForeignApi::class)
 class IOSCommandEnabledAfterTargetTest {
 
@@ -35,7 +37,9 @@ class IOSCommandEnabledAfterTargetTest {
                 removeTargets += { command.removeTarget(target) }
             }
             commands.forEach { command ->
-                assertTrue(command.enabled, "Command must remain enabled after adding its target")
+                assertTrue(
+                    command.enabled,
+                    "Command must remain enabled after adding its target")
             }
         } finally {
             removeTargets.forEach { it() }

@@ -167,26 +167,31 @@ class AppShellHeaderJvmTest {
     @Test
     fun overflowDoesNotReopenWhenActionsReturn() = runComposeUiTest {
         val showActions = mutableStateOf(true)
-        val actions = (1..3).map { index ->
-            AppShellHeaderAction(
-                label = "Action $index",
-                icon = Icons.Filled.Settings,
-                enabled = true,
-                onClick = {},
-            )
-        }
-        setContent {
-            CompositionLocalProvider(LocalHausColors provides lightHeaderPalette) {
-                AppShellHeader(
-                    model = AppShellRouteHeader(
-                        title = "Library",
-                        onBack = null,
-                        actions = if (showActions.value) actions else emptyList(),
-                    ),
-                    layout = AppNavigationLayout.Bottom,
-                    safeTopInset = 0.dp,
+        val actions =
+            (1..3).map { index ->
+                AppShellHeaderAction(
+                    label = "Action $index",
+                    icon = Icons.Filled.Settings,
+                    enabled = true,
+                    onClick = {},
                 )
             }
+        setContent {
+            CompositionLocalProvider(
+                LocalHausColors provides lightHeaderPalette) {
+                    AppShellHeader(
+                        model =
+                            AppShellRouteHeader(
+                                title = "Library",
+                                onBack = null,
+                                actions =
+                                    if (showActions.value) actions
+                                    else emptyList(),
+                            ),
+                        layout = AppNavigationLayout.Bottom,
+                        safeTopInset = 0.dp,
+                    )
+                }
         }
 
         onNodeWithTag("AppShellHeaderOverflow").performClick()

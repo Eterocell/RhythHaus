@@ -21,16 +21,19 @@ public class ArchitectureProcessorProvider : SymbolProcessorProvider {
         environment: SymbolProcessorEnvironment
     ): SymbolProcessor {
         val modulePath = environment.requiredOption("architecture.module")
-        // An explicitly empty root list is meaningful: nothing is allowed, so every production
+        // An explicitly empty root list is meaningful: nothing is allowed, so
+        // every production
         // file reports ARCH-PACKAGE. A missing option is a configuration error.
         val packageRoots =
-            environment.option("architecture.packageRoots")
+            environment
+                .option("architecture.packageRoots")
                 ?.split(',')
                 ?.map(String::trim)
                 ?.filter(String::isNotBlank)
                 .orEmpty()
         val sourceRoots =
-            environment.requiredOption("architecture.sourceRoots")
+            environment
+                .requiredOption("architecture.sourceRoots")
                 .split(File.pathSeparator)
                 .map(String::trim)
                 .filter(String::isNotBlank)
@@ -48,7 +51,8 @@ public class ArchitectureProcessorProvider : SymbolProcessorProvider {
     }
 }
 
-private fun SymbolProcessorEnvironment.option(name: String): String? = options[name]
+private fun SymbolProcessorEnvironment.option(name: String): String? =
+    options[name]
 
 private fun SymbolProcessorEnvironment.requiredOption(name: String): String =
     options[name]?.takeIf(String::isNotBlank)
@@ -107,8 +111,10 @@ private class ArchitectureProcessor(
         diagnostics: MutableMap<String, KSNode>
     ) {
         if (declaration.origin == Origin.SYNTHETIC) return
-        // An override inherits the documentation contract of the declaration it overrides
-        // (`equals`/`hashCode`, interface members), so it is never asked for its own KDoc.
+        // An override inherits the documentation contract of the declaration it
+        // overrides
+        // (`equals`/`hashCode`, interface members), so it is never asked for
+        // its own KDoc.
         if (declaration.modifiers.any { it == Modifier.OVERRIDE }) return
         if (declaration.isPublicApi() &&
             declaration.qualifiedName != null &&
@@ -136,8 +142,10 @@ private class ArchitectureProcessor(
         val docString = declaration.docString.orEmpty()
         declaration.parameters.forEach { parameter ->
             val name = parameter.name?.asString() ?: return@forEach
-            // Kotlin identifiers may be backticked, so the name must be escaped for the regex.
-            if (!docString.contains(Regex("@param\\s+${Regex.escape(name)}(?:\\s|$)"))) {
+            // Kotlin identifiers may be backticked, so the name must be escaped
+            // for the regex.
+            if (!docString.contains(
+                Regex("@param\\s+${Regex.escape(name)}(?:\\s|$)"))) {
                 report(
                     diagnostics,
                     "ARCH-KDOC $modulePath:${declaration.identity()} missing @param $name",
@@ -161,9 +169,12 @@ private class ArchitectureProcessor(
     ): Boolean {
         val owner = declaration.parentDeclaration?.qualifiedName?.asString()
         val callable = declaration.qualifiedName?.asString()
-        return (owner == LIBRARY_SCAN_PROGRESS && parameterName in SCAN_PROGRESS_DEFAULTS) ||
-            (callable == LIBRARY_SCANNER_SCAN && parameterName in SCANNER_DEFAULT_PARAMETERS) ||
-            (owner == PLATFORM_FOLDER_PICK_FAILURE && parameterName == "cause") ||
+        return (owner == LIBRARY_SCAN_PROGRESS &&
+            parameterName in SCAN_PROGRESS_DEFAULTS) ||
+            (callable == LIBRARY_SCANNER_SCAN &&
+                parameterName in SCANNER_DEFAULT_PARAMETERS) ||
+            (owner == PLATFORM_FOLDER_PICK_FAILURE &&
+                parameterName == "cause") ||
             (callable in COMPOSE_CALLBACK_TARGETS &&
                 parameterName in EDIT_METADATA_CALLBACKS)
     }
@@ -217,17 +228,20 @@ private const val PLATFORM_FOLDER_PICK_FAILURE =
     "$LIBRARY_PACKAGE.PlatformFolderPickResult.Failure"
 private val SCAN_PROGRESS_DEFAULTS = setOf("session", "latestItem")
 private val SCANNER_DEFAULT_PARAMETERS = setOf("isCancelled", "onProgress")
-private val EDIT_METADATA_CALLBACKS = setOf("onEditMetadata", "onEditTrackMetadata")
+private val EDIT_METADATA_CALLBACKS =
+    setOf("onEditMetadata", "onEditTrackMetadata")
 private val COMPOSE_CALLBACK_TARGETS =
     setOf(
         "$LIBRARY_PACKAGE.ui.TrackRow",
         "$LIBRARY_PACKAGE.ui.LibraryHomeContent",
         "$LIBRARY_PACKAGE.ui.DrillDownView",
     )
+
 /**
- * Every module under this rule applies `explicitApi()`, so public API always carries an explicit
- * `public` modifier; requiring it keeps members of internal/private containers and enum entries out
- * of the check, which a "not non-public" test cannot do.
+ * Every module under this rule applies `explicitApi()`, so public API always
+ * carries an explicit `public` modifier; requiring it keeps members of
+ * internal/private containers and enum entries out of the check, which a "not
+ * non-public" test cannot do.
  */
 private fun KSDeclaration.isPublicApi(): Boolean = Modifier.PUBLIC in modifiers
 

@@ -131,15 +131,15 @@ internal class AppProcessState(
                     initial.value =
                         InitialLibraryPublicationState()
                             .failSafe(
-                                LibraryContentState(
-                                    emptyList(), emptyList()),
+                                LibraryContentState(emptyList(), emptyList()),
                                 failure,
                             )
                     return@launch
                 }
             publishInitialLibraryContent(lifecycle, reconciler, content) { state
                 ->
-                val revision = state.content?.let { publications.publish(it).revision }
+                val revision =
+                    state.content?.let { publications.publish(it).revision }
                 initial.value = state.copy(publicationRevision = revision)
             }
         }

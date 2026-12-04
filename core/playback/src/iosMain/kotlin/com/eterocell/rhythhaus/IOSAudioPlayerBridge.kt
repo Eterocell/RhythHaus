@@ -63,10 +63,10 @@ public interface IOSAudioPlayerLoadHandler {
 }
 
 /**
- * Swift-owned operations exposed to the Kotlin playback engine.
- * Each load or start request delivers exactly one terminal handler call on
- * the iOS main thread. A provider may report failure before returning, and a
- * request invalidated by a later operation completes with failure.
+ * Swift-owned operations exposed to the Kotlin playback engine. Each load or
+ * start request delivers exactly one terminal handler call on the iOS main
+ * thread. A provider may report failure before returning, and a request
+ * invalidated by a later operation completes with failure.
  */
 public interface IOSAudioPlayerProvider {
     /**

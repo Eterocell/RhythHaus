@@ -73,15 +73,15 @@ class NavigationPrimitivesJvmTest {
     @Test
     fun topAppBarBackButtonShowsFocusOutline() = withEnglishLocale {
         runComposeUiTest {
-            val palette = lightHausPalette.copy(
-                essentialBoundary = Color.Red,
-                focus = Color.Blue,
-            )
+            val palette =
+                lightHausPalette.copy(
+                    essentialBoundary = Color.Red,
+                    focus = Color.Blue,
+                )
             setContent {
-                CompositionLocalProvider(
-                    LocalHausColors provides palette) {
-                        RhythHausTopAppBar(title = "Title", onBack = {})
-                    }
+                CompositionLocalProvider(LocalHausColors provides palette) {
+                    RhythHausTopAppBar(title = "Title", onBack = {})
+                }
             }
 
             val back = onNodeWithContentDescription("Back")

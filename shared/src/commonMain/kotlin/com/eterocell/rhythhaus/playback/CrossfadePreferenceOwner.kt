@@ -127,7 +127,8 @@ public class CrossfadePreferenceOwner(
         // callback runs: the callback is caller-supplied and may throw, and a
         // throw must not leave state disagreeing with the store.
         mutableState.value =
-            mutableState.value.copy(selectedDuration = duration, saveFailed = false)
+            mutableState.value.copy(
+                selectedDuration = duration, saveFailed = false)
         applyDuration(duration)
     }
 }

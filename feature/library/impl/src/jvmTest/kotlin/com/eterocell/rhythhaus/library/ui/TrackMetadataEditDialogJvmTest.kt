@@ -3,8 +3,8 @@ package com.eterocell.rhythhaus.library.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -74,12 +74,14 @@ class TrackMetadataEditDialogJvmTest {
             onNodeWithText(
                     "Track and disc numbers must be positive whole numbers.")
                 .assertExists()
-            onNodeWithTag("metadata-track-number").assert(
-                SemanticsMatcher.expectValue(
-                    SemanticsProperties.Error,
-                    "Track and disc numbers must be positive whole numbers."))
-            onNodeWithTag("metadata-disc-number").assert(
-                SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+            onNodeWithTag("metadata-track-number")
+                .assert(
+                    SemanticsMatcher.expectValue(
+                        SemanticsProperties.Error,
+                        "Track and disc numbers must be positive whole numbers."))
+            onNodeWithTag("metadata-disc-number")
+                .assert(
+                    SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
             onNodeWithTag("metadata-save").assertIsNotEnabled()
             assertNull(saved)
         }

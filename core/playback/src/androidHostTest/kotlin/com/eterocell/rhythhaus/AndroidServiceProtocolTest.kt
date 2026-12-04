@@ -45,9 +45,12 @@ class AndroidServiceProtocolTest {
 
     @Test
     fun preservesExplicitZeroValues() {
-        assertEquals(0L, requiredAndroidServiceField<Long>("position", true, 0L))
+        assertEquals(
+            0L, requiredAndroidServiceField<Long>("position", true, 0L))
         assertEquals(0f, requiredAndroidServiceField<Float>("gain", true, 0f))
-        assertEquals(0f, requiredAndroidServiceField<Float>("outgoing", true, 0f))
-        assertEquals(0f, requiredAndroidServiceField<Float>("incoming", true, 0f))
+        assertEquals(
+            0f, requiredAndroidServiceField<Float>("outgoing", true, 0f))
+        assertEquals(
+            0f, requiredAndroidServiceField<Float>("incoming", true, 0f))
     }
 }

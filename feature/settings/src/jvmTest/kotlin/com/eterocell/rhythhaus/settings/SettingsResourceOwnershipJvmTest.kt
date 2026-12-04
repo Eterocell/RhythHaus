@@ -171,8 +171,9 @@ public class SettingsResourceOwnershipJvmTest {
         // The generator task lives in its own build-logic source file; the
         // convention script only registers it.
         assertTrue(
-            buildScriptCode(conventionTasks).contains(
-                "abstract class GenerateRhythHausBuildInfoTask : DefaultTask()"),
+            buildScriptCode(conventionTasks)
+                .contains(
+                    "abstract class GenerateRhythHausBuildInfoTask : DefaultTask()"),
             "Build-logic must own the build-info generator task: $conventionTasks",
         )
         val missingConventionClauses =

@@ -34,7 +34,9 @@ private val ShuffleModePreferenceKey = stringPreferencesKey("shuffle_mode")
 internal class DataStorePlaybackSessionLegacySource(
     private val readPreferences: suspend () -> Preferences,
 ) : PlaybackSessionLegacySnapshotSource {
-    constructor(dataStore: DataStore<Preferences>) : this({
+    constructor(
+        dataStore: DataStore<Preferences>
+    ) : this({
         dataStore.data.first()
     })
 
@@ -42,12 +44,12 @@ internal class DataStorePlaybackSessionLegacySource(
         file: () -> Path,
         dispatcher: CoroutineDispatcher,
     ) : this({
-            withContext(dispatcher) {
-                FileSystem.SYSTEM.read(file()) {
-                    PreferencesSerializer.readFrom(this)
-                }
+        withContext(dispatcher) {
+            FileSystem.SYSTEM.read(file()) {
+                PreferencesSerializer.readFrom(this)
             }
-        })
+        }
+    })
 
     override suspend fun read(): PlaybackSessionSnapshot =
         try {

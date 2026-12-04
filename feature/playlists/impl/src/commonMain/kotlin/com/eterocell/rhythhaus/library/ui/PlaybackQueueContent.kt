@@ -628,9 +628,10 @@ public fun PlaybackQueueContent(
         // Only clear the shared slot this surface actually filled: a dispose or
         // an empty recomposition would otherwise erase another publisher's
         // modal (the queue surface stays composed while dialogs come and go).
-        val ownsPublishedOverlay = remember(windowOverlayPublisher) {
-            androidx.compose.runtime.mutableStateOf(false)
-        }
+        val ownsPublishedOverlay =
+            remember(windowOverlayPublisher) {
+                androidx.compose.runtime.mutableStateOf(false)
+            }
         DisposableEffect(windowOverlayPublisher) {
             onDispose {
                 if (ownsPublishedOverlay.value) {

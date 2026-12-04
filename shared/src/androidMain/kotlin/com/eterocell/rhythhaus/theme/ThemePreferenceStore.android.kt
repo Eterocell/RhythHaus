@@ -20,8 +20,7 @@ private val themeDataStore by lazy {
             LibraryDatabaseContext.applicationContext.filesDir,
             ThemePreferenceFileName)
     PreferenceDataStoreFactory.createWithPath(
-        corruptionHandler =
-            ReplaceFileCorruptionHandler { emptyPreferences() },
+        corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
         migrations = emptyList(),
         scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
         produceFile = { file.toOkioPath() },

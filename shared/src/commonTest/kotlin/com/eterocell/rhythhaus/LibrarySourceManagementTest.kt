@@ -364,14 +364,16 @@ class LibrarySourceManagementTest {
         fun resolvePickedSource() =
             assertNotNull(
                 resolveLibraryPickerTerminal(
-                    PlatformFolderPickResult.Success(picked),
-                    repository.sources(),
-                ).scanSource)
+                        PlatformFolderPickResult.Success(picked),
+                        repository.sources(),
+                    )
+                    .scanSource)
 
         val reopened = resolvePickedSource()
         repository.upsertSource(reopened)
 
-        assertEquals(setOf(rebound.source, reopened), repository.sources().toSet())
+        assertEquals(
+            setOf(rebound.source, reopened), repository.sources().toSet())
         assertEquals(reopened, resolvePickedSource())
     }
 

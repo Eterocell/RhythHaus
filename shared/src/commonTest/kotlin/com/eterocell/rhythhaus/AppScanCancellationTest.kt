@@ -143,12 +143,12 @@ class AppScanCancellationTest {
                     it?.content?.playHistory?.get("carplay")?.playCount == 1L
                 }
             }
-            val content = assertNotNull(
-                process.initial.value.content,
-                "Initial library content was not published",
-            )
-            lifecycle.restoreOnce(
-                content.tracks.map { it.toPlayableTrack() })
+            val content =
+                assertNotNull(
+                    process.initial.value.content,
+                    "Initial library content was not published",
+                )
+            lifecycle.restoreOnce(content.tracks.map { it.toPlayableTrack() })
             assertEquals(1, restoreCount)
             assertEquals(1L, repository.playHistory()["carplay"]?.playCount)
         } finally {
@@ -447,34 +447,34 @@ class AppScanCancellationTest {
             val allowTerminalPersistence = CompletableDeferred<Unit>()
             var terminalStatePersisted = false
             var scannerJob: kotlinx.coroutines.Job? = null
-            val coordinator =
-                AppLibraryOperationCoordinator {
-                    val job = checkNotNull(scannerJob)
-                    job.cancel()
-                    job.join()
-                }
+            val coordinator = AppLibraryOperationCoordinator {
+                val job = checkNotNull(scannerJob)
+                job.cancel()
+                job.join()
+            }
 
             coroutineScope {
-                scannerJob =
-                    launch {
-                        try {
-                            scanStarted.complete(Unit)
-                            scanSuspension.await()
-                        } finally {
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                scannerJob = launch {
+                    try {
+                        scanStarted.complete(Unit)
+                        scanSuspension.await()
+                    } finally {
+                        kotlinx.coroutines.withContext(
+                            kotlinx.coroutines.NonCancellable) {
                                 terminalPersistenceStarted.complete(Unit)
                                 allowTerminalPersistence.await()
                                 terminalStatePersisted = true
                             }
-                        }
                     }
+                }
 
                 val scan = coordinator.admitScan()
                 assertTrue(scan is LibraryOperationAdmission.Admitted)
                 kotlinx.coroutines.withTimeout(5_000) { scanStarted.await() }
 
-                val mutation =
-                    async { coordinator.admitMutation(LibraryOperationKind.Clear) }
+                val mutation = async {
+                    coordinator.admitMutation(LibraryOperationKind.Clear)
+                }
                 try {
                     kotlinx.coroutines.withTimeout(5_000) {
                         terminalPersistenceStarted.await()
@@ -1125,18 +1125,20 @@ class AppScanCancellationTest {
     fun scanCancellationRetainsRecoveryPublicationFailure() = runBlocking {
         val cancellation = CancellationException("scan cancelled")
         val failure = IllegalStateException("recovery could not publish")
-        val thrown = assertFailsWith<CancellationException> {
-            publishScanContentAfterReconcile(
-                reconciler = PlaybackSessionReconciler { throw cancellation },
-                playlistStateOwner =
-                    PlaylistStateOwner(
-                        EmptyPlaylistRepository, Dispatchers.Default),
-                content = LibraryContentState(emptyList(), emptyList()),
-                session = testScanSession(ScanStatus.Scanning),
-                ownerIsActive = { true },
-                publish = { throw failure },
-            )
-        }
+        val thrown =
+            assertFailsWith<CancellationException> {
+                publishScanContentAfterReconcile(
+                    reconciler =
+                        PlaybackSessionReconciler { throw cancellation },
+                    playlistStateOwner =
+                        PlaylistStateOwner(
+                            EmptyPlaylistRepository, Dispatchers.Default),
+                    content = LibraryContentState(emptyList(), emptyList()),
+                    session = testScanSession(ScanStatus.Scanning),
+                    ownerIsActive = { true },
+                    publish = { throw failure },
+                )
+            }
 
         assertSame(cancellation, thrown)
         assertEquals(listOf(failure), thrown.suppressedExceptions)
@@ -1487,7 +1489,9 @@ class AppScanCancellationTest {
                             trackId = id,
                             favorite = true,
                             ioDispatcher = Dispatchers.Default,
-                            publish = { _, publication -> publications += publication },
+                            publish = { _, publication ->
+                                publications += publication
+                            },
                         )
                     }
                 }
@@ -1808,7 +1812,8 @@ class AppScanCancellationTest {
                     upsertTrack(testTrack("favorite"))
                 }
             val owner = AuthoritativeLibraryPublicationOwner()
-            owner.publish(loadLibraryContent(repository, EmptyPlatformSourceAccess))
+            owner.publish(
+                loadLibraryContent(repository, EmptyPlatformSourceAccess))
             val orchestrator =
                 AppLibraryOrchestrator(
                     coordinator = AppLibraryOperationCoordinator {},
@@ -1968,8 +1973,8 @@ private class CancellationAfterFavoriteWriteRepository(
 
 /**
  * Blocks the favorite repository write until released so a test can admit a
- * destructive operation while the favorite mutation is still in flight,
- * before its revision-guarded publication is assigned.
+ * destructive operation while the favorite mutation is still in flight, before
+ * its revision-guarded publication is assigned.
  */
 private class BlockingFavoriteWriteRepository(
     private val delegate: LibraryRepository,

@@ -37,48 +37,52 @@ import kotlinx.coroutines.SupervisorJob
 public class VerticalSheetGestureJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
-    public fun queuedDragUpdatesSettleBeforeReleaseCallback(): Unit = runComposeUiTest {
-        val dispatcher = QueuedDispatcher()
-        val clock = object : MonotonicFrameClock {
-            private var timeNanos = 0L
+    public fun queuedDragUpdatesSettleBeforeReleaseCallback(): Unit =
+        runComposeUiTest {
+            val dispatcher = QueuedDispatcher()
+            val clock =
+                object : MonotonicFrameClock {
+                    private var timeNanos = 0L
 
-            override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R {
-                timeNanos += 16_666_667L
-                return onFrame(timeNanos)
+                    override suspend fun <R> withFrameNanos(
+                        onFrame: (Long) -> R
+                    ): R {
+                        timeNanos += 16_666_667L
+                        return onFrame(timeNanos)
+                    }
+                }
+            val scope = CoroutineScope(SupervisorJob() + dispatcher + clock)
+            var callbacks = 0
+            try {
+                setContent {
+                    val progress = remember { Animatable(0f) }
+                    Box(
+                        Modifier.size(100.dp)
+                            .verticalSheetGesture(
+                                progress,
+                                true,
+                                scope,
+                                VerticalSheetGestureDirection.Upward,
+                                { callbacks += 1 },
+                                threshold = .3f,
+                                referenceHeight = 100f,
+                            )
+                            .testTag("queued-gesture"),
+                    )
+                }
+                onNodeWithTag("queued-gesture").performTouchInput {
+                    down(center)
+                    moveBy(Offset(0f, -20f))
+                    moveBy(Offset(0f, -20f))
+                    moveBy(Offset(0f, -20f))
+                    up()
+                }
+                runOnIdle { dispatcher.runPending() }
+                assertEquals(1, callbacks)
+            } finally {
+                scope.coroutineContext[Job]?.cancel()
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + dispatcher + clock)
-        var callbacks = 0
-        try {
-            setContent {
-                val progress = remember { Animatable(0f) }
-                Box(
-                    Modifier.size(100.dp)
-                        .verticalSheetGesture(
-                            progress,
-                            true,
-                            scope,
-                            VerticalSheetGestureDirection.Upward,
-                            { callbacks += 1 },
-                            threshold = .3f,
-                            referenceHeight = 100f,
-                        )
-                        .testTag("queued-gesture"),
-                )
-            }
-            onNodeWithTag("queued-gesture").performTouchInput {
-                down(center)
-                moveBy(Offset(0f, -20f))
-                moveBy(Offset(0f, -20f))
-                moveBy(Offset(0f, -20f))
-                up()
-            }
-            runOnIdle { dispatcher.runPending() }
-            assertEquals(1, callbacks)
-        } finally {
-            scope.coroutineContext[Job]?.cancel()
-        }
-    }
 
     @OptIn(ExperimentalTestApi::class)
     @Test

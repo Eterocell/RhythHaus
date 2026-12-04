@@ -49,8 +49,10 @@ class AndroidPlaybackMediaSessionTest {
 
         try {
             engine.startIncoming(941L, incomingGeneration = 94L)
-            val escapedFailure =
-                runCatching { executor.runAll() }.exceptionOrNull()
+            val escapedFailure = runCatching {
+                executor.runAll()
+            }
+                .exceptionOrNull()
 
             assertNull(escapedFailure, escapedFailure?.stackTraceToString())
             assertEquals(
@@ -81,8 +83,8 @@ class AndroidPlaybackMediaSessionTest {
                 fixture.engine(
                     executor = executor,
                     sender = { command ->
-                        if (command is
-                            AndroidServiceEngineCommand.PrepareIncoming)
+                        if (command
+                            is AndroidServiceEngineCommand.PrepareIncoming)
                             prepareResponse
                         else fixture.command(command)
                     },
@@ -107,8 +109,10 @@ class AndroidPlaybackMediaSessionTest {
                 engine.play(941L)
                 executor.runAll()
                 engine.startIncoming(951L, incomingGeneration = 95L)
-                val escapedFailure =
-                    runCatching { executor.runAll() }.exceptionOrNull()
+                val escapedFailure = runCatching {
+                    executor.runAll()
+                }
+                    .exceptionOrNull()
 
                 assertNull(escapedFailure)
                 assertEquals(
@@ -135,17 +139,20 @@ class AndroidPlaybackMediaSessionTest {
     fun failedReleaseCommandStillCancelsPendingLoad() = runBlocking {
         val fixture = ServicePlaybackFixture()
         var releaseAttempts = 0
-        val engine = fixture.engine(sender = { command ->
-            if (command == AndroidServiceEngineCommand.Release) {
-                releaseAttempts++
-                error("service connection lost")
-            }
-            fixture.command(command)
-        })
+        val engine =
+            fixture.engine(
+                sender = { command ->
+                    if (command == AndroidServiceEngineCommand.Release) {
+                        releaseAttempts++
+                        error("service connection lost")
+                    }
+                    fixture.command(command)
+                })
         try {
-            val pending = async(start = CoroutineStart.UNDISPATCHED) {
-                engine.loadPaused(serviceTrack("Pending"), 2L)
-            }
+            val pending =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    engine.loadPaused(serviceTrack("Pending"), 2L)
+                }
             assertFalse(pending.isCompleted)
             engine.release()
             assertFailsWith<CancellationException> { pending.await() }
@@ -1521,8 +1528,9 @@ class AndroidPlaybackMediaSessionTest {
         runBlocking {
             withPlayingEngine(90L, 901L) { fixture, _, _ ->
                 val native = fixture.players.last()
-                native.listeners.single().onPlayerError(
-                    HostPlaybackException("decoder failed"))
+                native.listeners
+                    .single()
+                    .onPlayerError(HostPlaybackException("decoder failed"))
                 assertTrue(fixture.events.any { it.failure != null })
                 fixture.events.clear()
 
@@ -2225,8 +2233,8 @@ class AndroidPlaybackMediaSessionTest {
             AndroidServicePlayback(
                 createPlayer = {
                     ServiceNativePlayer(
-                        failPrepare = failNextPrepare,
-                        failSetMediaItem = failNextSetMediaItem)
+                            failPrepare = failNextPrepare,
+                            failSetMediaItem = failNextSetMediaItem)
                         .also {
                             failNextPrepare = false
                             failNextSetMediaItem = false

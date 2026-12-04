@@ -144,7 +144,8 @@ class CrossfadePreferenceOwnerJvmTest {
                             owner.select(CrossfadeDuration.Seconds8)
                         }
                     assertEquals(
-                        CrossfadeDuration.Off, owner.state.value.selectedDuration)
+                        CrossfadeDuration.Off,
+                        owner.state.value.selectedDuration)
                     assertEquals(
                         CrossfadeDuration.Off, store.selectedDuration.value)
                     assertTrue(owner.state.value.isBusy)
@@ -162,7 +163,8 @@ class CrossfadePreferenceOwnerJvmTest {
                     assertEquals(
                         CrossfadeDuration.Seconds8,
                         owner.state.value.selectedDuration)
-                    assertEquals(CrossfadeDuration.Seconds8, store.readDuration())
+                    assertEquals(
+                        CrossfadeDuration.Seconds8, store.readDuration())
                     assertEquals(
                         listOf(
                             CrossfadeDuration.Off,
@@ -204,9 +206,11 @@ class CrossfadePreferenceOwnerJvmTest {
                     assertEquals(
                         CrossfadeDuration.Seconds3,
                         owner.state.value.selectedDuration)
-                    assertEquals(CrossfadeDuration.Seconds3, store.readDuration())
                     assertEquals(
-                        listOf(CrossfadeDuration.Off, CrossfadeDuration.Seconds3),
+                        CrossfadeDuration.Seconds3, store.readDuration())
+                    assertEquals(
+                        listOf(
+                            CrossfadeDuration.Off, CrossfadeDuration.Seconds3),
                         applied)
                     assertTrue(controlled.entered.tryReceive().isFailure)
                 } finally {

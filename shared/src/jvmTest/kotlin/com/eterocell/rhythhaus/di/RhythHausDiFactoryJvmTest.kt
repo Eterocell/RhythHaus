@@ -18,13 +18,12 @@ class RhythHausDiFactoryJvmTest {
     fun playlistFactoryOwnsPlaylistRepositoryWithoutLoadingLibraryFactory() {
         val databaseFile = Files.createTempFile("rhythhaus-di", ".db").toFile()
         val database = LibraryDatabase(databaseFile)
-        val application =
-            koinApplication {
-                modules(
-                    module { single<LibraryDatabase> { database } },
-                    playlistsImplementationModule(),
-                )
-            }
+        val application = koinApplication {
+            modules(
+                module { single<LibraryDatabase> { database } },
+                playlistsImplementationModule(),
+            )
+        }
 
         try {
             val koin = application.koin

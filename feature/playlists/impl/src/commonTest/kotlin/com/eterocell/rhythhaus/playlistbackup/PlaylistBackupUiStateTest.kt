@@ -91,7 +91,8 @@ class PlaylistBackupUiStateTest {
 
     @Test
     fun committedImportCannotBeRetriedAfterSnapshotReadFails() = runBlocking {
-        verifyCommittedImportAfterReadFailure(IllegalStateException("read failed"))
+        verifyCommittedImportAfterReadFailure(
+            IllegalStateException("read failed"))
     }
 
     @Test
@@ -105,20 +106,22 @@ class PlaylistBackupUiStateTest {
         failure: Exception,
     ) {
         val backing = InMemoryPlaylistRepository()
-        val repository = object : PlaylistRepository by backing {
-            var failRead = false
+        val repository =
+            object : PlaylistRepository by backing {
+                var failRead = false
 
-            override fun playlists(): List<PlaylistSummary> {
-                if (failRead) throw failure
-                return backing.playlists()
-            }
+                override fun playlists(): List<PlaylistSummary> {
+                    if (failRead) throw failure
+                    return backing.playlists()
+                }
 
-            override fun importPlaylists(
-                playlists: List<PlaylistImportMutation>,
-            ): List<PlaylistSummary> = backing.importPlaylists(playlists).also {
-                failRead = true
+                override fun importPlaylists(
+                    playlists: List<PlaylistImportMutation>,
+                ): List<PlaylistSummary> =
+                    backing.importPlaylists(playlists).also {
+                        failRead = true
+                    }
             }
-        }
         val owner = PlaylistStateOwner(repository, Dispatchers.Unconfined)
         val launcher = RecordingLauncher()
         val controller =
@@ -152,7 +155,8 @@ class PlaylistBackupUiStateTest {
                         mapOf(
                             source.id to
                                 listOf(
-                                    PlaylistEntry("entry", source.id, track.id, 0, 0))),
+                                    PlaylistEntry(
+                                        "entry", source.id, track.id, 0, 0))),
                 ),
                 tracks = listOf(track),
             )
@@ -181,7 +185,8 @@ class PlaylistBackupUiStateTest {
                 assertNull(confirmation.state.preview)
                 assertNull(confirmation.state.error)
                 assertEquals(
-                    1, assertNotNull(confirmation.state.result).playlistsToCreate)
+                    1,
+                    assertNotNull(confirmation.state.result).playlistsToCreate)
                 assertNull(confirmation.confirmedSnapshot)
                 assertIs<PlaylistStateAction.ReadFailed>(
                     confirmation.playlistPublication)
@@ -262,36 +267,35 @@ class PlaylistBackupUiStateTest {
      * permanently blocks every later confirm.
      */
     @Test
-    fun staleConfirmationReleasesSingleFlightForLaterConfirmations() = runBlocking {
-        val repository = CountingRepository()
-        val launcher = RecordingLauncher()
-        val controller =
-            createPlaylistBackupController(
-                PlaylistStateOwner(repository, Dispatchers.Default),
-                Dispatchers.Default,
-                launcher,
-                SucceedingGuard())
-        val retained =
-            PlaylistSnapshot(
-                playlists = listOf(PlaylistSummary("kept", "Kept", 1, 1)))
-        val state = openedState(controller, launcher)
+    fun staleConfirmationReleasesSingleFlightForLaterConfirmations() =
+        runBlocking {
+            val repository = CountingRepository()
+            val launcher = RecordingLauncher()
+            val controller =
+                createPlaylistBackupController(
+                    PlaylistStateOwner(repository, Dispatchers.Default),
+                    Dispatchers.Default,
+                    launcher,
+                    SucceedingGuard())
+            val retained =
+                PlaylistSnapshot(
+                    playlists = listOf(PlaylistSummary("kept", "Kept", 1, 1)))
+            val state = openedState(controller, launcher)
 
-        assertNotNull(
-            controller.confirm(state, retained).confirmedSnapshot)
+            assertNotNull(controller.confirm(state, retained).confirmedSnapshot)
 
-        // Same preview, but its plan was consumed by the import above.
-        val stale = controller.confirm(state, retained)
-        assertEquals(PlaylistBackupOperation.Idle, stale.state.operation)
-        assertEquals(
-            PlaylistBackupUiError.RepositoryFailed, stale.state.error)
-        assertEquals(retained, stale.confirmedSnapshot)
-        assertEquals(1, repository.importCalls)
+            // Same preview, but its plan was consumed by the import above.
+            val stale = controller.confirm(state, retained)
+            assertEquals(PlaylistBackupOperation.Idle, stale.state.operation)
+            assertEquals(
+                PlaylistBackupUiError.RepositoryFailed, stale.state.error)
+            assertEquals(retained, stale.confirmedSnapshot)
+            assertEquals(1, repository.importCalls)
 
-        val fresh = openedState(controller, launcher)
-        assertNotNull(
-            controller.confirm(fresh, retained).confirmedSnapshot)
-        assertEquals(2, repository.importCalls)
-    }
+            val fresh = openedState(controller, launcher)
+            assertNotNull(controller.confirm(fresh, retained).confirmedSnapshot)
+            assertEquals(2, repository.importCalls)
+        }
 
     /** A non-cancellation failure must settle the surface, not escape it. */
     @Test
@@ -301,8 +305,7 @@ class PlaylistBackupUiStateTest {
         val retained =
             PlaylistSnapshot(
                 playlists = listOf(PlaylistSummary("kept", "Kept", 1, 1)))
-        val confirmation =
-            fixture.controller.confirm(fixture.state, retained)
+        val confirmation = fixture.controller.confirm(fixture.state, retained)
 
         assertEquals(
             PlaylistBackupUiError.RepositoryFailed, confirmation.state.error)
@@ -358,8 +361,7 @@ class PlaylistBackupUiStateTest {
         tracks: List<LibraryTrack> = emptyList(),
     ): PlaylistBackupUiState {
         val saving =
-            controller.beginExport(
-                PlaylistBackupUiState(), snapshot, tracks, 0)
+            controller.beginExport(PlaylistBackupUiState(), snapshot, tracks, 0)
         val opening =
             controller.beginOpen(
                 controller.receiveSave(
@@ -438,8 +440,7 @@ class PlaylistBackupUiStateTest {
         override suspend fun <T> withCurrentRevision(
             expectedRevision: Long,
             block: suspend () -> T,
-        ): PlaylistBackupRevisionGuardResult<T> =
-            error("revision guard failed")
+        ): PlaylistBackupRevisionGuardResult<T> = error("revision guard failed")
     }
 
     private class SucceedingGuard : PlaylistBackupRevisionGuard {
@@ -466,7 +467,8 @@ class PlaylistBackupUiStateTest {
 
     private class CountingRepository : PlaylistRepository {
         private val importCallCount = MutableStateFlow(0)
-        val importCalls: Int get() = importCallCount.value
+        val importCalls: Int
+            get() = importCallCount.value
 
         override fun smartPlaylists(): List<SmartPlaylistSummary> = emptyList()
 

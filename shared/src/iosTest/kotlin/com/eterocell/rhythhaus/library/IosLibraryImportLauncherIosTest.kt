@@ -57,7 +57,8 @@ class IosLibraryImportLauncherIosTest {
             )
         assertFalse(launcher.isImportActive)
         assertEquals(
-            listOf<PlatformFolderPickResult>(PlatformFolderPickResult.Cancelled),
+            listOf<PlatformFolderPickResult>(
+                PlatformFolderPickResult.Cancelled),
             results,
         )
 
@@ -73,7 +74,8 @@ class IosLibraryImportLauncherIosTest {
         val source = assertNotNull(defaultPlatformLibrarySource())
         val results = mutableListOf<PlatformFolderPickResult>()
         IOSLibraryImportBridge.provider = RecordingProvider()
-        val launcher = IosLibraryImportLauncher({ "prepare failed" }, results::add)
+        val launcher =
+            IosLibraryImportLauncher({ "prepare failed" }, results::add)
 
         launcher.launch()
 
@@ -97,8 +99,12 @@ class IosLibraryImportLauncherIosTest {
         val manager = NSFileManager.defaultManager
         val path = NSTemporaryDirectory() + NSUUID().UUIDString
         try {
-            assertTrue(manager.createFileAtPath(path, contents = null, attributes = null))
-            assertFailsWith<IllegalStateException> { ensureAppLocalMusicFolder(path) }
+            assertTrue(
+                manager.createFileAtPath(
+                    path, contents = null, attributes = null))
+            assertFailsWith<IllegalStateException> {
+                ensureAppLocalMusicFolder(path)
+            }
         } finally {
             manager.removeItemAtPath(path, error = null)
         }
@@ -113,7 +119,9 @@ class IosLibraryImportLauncherIosTest {
 
         launcher.launch()
 
-        assertEquals(PlatformFolderPickResult.Unavailable("new message"), results.single())
+        assertEquals(
+            PlatformFolderPickResult.Unavailable("new message"),
+            results.single())
     }
 
     private class RecordingProvider : IOSLibraryImportProvider {

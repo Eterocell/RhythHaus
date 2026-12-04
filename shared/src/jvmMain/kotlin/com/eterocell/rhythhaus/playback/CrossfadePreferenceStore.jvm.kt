@@ -1,9 +1,9 @@
 package com.eterocell.rhythhaus.playback
 
-import com.eterocell.rhythhaus.jvmAppDataFile
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.emptyPreferences
+import com.eterocell.rhythhaus.jvmAppDataFile
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,4 +28,5 @@ public actual fun createCrossfadePreferenceStore(): CrossfadePreferenceStore =
     crossfadePreferenceStore
 
 private fun defaultCrossfadePreferenceFile(): File =
-    jvmAppDataFile("Library/Application Support/RhythHaus/$CrossfadePreferenceFileName")
+    jvmAppDataFile(
+        "Library/Application Support/RhythHaus/$CrossfadePreferenceFileName")

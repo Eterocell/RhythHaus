@@ -1,4 +1,5 @@
 import com.eterocell.gradle.android.RhythHausAndroidAbiContractExtension
+import javax.inject.Inject
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.tasks.Exec
@@ -8,7 +9,6 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import javax.inject.Inject
 
 plugins {
     id("build-logic.android.abi-contract")
@@ -166,7 +166,8 @@ val iosNativeBuildTasks = iosTagLibBuilds.associate { build ->
 
 val androidNdkVersion = "30.0.16248370"
 val androidHome =
-    providers.environmentVariable("ANDROID_HOME")
+    providers
+        .environmentVariable("ANDROID_HOME")
         .orElse(providers.environmentVariable("ANDROID_SDK_ROOT"))
         .orElse(
             providers.provider {
@@ -184,8 +185,9 @@ val androidHome =
         )
         .orElse("${System.getProperty("user.home")}/Library/Android/sdk")
 val androidNdkDir = androidHome.map { file("$it/ndk/$androidNdkVersion") }
-val androidTagLibToolchainFile =
-    androidNdkDir.map { it.resolve("build/cmake/android.toolchain.cmake") }
+val androidTagLibToolchainFile = androidNdkDir.map {
+    it.resolve("build/cmake/android.toolchain.cmake")
+}
 
 val androidTagLibAbis =
     extensions.getByType<RhythHausAndroidAbiContractExtension>().abis.get()
@@ -202,7 +204,9 @@ val androidNdAbiByGradleAbi =
         "armeabi-v7a" to "armv7a-linux-androideabi",
         "x86_64" to "x86_64-linux-android",
     )
-val unsupportedAndroidTagLibAbis = androidTagLibAbis - androidNdAbiByGradleAbi.keys
+val unsupportedAndroidTagLibAbis =
+    androidTagLibAbis - androidNdAbiByGradleAbi.keys
+
 require(unsupportedAndroidTagLibAbis.isEmpty()) {
     "Android TagLib helper cannot build ABI(s) $unsupportedAndroidTagLibAbis; " +
         "supported: ${androidNdAbiByGradleAbi.keys}"
@@ -268,11 +272,9 @@ abstract class PackageAndroidTagLibJniLibs : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val nativeLibs: DirectoryProperty
 
-    @get:OutputDirectory
-    abstract val jniLibs: DirectoryProperty
+    @get:OutputDirectory abstract val jniLibs: DirectoryProperty
 
-    @get:Inject
-    abstract val fileSystem: FileSystemOperations
+    @get:Inject abstract val fileSystem: FileSystemOperations
 
     @TaskAction
     fun syncLibraries() {
@@ -292,7 +294,8 @@ val packageAndroidTagLibJniLibs =
 
 androidComponents.onVariants { variant ->
     checkNotNull(variant.sources.jniLibs)
-        .addGeneratedSourceDirectory(packageAndroidTagLibJniLibs, PackageAndroidTagLibJniLibs::jniLibs)
+        .addGeneratedSourceDirectory(
+            packageAndroidTagLibJniLibs, PackageAndroidTagLibJniLibs::jniLibs)
 }
 
 kotlin {
@@ -318,8 +321,10 @@ kotlin {
     }
 
     sourceSets.androidMain {
-        // AGP 9.5.3 adds a jniLibs sibling for each resources directory after onVariants.
-        // TagLib has no static Android resources. Omit that default root so old local
+        // AGP 9.5.3 adds a jniLibs sibling for each resources directory after
+        // onVariants.
+        // TagLib has no static Android resources. Omit that default root so old
+        // local
         // JNI binaries cannot take precedence over the generated JNI source.
         resources.setSrcDirs(emptyList<String>())
     }
@@ -348,10 +353,12 @@ kotlin {
                     val libDir = staticLibrary.parentFile.absolutePath
                     doLast {
                         val template = templateFile.readText()
-                        check(template.contains("# GENERATED_LIBRARY_PATH") &&
-                            template.contains("# GENERATED_STATIC_LIBRARY")) {
-                            "cinterop def template is missing a generated marker: ${templateFile.path}"
-                        }
+                        check(
+                            template.contains("# GENERATED_LIBRARY_PATH") &&
+                                template.contains(
+                                    "# GENERATED_STATIC_LIBRARY")) {
+                                "cinterop def template is missing a generated marker: ${templateFile.path}"
+                            }
                         targetOutputFile.parentFile.mkdirs()
                         val resolved =
                             template
@@ -381,7 +388,8 @@ kotlin {
                 }
             }
             tasks
-                .named("cinteropRh_taglib${targetName.replaceFirstChar { it.uppercase() }}")
+                .named(
+                    "cinteropRh_taglib${targetName.replaceFirstChar { it.uppercase() }}")
                 .configure { dependsOn(generateDefTask) }
         }
 
@@ -402,4 +410,3 @@ tasks
     .configureEach {
         dependsOn(buildMacosTagLibHelper)
     }
-

@@ -56,24 +56,28 @@ class AppMetadataOverrideTest {
                             allowPreviousMutation.await()
                             null
                         },
-                        publish = { error("Previous mutation should not publish") },
+                        publish = {
+                            error("Previous mutation should not publish")
+                        },
                     )
                 }
             }
 
             val save =
-                launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
-                    if (!cancelWhileWaiting) cancel()
-                    setTrackMetadataOverrideAndPublish(
-                        owner,
-                        repository,
-                        access,
-                        "track",
-                        TrackMetadataOverride(title = "Edited"),
-                        Dispatchers.Unconfined,
-                        { error("Cancelled save published metadata") },
-                    )
-                }
+                launch(
+                    Dispatchers.Unconfined,
+                    start = CoroutineStart.UNDISPATCHED) {
+                        if (!cancelWhileWaiting) cancel()
+                        setTrackMetadataOverrideAndPublish(
+                            owner,
+                            repository,
+                            access,
+                            "track",
+                            TrackMetadataOverride(title = "Edited"),
+                            Dispatchers.Unconfined,
+                            { error("Cancelled save published metadata") },
+                        )
+                    }
             try {
                 if (cancelWhileWaiting) assertFalse(save.isCompleted)
             } finally {

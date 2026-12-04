@@ -16,24 +16,32 @@ import kotlin.test.assertTrue
 class ExistingDatabaseMigrationTest {
     @Test
     fun newerSchemaIsRejectedWithoutRewritingItsVersion() {
-        val file = Files.createTempFile("rhythhaus-newer-schema", ".db").toFile()
+        val file =
+            Files.createTempFile("rhythhaus-newer-schema", ".db").toFile()
         val newerVersion = RhythHausDatabase.Schema.version + 1L
         try {
-            DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}").use { connection ->
-                connection.createStatement().use { statement ->
-                    statement.execute("PRAGMA user_version = $newerVersion")
-                }
-            }
-            val failure = assertFailsWith<IllegalStateException> { LibraryDatabase(file).driver }
-            assertTrue(failure.message.orEmpty().contains("newer than supported"))
-            DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}").use { connection ->
-                connection.createStatement().use { statement ->
-                    statement.executeQuery("PRAGMA user_version").use { result ->
-                        assertTrue(result.next())
-                        assertEquals(newerVersion, result.getLong(1))
+            DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}")
+                .use { connection ->
+                    connection.createStatement().use { statement ->
+                        statement.execute("PRAGMA user_version = $newerVersion")
                     }
                 }
-            }
+            val failure =
+                assertFailsWith<IllegalStateException> {
+                    LibraryDatabase(file).driver
+                }
+            assertTrue(
+                failure.message.orEmpty().contains("newer than supported"))
+            DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}")
+                .use { connection ->
+                    connection.createStatement().use { statement ->
+                        statement.executeQuery("PRAGMA user_version").use {
+                            result ->
+                            assertTrue(result.next())
+                            assertEquals(newerVersion, result.getLong(1))
+                        }
+                    }
+                }
         } finally {
             file.delete()
         }
@@ -41,14 +49,20 @@ class ExistingDatabaseMigrationTest {
 
     @Test
     fun unrecognizedUnversionedDatabaseReportsItsTables() {
-        val file = Files.createTempFile("rhythhaus-unknown-schema", ".db").toFile()
+        val file =
+            Files.createTempFile("rhythhaus-unknown-schema", ".db").toFile()
         try {
-            DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}").use { connection ->
-                connection.createStatement().use { statement ->
-                    statement.execute("CREATE TABLE old_library (id INTEGER)")
+            DriverManager.getConnection("jdbc:sqlite:${file.absolutePath}")
+                .use { connection ->
+                    connection.createStatement().use { statement ->
+                        statement.execute(
+                            "CREATE TABLE old_library (id INTEGER)")
+                    }
                 }
-            }
-            val failure = assertFailsWith<IllegalStateException> { LibraryDatabase(file).driver }
+            val failure =
+                assertFailsWith<IllegalStateException> {
+                    LibraryDatabase(file).driver
+                }
             assertTrue(failure.message.orEmpty().contains("old_library"))
         } finally {
             file.delete()

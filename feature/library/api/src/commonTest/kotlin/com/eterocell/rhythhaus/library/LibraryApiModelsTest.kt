@@ -29,7 +29,8 @@ class LibraryApiModelsTest {
         val negativeZero = track().copy(replayGainTrackGainDb = -0.0)
         val positiveZero = track().copy(replayGainTrackGainDb = 0.0)
         // Whether signed zero compares equal is platform-defined; the contract
-        // is only that equal values keep equal hash codes, so assert both cases.
+        // is only that equal values keep equal hash codes, so assert both
+        // cases.
         assertEquals(
             negativeZero == positiveZero,
             negativeZero.hashCode() == positiveZero.hashCode(),

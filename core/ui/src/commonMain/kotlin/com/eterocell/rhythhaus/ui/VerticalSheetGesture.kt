@@ -30,8 +30,11 @@ private const val RubberBandFactor = 0.5f
 
 private sealed interface SheetDragUpdate {
     data object Start : SheetDragUpdate
+
     data class Delta(val value: Float) : SheetDragUpdate
+
     data object Release : SheetDragUpdate
+
     data object Cancel : SheetDragUpdate
 }
 
@@ -72,48 +75,59 @@ public fun Modifier.verticalSheetGesture(
         if (!isActive) return@pointerInput
         val gestureContext = currentCoroutineContext()
         val updates = Channel<SheetDragUpdate>(Channel.UNLIMITED)
-        val updater = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            var settle: Job? = null
-            for (update in updates) {
-                when (update) {
-                    SheetDragUpdate.Start -> settle?.cancel()
-                    is SheetDragUpdate.Delta -> {
-                        val current = expandProgress.value
-                        val raw = current + update.value
-                        val target =
-                            if (raw < 0f || raw > 1f)
-                                current + update.value * RubberBandFactor
-                            else raw
-                        expandProgress.snapTo(target.coerceIn(-0.05f, 1.05f))
-                    }
-                    SheetDragUpdate.Release, SheetDragUpdate.Cancel -> {
-                        val reachesTerminal =
-                            when (direction) {
-                                VerticalSheetGestureDirection.Upward ->
-                                    expandProgress.value >= threshold
-                                VerticalSheetGestureDirection.Downward ->
-                                    expandProgress.value < threshold
-                            }
-                        val target =
-                            if (reachesTerminal ==
-                                (direction == VerticalSheetGestureDirection.Upward)) 1f
-                            else 0f
-                        settle = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                            if (reachesTerminal && update == SheetDragUpdate.Release) {
-                                onTerminal()
-                            }
-                            expandProgress.animateTo(
-                                target,
-                                spring(stiffness = Spring.StiffnessMediumLow),
-                            )
-                            if (reachesTerminal && update == SheetDragUpdate.Cancel) {
-                                onTerminal()
-                            }
+        val updater =
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                var settle: Job? = null
+                for (update in updates) {
+                    when (update) {
+                        SheetDragUpdate.Start -> settle?.cancel()
+                        is SheetDragUpdate.Delta -> {
+                            val current = expandProgress.value
+                            val raw = current + update.value
+                            val target =
+                                if (raw < 0f || raw > 1f)
+                                    current + update.value * RubberBandFactor
+                                else raw
+                            expandProgress.snapTo(
+                                target.coerceIn(-0.05f, 1.05f))
+                        }
+                        SheetDragUpdate.Release,
+                        SheetDragUpdate.Cancel -> {
+                            val reachesTerminal =
+                                when (direction) {
+                                    VerticalSheetGestureDirection.Upward ->
+                                        expandProgress.value >= threshold
+                                    VerticalSheetGestureDirection.Downward ->
+                                        expandProgress.value < threshold
+                                }
+                            val target =
+                                if (reachesTerminal ==
+                                    (direction ==
+                                        VerticalSheetGestureDirection.Upward))
+                                    1f
+                                else 0f
+                            settle =
+                                scope.launch(
+                                    start = CoroutineStart.UNDISPATCHED) {
+                                        if (reachesTerminal &&
+                                            update == SheetDragUpdate.Release) {
+                                            onTerminal()
+                                        }
+                                        expandProgress.animateTo(
+                                            target,
+                                            spring(
+                                                stiffness =
+                                                    Spring.StiffnessMediumLow),
+                                        )
+                                        if (reachesTerminal &&
+                                            update == SheetDragUpdate.Cancel) {
+                                            onTerminal()
+                                        }
+                                    }
                         }
                     }
                 }
             }
-        }
         var gestureStarted = false
         val onDragStart: () -> Unit = {
             gestureStarted = true
@@ -123,7 +137,8 @@ public fun Modifier.verticalSheetGesture(
             { _, dragAmount ->
                 val screenHeight = referenceHeight ?: size.height.toFloat()
                 if (screenHeight > 0f) {
-                    updates.trySend(SheetDragUpdate.Delta(-dragAmount / screenHeight))
+                    updates.trySend(
+                        SheetDragUpdate.Delta(-dragAmount / screenHeight))
                 }
             }
         val onDragEnd: () -> Unit = {

@@ -1294,29 +1294,37 @@ class PlaybackControllerTest {
     }
 
     @Test
-    fun failedSleepTimerStopSurfacesErrorAndAllowsPlaybackRecovery() = runBlocking {
-        val engine = RecordingPlaybackEngine(failFirstStop = true)
-        val controller = timerController(engine)
-        try {
-            controller.setQueue(testTracks(1))
-            engine.awaitLoad()
-            controller.play()
-            awaitState { controller.state.value.status == PlaybackStatus.Playing }
-            controller.armSleepTimerAfterCompletions(1, fadeEnabled = false)
-            engine.clearEvents()
+    fun failedSleepTimerStopSurfacesErrorAndAllowsPlaybackRecovery() =
+        runBlocking {
+            val engine = RecordingPlaybackEngine(failFirstStop = true)
+            val controller = timerController(engine)
+            try {
+                controller.setQueue(testTracks(1))
+                engine.awaitLoad()
+                controller.play()
+                awaitState {
+                    controller.state.value.status == PlaybackStatus.Playing
+                }
+                controller.armSleepTimerAfterCompletions(1, fadeEnabled = false)
+                engine.clearEvents()
 
-            engine.listener?.onPlaybackCompleted(
-                engine.activeGeneration, engine.activePlaybackRunId)
-            awaitState { controller.state.value.status == PlaybackStatus.Error }
-            assertEquals(SleepTimerState(), controller.sleepTimerState.value)
+                engine.listener?.onPlaybackCompleted(
+                    engine.activeGeneration, engine.activePlaybackRunId)
+                awaitState {
+                    controller.state.value.status == PlaybackStatus.Error
+                }
+                assertEquals(
+                    SleepTimerState(), controller.sleepTimerState.value)
 
-            controller.play()
-            engine.awaitEvent { it == EngineEvent.Play }
-            awaitState { controller.state.value.status == PlaybackStatus.Playing }
-        } finally {
-            controller.release()
+                controller.play()
+                engine.awaitEvent { it == EngineEvent.Play }
+                awaitState {
+                    controller.state.value.status == PlaybackStatus.Playing
+                }
+            } finally {
+                controller.release()
+            }
         }
-    }
 
     @Test
     fun completionTimerDecrementsOnlyForAcceptedNaturalCompletions() =
@@ -4487,7 +4495,8 @@ class PlaybackControllerTest {
 
         suspend fun advanceQueuedDelayTo(nextNowMillis: Long) {
             check(nextNowMillis >= nowMillis)
-            val request = queuedRequest ?: withTimeout(5_000) { requests.receive() }
+            val request =
+                queuedRequest ?: withTimeout(5_000) { requests.receive() }
             queuedRequest = null
             nowMillis = nextNowMillis
             request.gate.complete(Unit)

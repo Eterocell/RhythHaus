@@ -67,12 +67,13 @@ class InMemoryLibraryRepository : LibraryRepository {
                     it.sourceLocalKey == track.sourceLocalKey
             }
         return if (existing == null) {
-            require(tracks[track.id]?.let {
-                it.sourceId == track.sourceId &&
-                    it.sourceLocalKey == track.sourceLocalKey
-            } != false) {
-                "Track id ${track.id} already belongs to another track"
-            }
+            require(
+                tracks[track.id]?.let {
+                    it.sourceId == track.sourceId &&
+                        it.sourceLocalKey == track.sourceLocalKey
+                } != false) {
+                    "Track id ${track.id} already belongs to another track"
+                }
             tracks[track.id] = track
             TrackUpsertResult.Added
         } else {

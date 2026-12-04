@@ -9,7 +9,8 @@ import java.io.File
  */
 internal fun jvmUserHome(): String =
     System.getProperty("user.home")
-        ?: error("Cannot resolve the user home directory (user.home is not set)")
+        ?: error(
+            "Cannot resolve the user home directory (user.home is not set)")
 
 /**
  * Builds a preferences file under the user home and ensures its parent
@@ -18,8 +19,12 @@ internal fun jvmUserHome(): String =
 internal fun jvmAppDataFile(relativePath: String): File {
     val file = File(jvmUserHome(), relativePath)
     val parent = file.parentFile
-    check(parent == null || parent.isDirectory || parent.mkdirs() || parent.isDirectory) {
-        "Could not create preferences directory: $parent"
-    }
+    check(
+        parent == null ||
+            parent.isDirectory ||
+            parent.mkdirs() ||
+            parent.isDirectory) {
+            "Could not create preferences directory: $parent"
+        }
     return file
 }

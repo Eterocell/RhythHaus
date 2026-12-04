@@ -132,7 +132,8 @@ internal fun ensureAppLocalMusicFolder(
             withIntermediateDirectories = true,
             attributes = null,
             error = null,
-        )
-    ) { "Could not create the app-local music directory: $folder" }
+        )) {
+            "Could not create the app-local music directory: $folder"
+        }
     return folder
 }

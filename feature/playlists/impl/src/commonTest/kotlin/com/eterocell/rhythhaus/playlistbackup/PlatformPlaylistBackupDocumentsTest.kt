@@ -13,7 +13,8 @@ class PlatformPlaylistBackupDocumentsTest {
     fun backupExtensionIsAppendedOnlyWhenAbsent() {
         assertEquals(
             "playlists.rhythhaus-playlists.json",
-            playlistDocumentFileName("playlists", PlaylistDocumentFormat.RhythHausJson))
+            playlistDocumentFileName(
+                "playlists", PlaylistDocumentFormat.RhythHausJson))
         assertEquals(
             "playlists.rhythhaus-playlists.json",
             playlistDocumentFileName(
@@ -34,17 +35,20 @@ class PlatformPlaylistBackupDocumentsTest {
     fun backupFileNameIsAlwaysOneSafePathComponent() {
         assertEquals(
             "backup.rhythhaus-playlists.json",
-            playlistDocumentFileName("../backup", PlaylistDocumentFormat.RhythHausJson))
+            playlistDocumentFileName(
+                "../backup", PlaylistDocumentFormat.RhythHausJson))
         assertEquals(
             "backup.rhythhaus-playlists.json",
             playlistDocumentFileName(
                 "folder\\backup", PlaylistDocumentFormat.RhythHausJson))
         assertEquals(
             "rhythhaus-playlist.rhythhaus-playlists.json",
-            playlistDocumentFileName("..", PlaylistDocumentFormat.RhythHausJson))
+            playlistDocumentFileName(
+                "..", PlaylistDocumentFormat.RhythHausJson))
         assertEquals(
             "rhythhaus-playlist.rhythhaus-playlists.json",
-            playlistDocumentFileName("  ", PlaylistDocumentFormat.RhythHausJson))
+            playlistDocumentFileName(
+                "  ", PlaylistDocumentFormat.RhythHausJson))
     }
 
     @Test
@@ -94,7 +98,8 @@ class PlatformPlaylistBackupDocumentsTest {
             val duplicate =
                 controller.receiveOpen(
                     opening,
-                    PlaylistBackupDocumentOpenResult.Failure("duplicate callback"),
+                    PlaylistBackupDocumentOpenResult.Failure(
+                        "duplicate callback"),
                     emptyList(),
                     emptyList(),
                     " imported",

@@ -53,8 +53,7 @@ import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 
 class RhythHausDiTest {
-    @BeforeTest
-    fun preparePlatformBindings() = prepareDiTestPlatform()
+    @BeforeTest fun preparePlatformBindings() = prepareDiTestPlatform()
 
     @Test
     fun sharedCompositionResolvesSqlDelightRepositoriesAsSingletons() {
@@ -369,14 +368,16 @@ private object EmptySessionStore : PlaybackSessionStore {
 
 private suspend fun withRestoreScope(
     block: suspend CoroutineScope.(CoroutineScope) -> Unit,
-) = withTimeout(5_000) {
-    val processScope = CoroutineScope(coroutineContext.minusKey(Job) + SupervisorJob())
-    try {
-        block(processScope)
-    } finally {
-        processScope.cancel()
+) =
+    withTimeout(5_000) {
+        val processScope =
+            CoroutineScope(coroutineContext.minusKey(Job) + SupervisorJob())
+        try {
+            block(processScope)
+        } finally {
+            processScope.cancel()
+        }
     }
-}
 
 private object FakePlatformSourceAccess : PlatformSourceAccess {
     override fun scan(source: LibrarySource): Sequence<PlatformScanEvent> =

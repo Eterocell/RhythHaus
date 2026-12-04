@@ -40,13 +40,15 @@ internal fun iosPreferencePath(
 private fun iosApplicationSupportPath(): Path = memScoped {
     val failure = alloc<ObjCObjectVar<NSError?>> { value = null }
     val path =
-        NSFileManager.defaultManager.URLForDirectory(
-            directory = NSApplicationSupportDirectory,
-            inDomain = NSUserDomainMask,
-            appropriateForURL = null,
-            create = true,
-            error = failure.ptr,
-        )?.path
+        NSFileManager.defaultManager
+            .URLForDirectory(
+                directory = NSApplicationSupportDirectory,
+                inDomain = NSUserDomainMask,
+                appropriateForURL = null,
+                create = true,
+                error = failure.ptr,
+            )
+            ?.path
             ?: throw IOException(
                 "Could not resolve iOS Application Support directory: " +
                     failure.value?.localizedDescription.orEmpty())

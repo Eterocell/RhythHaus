@@ -33,12 +33,18 @@ class JvmPlaybackEngineTest {
     @Test
     fun nativeHelperTempCreationFailureClosesResource() {
         var closed = false
-        val resource = object : InputStream() {
-            override fun read(): Int = -1
-            override fun close() { closed = true }
-        }
+        val resource =
+            object : InputStream() {
+                override fun read(): Int = -1
+
+                override fun close() {
+                    closed = true
+                }
+            }
         assertFailsWith<IOException> {
-            extractMacAudioNativeLibrary(resource) { throw IOException("creation failed") }
+            extractMacAudioNativeLibrary(resource) {
+                throw IOException("creation failed")
+            }
         }
         assertTrue(closed)
     }
@@ -47,10 +53,14 @@ class JvmPlaybackEngineTest {
     fun nativeHelperCopyFailureRemovesPartialFileAndClosesResource() {
         val path = Files.createTempFile("rhythhaus-copy-test", ".dylib")
         var closed = false
-        val resource = object : InputStream() {
-            override fun read(): Int = throw IOException("copy failed")
-            override fun close() { closed = true }
-        }
+        val resource =
+            object : InputStream() {
+                override fun read(): Int = throw IOException("copy failed")
+
+                override fun close() {
+                    closed = true
+                }
+            }
         try {
             assertFailsWith<IOException> {
                 extractMacAudioNativeLibrary(resource) { path }
@@ -66,14 +76,19 @@ class JvmPlaybackEngineTest {
     fun macOSLoadsAndStagesFilesWithSupplementaryUnicodeNames() = runBlocking {
         val firstTemp = createSilentWavFile(durationMillis = 1_000)
         val secondTemp = createSilentWavFile(durationMillis = 1_000)
-        val first = firstTemp.resolveSibling(firstTemp.fileName.toString() + "\uD834\uDD1E.wav")
-        val second = secondTemp.resolveSibling(secondTemp.fileName.toString() + "\uD834\uDD1E.wav")
+        val first =
+            firstTemp.resolveSibling(
+                firstTemp.fileName.toString() + "\uD834\uDD1E.wav")
+        val second =
+            secondTemp.resolveSibling(
+                secondTemp.fileName.toString() + "\uD834\uDD1E.wav")
         val engine = MacOSNativePlaybackEngine()
         try {
             Files.move(firstTemp, first)
             Files.move(secondTemp, second)
             val loaded = engine.loadPaused(macWavTrack("first", first), 10L)
-            val staged = engine.prepareIncoming(macWavTrack("second", second), 11L)
+            val staged =
+                engine.prepareIncoming(macWavTrack("second", second), 11L)
             assertEquals(10L, loaded.generation)
             assertEquals(11L, staged.generation)
             assertTrue((loaded.durationMillis ?: 0L) > 0L)
@@ -125,10 +140,15 @@ class JvmPlaybackEngineTest {
         val executor = Executors.newSingleThreadExecutor()
         val listener =
             object : RecordingMacPlaybackListener() {
-                override fun onPlaybackStatus(generation: Long, status: PlaybackStatus) {
+                override fun onPlaybackStatus(
+                    generation: Long,
+                    status: PlaybackStatus
+                ) {
                     super.onPlaybackStatus(generation, status)
                     if (status == PlaybackStatus.Playing) {
-                        executor.submit { engine.pause() }.get(5, TimeUnit.SECONDS)
+                        executor
+                            .submit { engine.pause() }
+                            .get(5, TimeUnit.SECONDS)
                     }
                 }
             }
@@ -139,7 +159,9 @@ class JvmPlaybackEngineTest {
             engine.play(100L)
 
             assertEquals(
-                listOf(10L to PlaybackStatus.Playing, 10L to PlaybackStatus.Paused),
+                listOf(
+                    10L to PlaybackStatus.Playing,
+                    10L to PlaybackStatus.Paused),
                 listener.statuses.takeLast(2),
             )
             assertFalse(bridge.isPlayingForTest())

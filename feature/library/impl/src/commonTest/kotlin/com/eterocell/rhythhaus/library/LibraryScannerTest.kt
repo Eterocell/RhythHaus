@@ -517,23 +517,32 @@ class LibraryScannerTest {
     fun folderProgressIsPersistedAfterEachVisitAndAtCompletion() {
         val backing = InMemoryLibraryRepository()
         val updates = mutableListOf<ScanSession>()
-        val repository = object : LibraryRepository by backing {
-            override fun updateScanSession(session: ScanSession) {
-                updates += session
-                backing.updateScanSession(session)
+        val repository =
+            object : LibraryRepository by backing {
+                override fun updateScanSession(session: ScanSession) {
+                    updates += session
+                    backing.updateScanSession(session)
+                }
             }
-        }
-        val source = LibrarySource(
-            "source-1", LibraryPlatformKind.JvmFolder, "Music", "/Music", 1L)
-        val scanner = LibraryScanner(
-            repository,
-            FakePlatformAudioScanner(events = listOf(
-                PlatformScanEvent.FolderVisited("/Music"),
-                PlatformScanEvent.FolderVisited("/Music/Album"),
-            )),
-            now = { 100L },
-            idFactory = { prefix -> "$prefix-id" },
-        )
+        val source =
+            LibrarySource(
+                "source-1",
+                LibraryPlatformKind.JvmFolder,
+                "Music",
+                "/Music",
+                1L)
+        val scanner =
+            LibraryScanner(
+                repository,
+                FakePlatformAudioScanner(
+                    events =
+                        listOf(
+                            PlatformScanEvent.FolderVisited("/Music"),
+                            PlatformScanEvent.FolderVisited("/Music/Album"),
+                        )),
+                now = { 100L },
+                idFactory = { prefix -> "$prefix-id" },
+            )
 
         scanner.scan(source)
 

@@ -1,8 +1,6 @@
 package com.eterocell.rhythhaus.library.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -156,7 +154,9 @@ public fun TrackMetadataEditDialog(
                         { onDraft(draft.copy(trackNumber = it)) },
                         { onDraft(draft.copy(trackNumber = "")) },
                         "metadata-track-number",
-                        invalidNumberText.takeIf { draft.trackNumber.isInvalidNumber() })
+                        invalidNumberText.takeIf {
+                            draft.trackNumber.isInvalidNumber()
+                        })
                     MetadataField(
                         stringResource(Res.string.metadata_disc_number),
                         data.scannedTrack.discNumber?.toString().orEmpty(),
@@ -165,7 +165,9 @@ public fun TrackMetadataEditDialog(
                         { onDraft(draft.copy(discNumber = it)) },
                         { onDraft(draft.copy(discNumber = "")) },
                         "metadata-disc-number",
-                        invalidNumberText.takeIf { draft.discNumber.isInvalidNumber() })
+                        invalidNumberText.takeIf {
+                            draft.discNumber.isInvalidNumber()
+                        })
                     Button(
                         onClick = { onDraft(TrackMetadataDraft()) },
                         enabled = !saving && draft != TrackMetadataDraft(),

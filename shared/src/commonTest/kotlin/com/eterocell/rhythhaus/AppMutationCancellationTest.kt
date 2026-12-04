@@ -29,38 +29,49 @@ import kotlinx.coroutines.runBlocking
 
 class AppMutationCancellationTest {
     @Test
-    fun fatalReconciliationErrorEscapesWithoutPublishingFeedback() = runBlocking {
-        val coordinator = AppLibraryOperationCoordinator {}
-        val orchestrator = AppLibraryOrchestrator(coordinator) {
-            error("Fatal reconciliation error reached mutation feedback: $it")
-        }
-        val fatalError = AssertionError("fatal reconciliation error")
+    fun fatalReconciliationErrorEscapesWithoutPublishingFeedback() =
+        runBlocking {
+            val coordinator = AppLibraryOperationCoordinator {}
+            val orchestrator =
+                AppLibraryOrchestrator(coordinator) {
+                    error(
+                        "Fatal reconciliation error reached mutation feedback: $it")
+                }
+            val fatalError = AssertionError("fatal reconciliation error")
 
-        val thrown = assertFailsWith<AssertionError> {
-            orchestrator.launch(LibraryOperationKind.Clear) {
-                clearLibraryOperation()(
-                    PlaybackSessionReconciler { throw fatalError },
-                    successfulPlaylistStateOwner(),
-                ) { error("Fatal reconciliation error published library state") }
-            }
-        }
+            val thrown =
+                assertFailsWith<AssertionError> {
+                    orchestrator.launch(LibraryOperationKind.Clear) {
+                        clearLibraryOperation()(
+                            PlaybackSessionReconciler { throw fatalError },
+                            successfulPlaylistStateOwner(),
+                        ) {
+                            error(
+                                "Fatal reconciliation error published library state")
+                        }
+                    }
+                }
 
-        assertSame(fatalError, thrown)
-        assertEquals(LibraryOperationState.Idle, coordinator.state.value)
-    }
+            assertSame(fatalError, thrown)
+            assertEquals(LibraryOperationState.Idle, coordinator.state.value)
+        }
 
     @Test
-    fun recoverableReconciliationFailurePublishesClearedLibraryWithError() = runBlocking {
-        val publications = mutableListOf<LibraryMutationPublication>()
-        clearLibraryOperation()(
-            PlaybackSessionReconciler { error("playback unavailable") },
-            successfulPlaylistStateOwner(),
-        ) { publications += it }
+    fun recoverableReconciliationFailurePublishesClearedLibraryWithError() =
+        runBlocking {
+            val publications = mutableListOf<LibraryMutationPublication>()
+            clearLibraryOperation()(
+                PlaybackSessionReconciler { error("playback unavailable") },
+                successfulPlaylistStateOwner(),
+            ) {
+                publications += it
+            }
 
-        val publication = publications.single()
-        assertEquals(emptyList(), assertNotNull(publication.content).sources)
-        assertEquals("playback unavailable", publication.errorMessage)
-    }
+            val publication = publications.single()
+            assertEquals(
+                emptyList(), assertNotNull(publication.content).sources)
+            assertEquals("playback unavailable", publication.errorMessage)
+        }
 
     @Test
     fun removeSourceCancellationSurvivesReadFailedPlaylistCleanup() =

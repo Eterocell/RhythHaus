@@ -170,8 +170,7 @@ fun libraryBottomBarContent(
     browseMode: BrowseMode = BrowseMode.Songs,
 ): LibraryBottomBarContent {
     val selectionMatchesVisibleSurface =
-        selectionSurfaceMatches(
-            selectionState.pageKey, route, browseMode)
+        selectionSurfaceMatches(selectionState.pageKey, route, browseMode)
     return when {
         selectionMatchesVisibleSurface &&
             selectionState.selectedTrackIds.isNotEmpty() &&
@@ -286,8 +285,7 @@ internal fun selectionSurfaceMatches(
     route: LibraryRoute,
     browseMode: BrowseMode,
 ): Boolean =
-    pageKey != null &&
-        pageKey == trackSelectionPageKeyFor(route, browseMode)
+    pageKey != null && pageKey == trackSelectionPageKeyFor(route, browseMode)
 
 internal fun BrowseMode.isFlatHomeBrowseMode(): Boolean =
     this == BrowseMode.Songs ||
@@ -594,8 +592,8 @@ internal fun libraryDetailPaneWidthsFor(
     // takes what exists and the detail pane collapses to zero instead of
     // receiving a negative width constraint.
     val browsingWidthDp =
-        (LibraryDetailPaneMinBrowsingWidthDp + extraWidthDp / 2f)
-            .coerceAtMost(panesWidthDp)
+        (LibraryDetailPaneMinBrowsingWidthDp + extraWidthDp / 2f).coerceAtMost(
+            panesWidthDp)
     return LibraryDetailPaneWidths(
         browsingWidthDp = browsingWidthDp,
         gapWidthDp = LibraryDetailPaneGapWidthDp,
@@ -797,12 +795,13 @@ fun updateBottomBarVisibilityForScroll(
         previousScrollPosition = current,
     )
 }
+
 /**
  * Route-level album membership. Routes carry values derived from
- * [com.eterocell.rhythhaus.AlbumIdentity], so only identity
- * comparison is stable when raw tags keep padding the identity trims. The
- * album title is compared trimmed so a padding tag still resolves its route
- * before [com.eterocell.rhythhaus.AlbumIdentity] trims it.
+ * [com.eterocell.rhythhaus.AlbumIdentity], so only identity comparison is
+ * stable when raw tags keep padding the identity trims. The album title is
+ * compared trimmed so a padding tag still resolves its route before
+ * [com.eterocell.rhythhaus.AlbumIdentity] trims it.
  */
 internal fun Track.matchesAlbumRoute(
     album: String,

@@ -30,37 +30,42 @@ import rhythhaus.feature.playlists.generated.resources.playlist_backup_read_erro
 @OptIn(ExperimentalTestApi::class)
 class PlaylistBackupInteroperabilitySemanticsJvmTest {
     @Test
-    fun invalidPlaylistTextDoesNotOnlyReportExceededLimits() = runComposeUiTest {
-        val failure = runBlocking {
-            assertIs<PlaylistBackupExportPreparation.Failed>(
-                preparePlaylistBackupExport(
-                    PlaylistSnapshot(playlists = listOf(PlaylistSummary("p", "\uD800", 0, 0))),
-                    emptyList(),
-                    0,
-                    Dispatchers.Unconfined,
-                ))
+    fun invalidPlaylistTextDoesNotOnlyReportExceededLimits() =
+        runComposeUiTest {
+            val failure = runBlocking {
+                assertIs<PlaylistBackupExportPreparation.Failed>(
+                    preparePlaylistBackupExport(
+                        PlaylistSnapshot(
+                            playlists =
+                                listOf(PlaylistSummary("p", "\uD800", 0, 0))),
+                        emptyList(),
+                        0,
+                        Dispatchers.Unconfined,
+                    ))
+            }
+            setContent {
+                PlaylistBackupSettingsSection(
+                    state = PlaylistBackupUiState(error = failure.error),
+                    launcherAvailable = true,
+                    labels = PlaylistBackupSettingsLabels("Cancel", "Close"),
+                    onExport = {},
+                    onOpen = {},
+                    onAction = {},
+                )
+            }
+            onNode(
+                    hasText("invalid", substring = true) or
+                        hasText("无效", substring = true),
+                )
+                .assertIsDisplayed()
         }
-        setContent {
-            PlaylistBackupSettingsSection(
-                state = PlaylistBackupUiState(error = failure.error),
-                launcherAvailable = true,
-                labels = PlaylistBackupSettingsLabels("Cancel", "Close"),
-                onExport = {},
-                onOpen = {},
-                onAction = {},
-            )
-        }
-        onNode(
-            hasText("invalid", substring = true) or
-                hasText("无效", substring = true),
-        ).assertIsDisplayed()
-    }
 
     @Test
     fun inactiveSectionCannotClearTheSharedOperationError() = runComposeUiTest {
         val actions = mutableListOf<PlaylistBackupUiAction>()
-        val readError =
-            runBlocking { getString(Res.string.playlist_backup_read_error) }
+        val readError = runBlocking {
+            getString(Res.string.playlist_backup_read_error)
+        }
         setContent {
             PlaylistBackupSettingsSection(
                 state =
@@ -73,7 +78,9 @@ class PlaylistBackupInteroperabilitySemanticsJvmTest {
                 onAction = { actions += it },
             )
         }
-        onNodeWithText("Close").assertIsNotEnabled().performTouchInput { click() }
+        onNodeWithText("Close").assertIsNotEnabled().performTouchInput {
+            click()
+        }
         onNodeWithText(readError).assertIsDisplayed()
         runOnIdle { assertEquals(emptyList(), actions) }
     }

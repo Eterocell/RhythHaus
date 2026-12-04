@@ -135,38 +135,43 @@ class AutomaticResumePreferenceStoreJvmTest {
     }
 
     @Test
-    fun ownerPublishesDurablePolicyBeforeApplyingRuntimeCallback() = runBlocking {
-        var persisted = AutomaticResumePolicy.FollowSystemRecommendation
-        val store =
-            object : AutomaticResumePreferenceStore {
-                override val selectedPolicy =
-                    kotlinx.coroutines.flow.MutableStateFlow(persisted)
+    fun ownerPublishesDurablePolicyBeforeApplyingRuntimeCallback() =
+        runBlocking {
+            var persisted = AutomaticResumePolicy.FollowSystemRecommendation
+            val store =
+                object : AutomaticResumePreferenceStore {
+                    override val selectedPolicy =
+                        kotlinx.coroutines.flow.MutableStateFlow(persisted)
 
-                override suspend fun readPolicy() = persisted
+                    override suspend fun readPolicy() = persisted
 
-                override suspend fun setPolicy(policy: AutomaticResumePolicy) {
-                    persisted = policy
-                    selectedPolicy.value = policy
+                    override suspend fun setPolicy(
+                        policy: AutomaticResumePolicy
+                    ) {
+                        persisted = policy
+                        selectedPolicy.value = policy
+                    }
                 }
-            }
-        var failApplication = false
-        val owner =
-            AutomaticResumePreferenceOwner(store) { policy ->
-                if (failApplication && policy == AutomaticResumePolicy.Never) {
-                    error("playback engine unavailable")
+            var failApplication = false
+            val owner =
+                AutomaticResumePreferenceOwner(store) { policy ->
+                    if (failApplication &&
+                        policy == AutomaticResumePolicy.Never) {
+                        error("playback engine unavailable")
+                    }
                 }
-            }
-        owner.restore()
-        failApplication = true
+            owner.restore()
+            failApplication = true
 
-        assertFailsWith<IllegalStateException> {
-            owner.select(AutomaticResumePolicy.Never)
+            assertFailsWith<IllegalStateException> {
+                owner.select(AutomaticResumePolicy.Never)
+            }
+
+            assertEquals(AutomaticResumePolicy.Never, persisted)
+            assertEquals(
+                AutomaticResumePolicy.Never, owner.state.value.selectedPolicy)
+            assertFalse(owner.state.value.isBusy)
         }
-
-        assertEquals(AutomaticResumePolicy.Never, persisted)
-        assertEquals(AutomaticResumePolicy.Never, owner.state.value.selectedPolicy)
-        assertFalse(owner.state.value.isBusy)
-    }
 
     @Test
     fun cancellationAfterDurableCommitPublishesBeforePropagating() =

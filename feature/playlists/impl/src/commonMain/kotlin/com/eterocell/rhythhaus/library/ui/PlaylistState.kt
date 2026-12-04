@@ -310,25 +310,28 @@ public class PlaylistStateOwner(
     ): PlaylistImportOwnerResult = mutex.withLock {
         val revision = ++publicationRevision
         withContext(dispatcher) {
-            val smartPlaylists = try {
-                // Decode before committing; an invalid smart rule must not
-                // leave hidden static imports behind.
-                repository.smartPlaylists().also {
-                    repository.importPlaylists(playlists)
+            val smartPlaylists =
+                try {
+                    // Decode before committing; an invalid smart rule must not
+                    // leave hidden static imports behind.
+                    repository.smartPlaylists().also {
+                        repository.importPlaylists(playlists)
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    return@withContext PlaylistImportOwnerResult.Failure(
+                        failure)
                 }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                return@withContext PlaylistImportOwnerResult.Failure(failure)
-            }
             onCommitted()
-            val snapshot = try {
-                loadPlaylistSnapshot(repository, smartPlaylists)
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
+            val snapshot =
+                try {
+                    loadPlaylistSnapshot(repository, smartPlaylists)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
             if (snapshot != null) snapshotState.value = snapshot
             PlaylistImportOwnerResult.Committed(snapshot, revision)
         }

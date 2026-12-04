@@ -958,12 +958,20 @@ public fun SettingsScreen(
                                                                             cacheFailureMessage
                                                                     }
                                                             } finally {
-                                                                // An exception, or a
-                                                                // cancellation that escapes the
-                                                                // action, must not leave the
-                                                                // control disabled for the rest of
-                                                                // the route's lifetime.
-                                                                cacheBusy = false
+                                                                // An exception,
+                                                                // or a
+                                                                // cancellation
+                                                                // that escapes
+                                                                // the
+                                                                // action, must
+                                                                // not leave the
+                                                                // control
+                                                                // disabled for
+                                                                // the rest of
+                                                                // the route's
+                                                                // lifetime.
+                                                                cacheBusy =
+                                                                    false
                                                             }
                                                         }
                                                     }
@@ -1631,9 +1639,8 @@ private fun CrossfadePreference(
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Row-per-chunk instead of a hard-coded 2x2 grid: adding a
                     // duration must not index past the enum.
-                    SettingsCrossfadeDuration.entries
-                        .chunked(2)
-                        .forEach { rowDurations ->
+                    SettingsCrossfadeDuration.entries.chunked(2).forEach {
+                        rowDurations ->
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement =

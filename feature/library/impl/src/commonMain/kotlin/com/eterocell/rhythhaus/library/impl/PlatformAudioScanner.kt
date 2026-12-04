@@ -18,8 +18,10 @@ sealed interface PlatformScanEvent {
         val displayPath: String,
         val reason: String,
         val recoverable: Boolean,
-        /** True when this identity was observed despite a read failure. When
-         * false, an existing track with this key may be reported missing. */
+        /**
+         * True when this identity was observed despite a read failure. When
+         * false, an existing track with this key may be reported missing.
+         */
         val identityObserved: Boolean = false,
     ) : PlatformScanEvent
 }

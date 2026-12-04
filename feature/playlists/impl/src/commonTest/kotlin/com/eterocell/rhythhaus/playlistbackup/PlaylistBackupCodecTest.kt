@@ -176,7 +176,8 @@ class PlaylistBackupCodecTest {
     @Test
     fun unsupportedFormatVersionAndBadChecksumAreTypedFailures() {
         val checksum = Crc32.hex(documentText().encodeToByteArray())
-        val incorrectChecksum = (if (checksum.first() == '0') "1" else "0") + checksum.drop(1)
+        val incorrectChecksum =
+            (if (checksum.first() == '0') "1" else "0") + checksum.drop(1)
         assertInvalid(
             document(format = "other"),
             PlaylistBackupValidationError.UNSUPPORTED_FORMAT)
@@ -256,7 +257,8 @@ class PlaylistBackupCodecTest {
     fun nonCanonicalChecksumKeyAndNonFinalChecksumAreRejected() {
         val valid = document().decodeToString()
         assertInvalid(
-            valid.replace("\"checksumCrc32\"", "\"\\u0063hecksumCrc32\"")
+            valid
+                .replace("\"checksumCrc32\"", "\"\\u0063hecksumCrc32\"")
                 .encodeToByteArray(),
             PlaylistBackupValidationError.NON_CANONICAL_JSON,
         )
@@ -354,14 +356,17 @@ class PlaylistBackupCodecTest {
 
     @Test
     fun parserTotalEntryLimitAcceptsExactAndRejectsPlusOneBeyondCodecByteCap() {
-        val exact =
-            checksummed(documentText(playlists = playlists(10, 10_000)))
+        val exact = checksummed(documentText(playlists = playlists(10, 10_000)))
         assertInvalid(exact, PlaylistBackupValidationError.INPUT_TOO_LARGE)
         assertEquals(
             100_000,
-            StrictJsonParser(exact.decodeToString()).parse().document.playlists.sumOf {
-                it.entries.size
-            })
+            StrictJsonParser(exact.decodeToString())
+                .parse()
+                .document
+                .playlists
+                .sumOf {
+                    it.entries.size
+                })
         assertEquals(
             PlaylistBackupValidationError.TOTAL_ENTRY_LIMIT_EXCEEDED,
             assertFailsWith<BackupParseException> {
@@ -378,7 +383,8 @@ class PlaylistBackupCodecTest {
 
     @Test
     fun byteLimitIsCheckedBeforeParsing() {
-        val exact = ByteArray(PlaylistBackupLimits.MAX_BYTES) { ' '.code.toByte() }
+        val exact =
+            ByteArray(PlaylistBackupLimits.MAX_BYTES) { ' '.code.toByte() }
         assertInvalid(exact, PlaylistBackupValidationError.MALFORMED_JSON)
         assertInvalid(exact + 0, PlaylistBackupValidationError.INPUT_TOO_LARGE)
     }

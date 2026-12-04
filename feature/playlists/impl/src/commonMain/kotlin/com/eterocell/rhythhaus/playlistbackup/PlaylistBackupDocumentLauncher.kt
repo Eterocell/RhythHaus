@@ -55,8 +55,8 @@ public sealed interface PlaylistBackupDocumentSaveResult {
  *
  * Its variants represent exactly one terminal callback from the platform panel;
  * [Success] retains the selected mutable byte array, whose equality is
- * referential. Diagnostic messages in value-bearing failure variants use
- * value equality.
+ * referential. Diagnostic messages in value-bearing failure variants use value
+ * equality.
  */
 public sealed interface PlaylistBackupDocumentOpenResult {
     /** The selected document was read as [bytes]. */
@@ -162,7 +162,8 @@ internal class PlaylistBackupDocumentOperationGate {
     val isActive: Boolean
         get() = active.value
 
-    fun tryStart(): Boolean = active.compareAndSet(expect = false, update = true)
+    fun tryStart(): Boolean =
+        active.compareAndSet(expect = false, update = true)
 
     fun finish() {
         active.value = false

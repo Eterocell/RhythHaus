@@ -47,7 +47,9 @@ private class NativeTagLibBridge {
 
 // The bridge construction loads the native library once; reusing one instance
 // keeps per-call metadata reads off the class-loading/native-load path.
-private val sharedNativeTagLibBridge: NativeTagLibBridge by lazy { NativeTagLibBridge() }
+private val sharedNativeTagLibBridge: NativeTagLibBridge by lazy {
+    NativeTagLibBridge()
+}
 
 private fun nativeBridge(): NativeTagLibBridge = sharedNativeTagLibBridge
 
@@ -162,13 +164,18 @@ internal object NativeTagLibLibrary {
         libraryPath.toFile().deleteOnExit()
 
         try {
-            NativeTagLibLibrary::class.java.getResourceAsStream(resourcePath)?.use { input ->
-                Files.copy(input, libraryPath, StandardCopyOption.REPLACE_EXISTING)
-            } ?: run {
-                libraryPath.toFile().delete()
-                throw NativeTagLibUnavailableException(
-                    "Native TagLib helper resource not found: $resourcePath")
-            }
+            NativeTagLibLibrary::class
+                .java
+                .getResourceAsStream(resourcePath)
+                ?.use { input ->
+                    Files.copy(
+                        input, libraryPath, StandardCopyOption.REPLACE_EXISTING)
+                }
+                ?: run {
+                    libraryPath.toFile().delete()
+                    throw NativeTagLibUnavailableException(
+                        "Native TagLib helper resource not found: $resourcePath")
+                }
             System.load(libraryPath.toAbsolutePath().toString())
             loaded = true
         } catch (error: IOException) {

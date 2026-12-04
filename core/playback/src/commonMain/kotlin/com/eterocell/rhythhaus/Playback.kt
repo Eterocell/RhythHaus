@@ -444,7 +444,8 @@ internal constructor(
     private val shuffleOrderFactory: (List<String>, String?) -> List<String>,
     private val artworkLoader: (String) -> ByteArray?,
     private val sleepTimerRuntime: SleepTimerRuntime,
-    private val artworkLoaderDispatcher: CoroutineDispatcher = artworkIoDispatcher,
+    private val artworkLoaderDispatcher: CoroutineDispatcher =
+        artworkIoDispatcher,
 ) : PlaybackEngineListener, PlaybackSessionController {
     /** Creates a controller with process-monotonic sleep-timer time. */
     public constructor(
@@ -1623,29 +1624,30 @@ internal constructor(
             cancelSelectionRequest()
             val generation = nextGeneration()
             resetProgressCheckpointKey()
-            val published = selectionGate.withLock {
-                if (released || !commandsEnabled.value) return@withLock null
-                cancelGaplessLocked()
-                cancelCrossfadeLocked()
-                val cleared = publishState { previous ->
-                    PlaybackState(
-                        queue = occurrences,
-                        repeatMode = previous.repeatMode,
-                        shuffleMode = previous.shuffleMode,
-                        engineGeneration = generation,
-                    )
-                }
-                activeSleepTimer = null
-                sleepTimerJob?.cancel()
-                sleepTimerJob = null
-                timerStopClaim = null
-                _sleepTimerState.value = SleepTimerState()
-                sleepAttenuation = 1f
-                desiredPlaybackGain = 1f
-                desiredPlaybackGainGeneration = generation
-                playbackGainVersion++
-                cleared
-            } ?: return
+            val published =
+                selectionGate.withLock {
+                    if (released || !commandsEnabled.value) return@withLock null
+                    cancelGaplessLocked()
+                    cancelCrossfadeLocked()
+                    val cleared = publishState { previous ->
+                        PlaybackState(
+                            queue = occurrences,
+                            repeatMode = previous.repeatMode,
+                            shuffleMode = previous.shuffleMode,
+                            engineGeneration = generation,
+                        )
+                    }
+                    activeSleepTimer = null
+                    sleepTimerJob?.cancel()
+                    sleepTimerJob = null
+                    timerStopClaim = null
+                    _sleepTimerState.value = SleepTimerState()
+                    sleepAttenuation = 1f
+                    desiredPlaybackGain = 1f
+                    desiredPlaybackGainGeneration = generation
+                    playbackGainVersion++
+                    cleared
+                } ?: return
             emitImmediateCheckpoint(
                 published.toSessionSnapshot(), published.checkpointRevision)
             launchEngineAction(generation) {
@@ -2414,7 +2416,8 @@ internal constructor(
             // before the fence so the barrier observes every prior sample,
             // even though intermediate samples were coalesced away.
             drainPendingCheckpointPosition()?.let { pending ->
-                checkpointChannel.trySend(CheckpointEnvelope.Checkpoint(pending))
+                checkpointChannel.trySend(
+                    CheckpointEnvelope.Checkpoint(pending))
             }
             check(
                 checkpointChannel
@@ -4306,8 +4309,8 @@ private sealed interface CheckpointEnvelope {
     /**
      * Signals that a conflated progress sample is pending in
      * `pendingCheckpointPosition`. The newest sample is emitted when the
-     * collector reaches this marker, so contiguous progress does not occupy
-     * one channel slot per sample while fences and structural checkpoints stay
+     * collector reaches this marker, so contiguous progress does not occupy one
+     * channel slot per sample while fences and structural checkpoints stay
      * strictly ordered around it.
      */
     data object PositionSlot : CheckpointEnvelope

@@ -5,7 +5,9 @@ import java.awt.datatransfer.Transferable
 import java.io.File
 import kotlinx.coroutines.channels.Channel
 
-/** An accepted drop must survive until the consumer drains it. Reject overflow. */
+/**
+ * An accepted drop must survive until the consumer drains it. Reject overflow.
+ */
 internal fun desktopDropQueue(): Channel<List<String>> = Channel(capacity = 1)
 
 /**
@@ -23,8 +25,8 @@ internal fun desktopDroppedFilePaths(
         return null
     }
     val data =
-        runCatching { transferable.getTransferData(flavor) }
-            .getOrNull() as? List<*> ?: return null
+        runCatching { transferable.getTransferData(flavor) }.getOrNull()
+            as? List<*> ?: return null
     if (data.any { it !is File }) return null
     return data.map { (it as File).path }
 }
@@ -35,7 +37,10 @@ internal fun desktopDropCanStart(
     isAvailable: Boolean,
 ): Boolean =
     isAvailable &&
-        runCatching { transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor) }
+        runCatching {
+                transferable.isDataFlavorSupported(
+                    DataFlavor.javaFileListFlavor)
+            }
             .getOrDefault(false)
 
 /**

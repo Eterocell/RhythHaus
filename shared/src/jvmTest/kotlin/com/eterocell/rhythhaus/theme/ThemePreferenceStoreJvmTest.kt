@@ -279,32 +279,36 @@ class ThemePreferenceStoreJvmTest {
         }
 
     @Test
-    fun fatalWriteFailurePropagatesAndReenablesAppearanceWrites() = runBlocking {
-        val tempFile = newPreferencesFile("rhythhaus-theme-owner-fatal")
-        val scope = newPreferenceScope()
-        try {
-            val failure = AssertionError("Injected fatal write failure")
-            val store =
-                DataStoreThemePreferenceStore(
-                    FailOnceDataStore(newDataStore(tempFile, scope), failure))
-            val owner = ThemePreferenceOwner(store)
+    fun fatalWriteFailurePropagatesAndReenablesAppearanceWrites() =
+        runBlocking {
+            val tempFile = newPreferencesFile("rhythhaus-theme-owner-fatal")
+            val scope = newPreferenceScope()
+            try {
+                val failure = AssertionError("Injected fatal write failure")
+                val store =
+                    DataStoreThemePreferenceStore(
+                        FailOnceDataStore(
+                            newDataStore(tempFile, scope), failure))
+                val owner = ThemePreferenceOwner(store)
 
-            assertEquals(
-                failure.message,
-                assertFailsWith<AssertionError> {
-                    owner.selectMode(RhythHausThemeMode.Dark)
-                }.message,
-            )
-            assertEquals(ThemePreferenceWriteState(), owner.state.value)
-            assertEquals(RhythHausThemeMode.System, store.state.first().mode)
+                assertEquals(
+                    failure.message,
+                    assertFailsWith<AssertionError> {
+                            owner.selectMode(RhythHausThemeMode.Dark)
+                        }
+                        .message,
+                )
+                assertEquals(ThemePreferenceWriteState(), owner.state.value)
+                assertEquals(
+                    RhythHausThemeMode.System, store.state.first().mode)
 
-            owner.selectMode(RhythHausThemeMode.Dark)
+                owner.selectMode(RhythHausThemeMode.Dark)
 
-            assertEquals(RhythHausThemeMode.Dark, store.state.first().mode)
-        } finally {
-            scope.closePreferenceFixture(tempFile)
+                assertEquals(RhythHausThemeMode.Dark, store.state.first().mode)
+            } finally {
+                scope.closePreferenceFixture(tempFile)
+            }
         }
-    }
 
     private suspend fun withStore(
         fileName: String,

@@ -14,8 +14,7 @@ private const val ThemePreferenceFileName = "theme.preferences_pb"
 
 private val themeDataStore by lazy {
     PreferenceDataStoreFactory.createWithPath(
-        corruptionHandler =
-            ReplaceFileCorruptionHandler { emptyPreferences() },
+        corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
         migrations = emptyList(),
         scope = CoroutineScope(Dispatchers.Default + SupervisorJob()),
         produceFile = { iosPreferencePath(ThemePreferenceFileName) },

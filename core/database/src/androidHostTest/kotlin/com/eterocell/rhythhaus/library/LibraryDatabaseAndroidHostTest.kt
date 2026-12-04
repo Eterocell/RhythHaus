@@ -15,7 +15,8 @@ class LibraryDatabaseAndroidHostTest {
     fun databaseConstructorRetainsApplicationContext() {
         val application = Application()
         val database = LibraryDatabase(ApplicationContextWrapper(application))
-        val contextField = LibraryDatabase::class.java.getDeclaredField("context")
+        val contextField =
+            LibraryDatabase::class.java.getDeclaredField("context")
         contextField.isAccessible = true
         assertSame(application, contextField.get(database))
     }

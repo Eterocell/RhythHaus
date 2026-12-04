@@ -58,7 +58,8 @@ class PlaybackSessionStoreJvmTest {
 
                 val restored = store.read()
                 assertEquals(queue, restored.queue)
-                assertEquals(queue.last().occurrenceId, restored.currentOccurrenceId)
+                assertEquals(
+                    queue.last().occurrenceId, restored.currentOccurrenceId)
                 assertEquals("track-1", restored.currentTrackId)
                 assertEquals(42L, restored.positionMillis)
                 assertEquals(RepeatMode.RepeatPlaylist, restored.repeatMode)
@@ -87,7 +88,8 @@ class PlaybackSessionStoreJvmTest {
                 val reopened = newStore(reopen(), legacySource)
                 val restored = reopened.read()
                 assertEquals(queue, restored.queue)
-                assertEquals(queue.last().occurrenceId, restored.currentOccurrenceId)
+                assertEquals(
+                    queue.last().occurrenceId, restored.currentOccurrenceId)
                 assertEquals(9_000L, restored.positionMillis)
                 val controller = PlaybackController(FakePlaybackEngine())
                 try {
@@ -201,7 +203,9 @@ class PlaybackSessionStoreJvmTest {
                 """
                     .trimIndent(),
                 0)
-            val failure = assertFails { newStore(database, legacySource).read() }
+            val failure = assertFails {
+                newStore(database, legacySource).read()
+            }
             assertTrue(failure.message.orEmpty().contains("interrupt import"))
             assertEquals(1, legacySource.reads)
             assertEquals(
@@ -286,7 +290,8 @@ class PlaybackSessionStoreJvmTest {
             val failure = assertFails {
                 driver.execute(null, "DELETE FROM playback_session_queue", 0)
             }
-            assertTrue(failure.message.orEmpty().contains("unchanged queue rewritten"))
+            assertTrue(
+                failure.message.orEmpty().contains("unchanged queue rewritten"))
             store.save(saved.copy(repeatMode = RepeatMode.RepeatOne))
             for (second in 1L..60L) store.savePosition("one", second * 1_000L)
             assertEquals(

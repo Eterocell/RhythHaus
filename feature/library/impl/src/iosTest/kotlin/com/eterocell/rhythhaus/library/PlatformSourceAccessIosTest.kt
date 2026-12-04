@@ -88,8 +88,9 @@ class PlatformSourceAccessIosTest {
                 fileManager.createFileAtPath(
                     path = songPath, contents = null, attributes = null),
             )
-            val sidecar = fopen("$folder/ 01 First.LRC", "wb")
-                ?: error("Cannot create lyrics fixture")
+            val sidecar =
+                fopen("$folder/ 01 First.LRC", "wb")
+                    ?: error("Cannot create lyrics fixture")
             try {
                 assertTrue(fputs("[00:01.00]First line", sidecar) >= 0)
             } finally {
@@ -133,8 +134,10 @@ class PlatformSourceAccessIosTest {
             val first = candidates.single { it.displayName == " 01 First.mp3" }
             assertEquals("01 First.mp3", first.sourceLocalKey)
             assertEquals("01 First.mp3", first.displayPath)
-            assertEquals(AudioSource.FilePath(" 01 First.mp3"), first.audioSource)
-            assertEquals(AudioSource.FilePath(songPath), first.metadataAudioSource)
+            assertEquals(
+                AudioSource.FilePath(" 01 First.mp3"), first.audioSource)
+            assertEquals(
+                AudioSource.FilePath(songPath), first.metadataAudioSource)
             assertEquals("[00:01.00]First line", first.sidecarLyrics)
 
             val skipped =
@@ -180,21 +183,23 @@ class PlatformSourceAccessIosTest {
             var nextId = 0
             val scanner =
                 LibraryScanner(
-                    repository, createPlatformSourceAccess(), now = { ++tick }
-                ) { kind ->
-                    "$kind-${++nextId}"
-                }
+                    repository,
+                    createPlatformSourceAccess(),
+                    now = { ++tick }) { kind ->
+                        "$kind-${++nextId}"
+                    }
             assertEquals(ScanStatus.Completed, scanner.scan(source).status)
             val original = repository.tracksForSource(source.id).single()
             assertEquals("album/song.mp3", original.sourceLocalKey)
 
-            val interrupted = scanner.scan(source) { progress ->
-                if (progress.latestItem == "album") {
-                    assertTrue(
-                        fileManager.moveItemAtPath(
-                            album, "$folder/.album", error = null))
+            val interrupted =
+                scanner.scan(source) { progress ->
+                    if (progress.latestItem == "album") {
+                        assertTrue(
+                            fileManager.moveItemAtPath(
+                                album, "$folder/.album", error = null))
+                    }
                 }
-            }
 
             assertEquals(ScanStatus.Failed, interrupted.status)
             assertTrue(interrupted.terminalMessage.orEmpty().contains("album"))
@@ -203,7 +208,8 @@ class PlatformSourceAccessIosTest {
                     RemoveMissingTracksRejectionReason.NotCompleted),
                 repository.removeMissingTracks(source.id, interrupted.id),
             )
-            assertEquals(listOf(original), repository.tracksForSource(source.id))
+            assertEquals(
+                listOf(original), repository.tracksForSource(source.id))
         } finally {
             fileManager.removeItemAtPath(folder, error = null)
         }

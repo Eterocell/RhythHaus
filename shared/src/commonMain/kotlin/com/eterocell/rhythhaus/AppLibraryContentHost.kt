@@ -255,9 +255,10 @@ internal fun AppLibraryContentHost(
     ): Boolean =
         withContext(Dispatchers.Main) {
             var applied = false
-            val committed = orchestrator.commitIfCurrent(token) {
-                applied = applyLibraryPublicationNow(publication)
-            }
+            val committed =
+                orchestrator.commitIfCurrent(token) {
+                    applied = applyLibraryPublicationNow(publication)
+                }
             committed && applied
         }
     suspend fun updateLibraryContent(content: LibraryContentState) {
@@ -293,7 +294,8 @@ internal fun AppLibraryContentHost(
                 desktopDropAddedFormat = desktopDropAddedFormat,
                 desktopDropBusy = desktopDropBusy,
                 desktopDropFailedFormat = desktopDropFailedFormat,
-                desktopDropPublicationFailedFormat = desktopDropPublicationFailedFormat,
+                desktopDropPublicationFailedFormat =
+                    desktopDropPublicationFailedFormat,
                 desktopDropScanAbortedFormat = desktopDropScanAbortedFormat,
                 desktopDropScanCancelled = desktopDropScanCancelled,
                 desktopDropDuplicate = desktopDropDuplicate,
@@ -350,14 +352,13 @@ internal fun AppLibraryContentHost(
         // A newer refresh supersedes an older one, so a slow read can never
         // overwrite the state produced by the latest request.
         playlistRefreshJob?.cancel()
-        playlistRefreshJob =
-            scope.launch {
-                playlistState =
-                    reducePlaylistState(
-                        playlistState,
-                        playlistStateOwner.refresh(),
-                    )
-            }
+        playlistRefreshJob = scope.launch {
+            playlistState =
+                reducePlaylistState(
+                    playlistState,
+                    playlistStateOwner.refresh(),
+                )
+        }
     }
 
     LaunchedEffect(playlistRepository) {
@@ -378,8 +379,8 @@ internal fun AppLibraryContentHost(
             return@LaunchedEffect
         }
         if (libraryContent.sources.none {
-                it.platformKind == LibraryPlatformKind.AndroidMediaStoreAudio
-            }) {
+            it.platformKind == LibraryPlatformKind.AndroidMediaStoreAudio
+        }) {
             return@LaunchedEffect
         }
         // The reconciler republishes from a fresh repository read, so the

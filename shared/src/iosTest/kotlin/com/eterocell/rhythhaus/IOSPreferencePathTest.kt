@@ -26,7 +26,8 @@ class IOSPreferencePathTest {
         withApplicationSupport { root ->
             val first = iosPreferencePath("gapless.preferences_pb", root)
             assertEquals(root / "RhythHaus" / "gapless.preferences_pb", first)
-            assertTrue(FileSystem.SYSTEM.metadata(root / "RhythHaus").isDirectory)
+            assertTrue(
+                FileSystem.SYSTEM.metadata(root / "RhythHaus").isDirectory)
             assertEquals(
                 first, iosPreferencePath("gapless.preferences_pb", root))
         }
@@ -44,17 +45,20 @@ class IOSPreferencePathTest {
                         PreferenceDataStoreFactory.createWithPath(
                             scope = CoroutineScope(Dispatchers.Default + job),
                             produceFile = {
-                                iosPreferencePath("gapless.preferences_pb", root)
+                                iosPreferencePath(
+                                    "gapless.preferences_pb", root)
                             },
                         ),
                     )
                 try {
                     assertEquals(GaplessPlaybackMode.Off, store.readMode())
-                    val failure = assertFailsWith<IOException> {
-                        store.setMode(GaplessPlaybackMode.On)
-                    }
+                    val failure =
+                        assertFailsWith<IOException> {
+                            store.setMode(GaplessPlaybackMode.On)
+                        }
                     assertContains(failure.message.orEmpty(), folder.toString())
-                    assertEquals(GaplessPlaybackMode.Off, store.selectedMode.value)
+                    assertEquals(
+                        GaplessPlaybackMode.Off, store.selectedMode.value)
                 } finally {
                     job.cancelAndJoin()
                 }

@@ -58,7 +58,8 @@ class PlaylistBackPolicyJvmTest {
             assertEquals(0, replacementDispatches)
             assertNull(state.pendingBackSession)
             assertEquals(
-                LibraryRoute.PlaylistDetail("playlist-1"), state.navigation.current)
+                LibraryRoute.PlaylistDetail("playlist-1"),
+                state.navigation.current)
 
             input.backStarted(NavigationEvent())
             input.backCompleted()
@@ -78,7 +79,11 @@ class PlaylistBackPolicyJvmTest {
             assertNull(state.pendingBackSession)
             cancelled()
         } finally {
-            try { handler.dispose() } finally { dispatcher.removeInput(input) }
+            try {
+                handler.dispose()
+            } finally {
+                dispatcher.removeInput(input)
+            }
         }
     }
 
@@ -101,7 +106,8 @@ class PlaylistBackPolicyJvmTest {
                 setContent {
                     val appearanceSource =
                         rememberPlaylistFeatureAppearanceSource(
-                            PlaylistFeatureDestination(destination.instanceToken))
+                            PlaylistFeatureDestination(
+                                destination.instanceToken))
                     LibraryRouteContent(
                         route = LibraryRoute.PlaylistHub,
                         tracks = emptyList(),
@@ -193,11 +199,16 @@ class PlaylistBackPolicyJvmTest {
                 val reopenedTarget =
                     assertIs<LibraryBackTarget.FeatureModal>(reopened.target)
                 assertNotEquals(
-                    firstTarget.id.instanceToken, reopenedTarget.id.instanceToken)
+                    firstTarget.id.instanceToken,
+                    reopenedTarget.id.instanceToken)
                 reopened.reject()
             } finally {
-                try { handler.dispose() } finally {
-                    try { dispatcher.removeInput(input) } finally {
+                try {
+                    handler.dispose()
+                } finally {
+                    try {
+                        dispatcher.removeInput(input)
+                    } finally {
                         playbackController.release()
                     }
                 }
@@ -293,7 +304,11 @@ class PlaylistBackPolicyJvmTest {
             input.backCancelled()
             assertNull(state.pendingBackSession)
         } finally {
-            try { handler.dispose() } finally { dispatcher.removeInput(input) }
+            try {
+                handler.dispose()
+            } finally {
+                dispatcher.removeInput(input)
+            }
         }
     }
 

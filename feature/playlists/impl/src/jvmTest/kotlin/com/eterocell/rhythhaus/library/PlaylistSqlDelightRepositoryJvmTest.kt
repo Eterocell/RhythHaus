@@ -18,7 +18,8 @@ class PlaylistSqlDelightRepositoryJvmTest {
     private val temporaryDirectories = mutableListOf<File>()
 
     private fun tempDatabase(): File =
-        Files.createTempDirectory("rhythhaus-playlist").toFile()
+        Files.createTempDirectory("rhythhaus-playlist")
+            .toFile()
             .also(temporaryDirectories::add)
             .resolve("playlist.db")
 

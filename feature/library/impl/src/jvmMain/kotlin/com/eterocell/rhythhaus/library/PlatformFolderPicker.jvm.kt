@@ -34,25 +34,24 @@ public fun rememberJvmPlatformFolderPickerLauncher(
             override fun launchForRecovery(sourceId: String) = launch(sourceId)
 
             private fun launch(recoverySourceId: String?) {
-                val result =
-                    runCatching {
-                        when (val folder = openNativeFolderDialog()) {
-                            null -> PlatformFolderPickResult.Cancelled
-                            else ->
-                                PlatformFolderPickResult.Success(
-                                    folder.toJvmFolderSource(),
-                                    recoverySourceId = recoverySourceId,
-                                )
-                        }
-                    }
-                        .getOrElse { throwable ->
-                            PlatformFolderPickResult.Failure(
-                                message = couldNotSelectMessage,
-                                cause =
-                                    throwable.message
-                                        ?: throwable::class.simpleName,
+                val result = runCatching {
+                    when (val folder = openNativeFolderDialog()) {
+                        null -> PlatformFolderPickResult.Cancelled
+                        else ->
+                            PlatformFolderPickResult.Success(
+                                folder.toJvmFolderSource(),
+                                recoverySourceId = recoverySourceId,
                             )
-                        }
+                    }
+                }
+                    .getOrElse { throwable ->
+                        PlatformFolderPickResult.Failure(
+                            message = couldNotSelectMessage,
+                            cause =
+                                throwable.message
+                                    ?: throwable::class.simpleName,
+                        )
+                    }
                 onResult(result)
             }
         }
@@ -64,23 +63,22 @@ internal fun <T> withDirectoryFileDialogMode(
     block: () -> T,
 ): T = withJvmFileDialogMode(directories = true, properties, block)
 
-private fun openNativeFolderDialog(): File? =
-    withDirectoryFileDialogMode {
-        val dialog =
-            FileDialog(null as Frame?, "Choose music folder", FileDialog.LOAD)
-                .apply {
-                    directory = System.getProperty("user.home")
-                }
-        try {
-            dialog.isVisible = true
-            val selected =
-                dialog.files?.firstOrNull()
-                    ?: dialog.file?.let { File(dialog.directory ?: "", it) }
-            selected?.takeIf { it.isDirectory }
-        } finally {
-            dialog.dispose()
-        }
+private fun openNativeFolderDialog(): File? = withDirectoryFileDialogMode {
+    val dialog =
+        FileDialog(null as Frame?, "Choose music folder", FileDialog.LOAD)
+            .apply {
+                directory = System.getProperty("user.home")
+            }
+    try {
+        dialog.isVisible = true
+        val selected =
+            dialog.files?.firstOrNull()
+                ?: dialog.file?.let { File(dialog.directory ?: "", it) }
+        selected?.takeIf { it.isDirectory }
+    } finally {
+        dialog.dispose()
     }
+}
 
 private fun File.toJvmFolderSource(): LibrarySource =
     canonicalPath.let { canonical ->

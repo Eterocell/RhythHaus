@@ -443,7 +443,8 @@ class DrillDownViewJvmTest {
         waitForIdle()
         assertEquals(1, backCount)
 
-        onNode(hasScrollToIndexAction() and hasScrollAction()).performScrollToIndex(8)
+        onNode(hasScrollToIndexAction() and hasScrollAction())
+            .performScrollToIndex(8)
         waitForIdle()
         assertTrue(scrolls.any { it.first >= 8 })
     }
@@ -464,7 +465,8 @@ class DrillDownViewJvmTest {
                                 .testTag("row"))
                     }
                 }
-                DrillDownScrollbar(listState, Modifier.align(Alignment.CenterEnd))
+                DrillDownScrollbar(
+                    listState, Modifier.align(Alignment.CenterEnd))
             }
         }
 
@@ -485,7 +487,8 @@ class DrillDownViewJvmTest {
                     item { Box(Modifier.height(500.dp)) }
                 }
                 DrillDownScrollbar(
-                    listState, Modifier.align(Alignment.CenterEnd).testTag("scrollbar"))
+                    listState,
+                    Modifier.align(Alignment.CenterEnd).testTag("scrollbar"))
             }
         }
 
@@ -508,41 +511,52 @@ class DrillDownViewJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun scrollbarThumbTapKeepsPositionAndShortDragMovesForward() = runComposeUiTest {
-        lateinit var listState: LazyListState
-        setContent {
-            listState = rememberLazyListState(
-                initialFirstVisibleItemIndex = 4,
-                initialFirstVisibleItemScrollOffset = with(LocalDensity.current) {
-                    30.dp.roundToPx()
-                },
-            )
-            Box(Modifier.size(240.dp, 400.dp)) {
-                LazyColumn(Modifier.fillMaxSize(), state = listState) {
-                    items(10) { Box(Modifier.height(100.dp)) }
+    fun scrollbarThumbTapKeepsPositionAndShortDragMovesForward() =
+        runComposeUiTest {
+            lateinit var listState: LazyListState
+            setContent {
+                listState =
+                    rememberLazyListState(
+                        initialFirstVisibleItemIndex = 4,
+                        initialFirstVisibleItemScrollOffset =
+                            with(LocalDensity.current) {
+                                30.dp.roundToPx()
+                            },
+                    )
+                Box(Modifier.size(240.dp, 400.dp)) {
+                    LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                        items(10) { Box(Modifier.height(100.dp)) }
+                    }
+                    DrillDownScrollbar(
+                        listState,
+                        Modifier.align(Alignment.CenterEnd)
+                            .testTag("scrollbar"))
                 }
-                DrillDownScrollbar(
-                    listState, Modifier.align(Alignment.CenterEnd).testTag("scrollbar"))
+            }
+            val initialOffset = runOnIdle {
+                listState.firstVisibleItemScrollOffset
+            }
+
+            onNodeWithTag("scrollbar").performTouchInput {
+                click(Offset(center.x, height * 0.65f))
+            }
+            runOnIdle {
+                assertEquals(4, listState.firstVisibleItemIndex)
+                assertEquals(
+                    initialOffset, listState.firstVisibleItemScrollOffset)
+            }
+
+            onNodeWithTag("scrollbar").performTouchInput {
+                swipe(
+                    Offset(center.x, height * 0.65f),
+                    Offset(center.x, height * 0.73f))
+            }
+            runOnIdle {
+                assertEquals(4, listState.firstVisibleItemIndex)
+                assertTrue(
+                    listState.firstVisibleItemScrollOffset > initialOffset)
             }
         }
-        val initialOffset = runOnIdle { listState.firstVisibleItemScrollOffset }
-
-        onNodeWithTag("scrollbar").performTouchInput {
-            click(Offset(center.x, height * 0.65f))
-        }
-        runOnIdle {
-            assertEquals(4, listState.firstVisibleItemIndex)
-            assertEquals(initialOffset, listState.firstVisibleItemScrollOffset)
-        }
-
-        onNodeWithTag("scrollbar").performTouchInput {
-            swipe(Offset(center.x, height * 0.65f), Offset(center.x, height * 0.73f))
-        }
-        runOnIdle {
-            assertEquals(4, listState.firstVisibleItemIndex)
-            assertTrue(listState.firstVisibleItemScrollOffset > initialOffset)
-        }
-    }
 
     @OptIn(ExperimentalTestApi::class)
     @Test

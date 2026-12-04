@@ -50,21 +50,20 @@ internal class AppLibraryOperationCoordinator(
                 // operation already removed — report #1239). Favorites still
                 // coexist with a scan (`current` of kind Scan), preserving the
                 // permitted scan/favorite concurrency.
-                val admitted =
-                    mutex.withLock {
-                        val blockedByNonScanCurrent =
-                            current?.kind?.let {
-                                it != LibraryOperationKind.Scan
-                            } == true
-                        if (blockedByNonScanCurrent) {
-                            null
-                        } else {
-                            token(kind).also {
-                                activeFavoriteTokens += it
-                                registered = it
-                            }
+                val admitted = mutex.withLock {
+                    val blockedByNonScanCurrent =
+                        current?.kind?.let {
+                            it != LibraryOperationKind.Scan
+                        } == true
+                    if (blockedByNonScanCurrent) {
+                        null
+                    } else {
+                        token(kind).also {
+                            activeFavoriteTokens += it
+                            registered = it
                         }
                     }
+                }
                 if (admitted == null) {
                     favoriteSlot.release()
                     return LibraryOperationAdmission.Rejected
@@ -173,7 +172,9 @@ internal class AppLibraryOperationCoordinator(
         return if (allowed) publication() else null
     }
 
-    /** Revalidates a token while committing a short, non-suspending state write. */
+    /**
+     * Revalidates a token while committing a short, non-suspending state write.
+     */
     suspend fun commitIfCurrent(
         token: LibraryOperationToken,
         commit: () -> Unit,
@@ -197,8 +198,8 @@ internal class AppLibraryOperationCoordinator(
  *
  * [offer] runs inline on the scan coroutine: `LibraryScanner.scan` is a
  * non-suspending call that reports progress synchronously from one thread, and
- * each scan owns its own instance. The chain therefore needs no lock; the
- * only cross-thread hop is inside the published job.
+ * each scan owns its own instance. The chain therefore needs no lock; the only
+ * cross-thread hop is inside the published job.
  */
 internal class OrderedScanProgressCallbacks(
     private val scope: CoroutineScope,

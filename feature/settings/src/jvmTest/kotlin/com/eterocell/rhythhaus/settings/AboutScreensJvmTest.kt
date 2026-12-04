@@ -413,7 +413,9 @@ public class AboutScreensJvmTest {
                 wholeLoader = { loadAboutLibraries(readerB) }
             }
             waitUntil {
-                runCatching { onNodeWithText("Replacement Catalog").assertExists() }
+                runCatching {
+                    onNodeWithText("Replacement Catalog").assertExists()
+                }
                     .isSuccess
             }
             assertTrue(loadedB to true in comparisons)

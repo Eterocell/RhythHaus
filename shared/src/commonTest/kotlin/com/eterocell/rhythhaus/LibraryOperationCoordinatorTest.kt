@@ -88,7 +88,7 @@ class LibraryOperationCoordinatorTest {
             val coordinator =
                 AppLibraryOperationCoordinator(
                     mutex = admissionMutex,
-                    requestScanCancellationAndJoin = { },
+                    requestScanCancellationAndJoin = {},
                 )
             val scan =
                 coordinator.admitScan() as LibraryOperationAdmission.Admitted
@@ -127,41 +127,36 @@ class LibraryOperationCoordinatorTest {
         }
 
     @Test
-    fun completingFavouriteTwiceDoesNotOverReleaseThePermit() =
-        runBlocking {
-            val coordinator = AppLibraryOperationCoordinator { }
-            val first =
-                coordinator.admitMutation(
-                    LibraryOperationKind.SetTrackFavorite)
-                    as LibraryOperationAdmission.Admitted
-            coordinator.complete(first.token)
-            coordinator.complete(first.token)
+    fun completingFavouriteTwiceDoesNotOverReleaseThePermit() = runBlocking {
+        val coordinator = AppLibraryOperationCoordinator {}
+        val first =
+            coordinator.admitMutation(LibraryOperationKind.SetTrackFavorite)
+                as LibraryOperationAdmission.Admitted
+        coordinator.complete(first.token)
+        coordinator.complete(first.token)
 
-            val second =
-                coordinator.admitMutation(
-                    LibraryOperationKind.SetTrackFavorite)
-                    as LibraryOperationAdmission.Admitted
-            // An over-released semaphore would admit this one concurrently.
-            assertFailsWith<TimeoutCancellationException> {
-                withTimeout(500) {
-                    coordinator.admitMutation(
-                        LibraryOperationKind.SetTrackFavorite)
-                }
+        val second =
+            coordinator.admitMutation(LibraryOperationKind.SetTrackFavorite)
+                as LibraryOperationAdmission.Admitted
+        // An over-released semaphore would admit this one concurrently.
+        assertFailsWith<TimeoutCancellationException> {
+            withTimeout(500) {
+                coordinator.admitMutation(LibraryOperationKind.SetTrackFavorite)
             }
-            coordinator.complete(second.token)
-            val third =
-                withTimeout(5_000) {
-                    coordinator.admitMutation(
-                        LibraryOperationKind.SetTrackFavorite)
-                }
-            assertTrue(third is LibraryOperationAdmission.Admitted)
-            coordinator.complete(third.token)
         }
+        coordinator.complete(second.token)
+        val third =
+            withTimeout(5_000) {
+                coordinator.admitMutation(LibraryOperationKind.SetTrackFavorite)
+            }
+        assertTrue(third is LibraryOperationAdmission.Admitted)
+        coordinator.complete(third.token)
+    }
 
     @Test
     fun publicationRunsOutsideAdmissionLockSoAnotherPublicationIsNotBlocked() =
         runBlocking {
-            val coordinator = AppLibraryOperationCoordinator { }
+            val coordinator = AppLibraryOperationCoordinator {}
             val scan =
                 coordinator.admitScan() as LibraryOperationAdmission.Admitted
             val firstEntered = CompletableDeferred<Unit>()
@@ -192,9 +187,8 @@ class LibraryOperationCoordinatorTest {
 
     @Test
     fun publicationBodyMayReenterCoordinatorWithoutDeadlock() = runBlocking {
-        val coordinator = AppLibraryOperationCoordinator { }
-        val scan =
-            coordinator.admitScan() as LibraryOperationAdmission.Admitted
+        val coordinator = AppLibraryOperationCoordinator {}
+        val scan = coordinator.admitScan() as LibraryOperationAdmission.Admitted
         var innerRan = false
 
         // Report #1235: a publication that calls back into the coordinator must
@@ -216,43 +210,40 @@ class LibraryOperationCoordinatorTest {
     }
 
     @Test
-    fun destructiveAdmissionSupersedesStaleFavoritePublication() =
-        runBlocking {
-            val coordinator = AppLibraryOperationCoordinator { }
-            val favorite =
-                coordinator.admitMutation(
-                    LibraryOperationKind.SetTrackFavorite)
-                    as LibraryOperationAdmission.Admitted
-            // A destructive mutation does not preempt (favorites bypass
-            // `current`), but admitting it supersedes the in-flight favorite so
-            // its stale projection cannot resurrect removed content.
-            val clear =
-                coordinator.admitMutation(LibraryOperationKind.Clear)
-                    as LibraryOperationAdmission.Admitted
+    fun destructiveAdmissionSupersedesStaleFavoritePublication() = runBlocking {
+        val coordinator = AppLibraryOperationCoordinator {}
+        val favorite =
+            coordinator.admitMutation(LibraryOperationKind.SetTrackFavorite)
+                as LibraryOperationAdmission.Admitted
+        // A destructive mutation does not preempt (favorites bypass
+        // `current`), but admitting it supersedes the in-flight favorite so
+        // its stale projection cannot resurrect removed content.
+        val clear =
+            coordinator.admitMutation(LibraryOperationKind.Clear)
+                as LibraryOperationAdmission.Admitted
 
-            var favoritePublished = false
-            coordinator.publishIfCurrent(favorite.token) {
-                favoritePublished = true
-            }
-            assertFalse(favoritePublished)
-
-            var clearPublished = false
-            coordinator.publishIfCurrent(clear.token) {
-                clearPublished = true
-            }
-            assertTrue(clearPublished)
-
-            coordinator.complete(favorite.token)
-            coordinator.complete(clear.token)
+        var favoritePublished = false
+        coordinator.publishIfCurrent(favorite.token) {
+            favoritePublished = true
         }
+        assertFalse(favoritePublished)
+
+        var clearPublished = false
+        coordinator.publishIfCurrent(clear.token) {
+            clearPublished = true
+        }
+        assertTrue(clearPublished)
+
+        coordinator.complete(favorite.token)
+        coordinator.complete(clear.token)
+    }
 
     @Test
     fun scanAdmissionDoesNotSupersedeInFlightFavoritePreservingConcurrency() =
         runBlocking {
-            val coordinator = AppLibraryOperationCoordinator { }
+            val coordinator = AppLibraryOperationCoordinator {}
             val favorite =
-                coordinator.admitMutation(
-                    LibraryOperationKind.SetTrackFavorite)
+                coordinator.admitMutation(LibraryOperationKind.SetTrackFavorite)
                     as LibraryOperationAdmission.Admitted
 
             // A scan is admitted while the favorite is in flight (favorites do

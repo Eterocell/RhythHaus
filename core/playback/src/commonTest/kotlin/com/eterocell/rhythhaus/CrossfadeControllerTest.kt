@@ -231,9 +231,10 @@ class CrossfadeControllerTest {
         val engine = TwoVoiceEngine(failGaplessStart = true)
         val controller = controller(engine)
         val checkpoints = Channel<PlaybackCheckpoint>(Channel.UNLIMITED)
-        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
-            controller.checkpoints.collect(checkpoints::send)
-        }
+        val collector =
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                controller.checkpoints.collect(checkpoints::send)
+            }
         try {
             controller.setGaplessEnabled(true)
             controller.setOccurrenceQueue(queue(), autoPlay = true)
@@ -249,18 +250,20 @@ class CrossfadeControllerTest {
             assertEquals(
                 "Incoming start failed", controller.state.value.error?.message)
             assertEquals(0, engine.incomingPlayCount)
-            val checkpoint = withTimeout(5_000) {
-                while (true) {
-                    val next = checkpoints.receive()
-                    if (next is PlaybackCheckpoint.Immediate &&
-                        next.snapshot.currentOccurrenceId == "b") {
-                        return@withTimeout next
+            val checkpoint =
+                withTimeout(5_000) {
+                    while (true) {
+                        val next = checkpoints.receive()
+                        if (next is PlaybackCheckpoint.Immediate &&
+                            next.snapshot.currentOccurrenceId == "b") {
+                            return@withTimeout next
+                        }
                     }
+                    error("Unreachable checkpoint wait")
                 }
-                error("Unreachable checkpoint wait")
-            }
             assertEquals(0L, checkpoint.snapshot.positionMillis)
-            assertEquals(controller.state.value.checkpointRevision, checkpoint.revision)
+            assertEquals(
+                controller.state.value.checkpointRevision, checkpoint.revision)
 
             // Native rollback still refers to the outgoing voice. Neither a
             // subsequent stop nor retry may republish that stale selection.

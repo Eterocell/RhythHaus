@@ -1,9 +1,9 @@
 package com.eterocell.rhythhaus.onboarding
 
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
-import com.eterocell.rhythhaus.jvmUserHome
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.emptyPreferences
+import com.eterocell.rhythhaus.jvmUserHome
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,7 +55,11 @@ private fun onboardingPreferenceFile(rootDirectory: File): File =
             "Library/Application Support/RhythHaus/$OnboardingPreferenceFileName")
         .also { file ->
             val parent = file.parentFile
-            check(parent == null || parent.isDirectory || parent.mkdirs() || parent.isDirectory) {
-                "Could not create preferences directory: $parent"
-            }
+            check(
+                parent == null ||
+                    parent.isDirectory ||
+                    parent.mkdirs() ||
+                    parent.isDirectory) {
+                    "Could not create preferences directory: $parent"
+                }
         }

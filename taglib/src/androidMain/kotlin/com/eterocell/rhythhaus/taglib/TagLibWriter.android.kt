@@ -42,7 +42,9 @@ private class NativeWriteBridge {
     external fun writePathNative(path: String, meta: WriteMeta): Int
 }
 
-private val sharedNativeWriteBridge: NativeWriteBridge by lazy { NativeWriteBridge() }
+private val sharedNativeWriteBridge: NativeWriteBridge by lazy {
+    NativeWriteBridge()
+}
 
 private fun nativeWriteBridge(): NativeWriteBridge = sharedNativeWriteBridge
 

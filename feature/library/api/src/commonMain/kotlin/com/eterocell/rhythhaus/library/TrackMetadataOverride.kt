@@ -1,9 +1,9 @@
 package com.eterocell.rhythhaus.library
 
 /**
- * App-local metadata corrections. Null inherits the latest scanned field.
- * Text normalization and numeric validation occur when corrections are saved
- * through [LibraryRepository.setTrackMetadataOverride].
+ * App-local metadata corrections. Null inherits the latest scanned field. Text
+ * normalization and numeric validation occur when corrections are saved through
+ * [LibraryRepository.setTrackMetadataOverride].
  */
 public data class TrackMetadataOverride(
     /** Replacement title, or null to inherit the scanned title. */
@@ -12,7 +12,9 @@ public data class TrackMetadataOverride(
     public val artist: String? = null,
     /** Replacement album, or null to inherit the scanned album. */
     public val album: String? = null,
-    /** Replacement track number, or null to inherit the scanned track number. */
+    /**
+     * Replacement track number, or null to inherit the scanned track number.
+     */
     public val trackNumber: Int? = null,
     /** Replacement disc number, or null to inherit the scanned disc number. */
     public val discNumber: Int? = null,

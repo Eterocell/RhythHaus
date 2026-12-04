@@ -34,9 +34,9 @@ public data class ReplayGainPreferenceState(
  * Call [restore] at startup, observe [state] for Settings, and route selections
  * through [select]. [applyMode] is the controller's non-suspending mode
  * callback. Initial restoration is cancellable. Once the write starts,
- * cancellation waits for persistence and publication to settle before propagating. Never
- * also collect the store into the controller, which would bypass this
- * accepted-state boundary.
+ * cancellation waits for persistence and publication to settle before
+ * propagating. Never also collect the store into the controller, which would
+ * bypass this accepted-state boundary.
  */
 public class ReplayGainPreferenceOwner(
     private val store: ReplayGainPreferenceStore,
@@ -65,8 +65,7 @@ public class ReplayGainPreferenceOwner(
                     mutableState.value =
                         mutableState.value.copy(saveFailed = false)
                 } finally {
-                    mutableState.value =
-                        mutableState.value.copy(isBusy = false)
+                    mutableState.value = mutableState.value.copy(isBusy = false)
                 }
             }
         } catch (failure: CancellationException) {

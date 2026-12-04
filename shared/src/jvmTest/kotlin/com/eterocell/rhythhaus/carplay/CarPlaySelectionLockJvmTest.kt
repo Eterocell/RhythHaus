@@ -11,6 +11,10 @@ import com.eterocell.rhythhaus.library.ui.PlaylistSnapshot
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,10 +24,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class CarPlaySelectionLockJvmTest {
     @Test
@@ -43,7 +43,9 @@ class CarPlaySelectionLockJvmTest {
                 id = "track",
                 sourceId = "source",
                 sourceLocalKey = "track.mp3",
-                audioSource = com.eterocell.rhythhaus.AudioSource.FilePath("/source/track.mp3"),
+                audioSource =
+                    com.eterocell.rhythhaus.AudioSource.FilePath(
+                        "/source/track.mp3"),
                 displayName = "track.mp3",
                 title = "Track",
                 artist = "Artist",
@@ -88,7 +90,9 @@ class CarPlaySelectionLockJvmTest {
                 favoriteTrackIds = emptySet(),
                 playHistory = emptyMap(),
                 playlists = PlaylistSnapshot(),
-                labels = CarPlayCategoryLabels("Songs", "Albums", "Artists", "Playlists"),
+                labels =
+                    CarPlayCategoryLabels(
+                        "Songs", "Albums", "Artists", "Playlists"),
             )
             var initialSnapshot: CarPlaySnapshot? = null
             facade.readSnapshot { initialSnapshot = it }
@@ -96,7 +100,8 @@ class CarPlaySelectionLockJvmTest {
             val entry =
                 initial.categories
                     .single { it.id == CarPlayCategoryId.Songs }
-                    .entries.single()
+                    .entries
+                    .single()
 
             readNextTracks.set(true)
             val selection = CompletableDeferred<CarPlayCommandResult>()
@@ -116,7 +121,9 @@ class CarPlaySelectionLockJvmTest {
                     favoriteTrackIds = emptySet(),
                     playHistory = emptyMap(),
                     playlists = PlaylistSnapshot(),
-                    labels = CarPlayCategoryLabels("Songs", "Albums", "Artists", "Playlists"),
+                    labels =
+                        CarPlayCategoryLabels(
+                            "Songs", "Albums", "Artists", "Playlists"),
                 )
             }
             try {

@@ -74,47 +74,55 @@ private fun scanIosFolder(
     val displayPath =
         pathSegments.joinToString("/").ifBlank { source.displayName }
     yield(PlatformScanEvent.FolderVisited(displayPath))
-    val children = listIosDirectory(folderPath, displayPath)
-        .filterIsInstance<String>()
-    children.sortedBy { it.lowercase() }.forEach { name ->
-        if (name.startsWith('.')) return@forEach
-        val path = "$folderPath/$name"
-        if (isDirectory(path)) {
-            yieldAll(scanIosFolder(source, path, pathSegments + name))
-        } else if (name
-            .substringAfterLast('.', "")
-            .equals("lrc", ignoreCase = true)) {
-            return@forEach
-        } else {
-            val relativeSegments = pathSegments + name
-            val relativePath = relativeSegments.sourceLocalKey()
-            val facts = fileFacts(path)
-            yield(
-                audioCandidateForSourceFile(
-                    source = source,
-                    sourceLocalKey = relativePath,
-                    displayPath = relativePath,
-                    displayName = name,
-                    audioSource = AudioSource.FilePath(relativeSegments.joinToString("/")),
-                    metadataAudioSource = AudioSource.FilePath(path),
-                    sizeBytes = facts.sizeBytes,
-                    modifiedAtEpochMillis = facts.modifiedAtEpochMillis,
-                    sidecarLyrics = readAdjacentLrc(folderPath, name, children),
-                ),
-            )
+    val children =
+        listIosDirectory(folderPath, displayPath).filterIsInstance<String>()
+    children
+        .sortedBy { it.lowercase() }
+        .forEach { name ->
+            if (name.startsWith('.')) return@forEach
+            val path = "$folderPath/$name"
+            if (isDirectory(path)) {
+                yieldAll(scanIosFolder(source, path, pathSegments + name))
+            } else if (name
+                .substringAfterLast('.', "")
+                .equals("lrc", ignoreCase = true)) {
+                return@forEach
+            } else {
+                val relativeSegments = pathSegments + name
+                val relativePath = relativeSegments.sourceLocalKey()
+                val facts = fileFacts(path)
+                yield(
+                    audioCandidateForSourceFile(
+                        source = source,
+                        sourceLocalKey = relativePath,
+                        displayPath = relativePath,
+                        displayName = name,
+                        audioSource =
+                            AudioSource.FilePath(
+                                relativeSegments.joinToString("/")),
+                        metadataAudioSource = AudioSource.FilePath(path),
+                        sizeBytes = facts.sizeBytes,
+                        modifiedAtEpochMillis = facts.modifiedAtEpochMillis,
+                        sidecarLyrics =
+                            readAdjacentLrc(folderPath, name, children),
+                    ),
+                )
+            }
         }
-    }
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun listIosDirectory(path: String, displayPath: String): List<*> = memScoped {
-    val failure = alloc<ObjCObjectVar<NSError?>> { value = null }
-    NSFileManager.defaultManager.contentsOfDirectoryAtPath(path, error = failure.ptr)
-        ?: error(
-            "Cannot read folder: $displayPath" +
-                (failure.value?.localizedDescription?.let { ": $it" } ?: ""),
-        )
-}
+private fun listIosDirectory(path: String, displayPath: String): List<*> =
+    memScoped {
+        val failure = alloc<ObjCObjectVar<NSError?>> { value = null }
+        NSFileManager.defaultManager.contentsOfDirectoryAtPath(
+            path, error = failure.ptr)
+            ?: error(
+                "Cannot read folder: $displayPath" +
+                    (failure.value?.localizedDescription?.let { ": $it" }
+                        ?: ""),
+            )
+    }
 
 @OptIn(ExperimentalForeignApi::class)
 private fun readAdjacentLrc(
@@ -196,9 +204,9 @@ private fun fileFacts(path: String): IosFileFacts {
         NSFileManager.defaultManager.attributesOfItemAtPath(path, error = null)
             ?: return IosFileFacts(null, null)
     val sizeBytes =
-        (attributes[NSFileSize] as? NSNumber)
-            ?.longLongValue
-            ?.takeIf { it >= 0L }
+        (attributes[NSFileSize] as? NSNumber)?.longLongValue?.takeIf {
+            it >= 0L
+        }
     val modifiedAtEpochMillis =
         (attributes[NSFileModificationDate] as? platform.Foundation.NSDate)
             ?.timeIntervalSince1970

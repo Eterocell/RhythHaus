@@ -147,26 +147,26 @@ class OnboardingScreenJvmTest {
     @OptIn(ExperimentalTestApi::class)
     private fun runFirstRunFirstPageOmitsInactiveBackActions() =
         runComposeUiTest {
-        setContent {
-            OnboardingScreen(
-                0,
-                OnboardingPlatformGuidance.Android,
-                false,
-                null,
-                false,
-                {},
-                {},
-                {},
-                {},
-                {},
-                Modifier,
-            )
-        }
+            setContent {
+                OnboardingScreen(
+                    0,
+                    OnboardingPlatformGuidance.Android,
+                    false,
+                    null,
+                    false,
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    Modifier,
+                )
+            }
 
-        onAllNodesWithTag(OnboardingBackTestTag).assertCountEquals(0)
-        onAllNodes(hasContentDescription("Back"), useUnmergedTree = true)
-            .assertCountEquals(0)
-    }
+            onAllNodesWithTag(OnboardingBackTestTag).assertCountEquals(0)
+            onAllNodes(hasContentDescription("Back"), useUnmergedTree = true)
+                .assertCountEquals(0)
+        }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
@@ -284,30 +284,31 @@ class OnboardingScreenJvmTest {
     @OptIn(ExperimentalTestApi::class)
     private fun runCompletionErrorUsesLocalizedFeatureCopy() =
         runComposeUiTest {
-        setContent {
-            OnboardingScreen(
-                3,
-                OnboardingPlatformGuidance.Android,
-                false,
-                "detail",
-                false,
-                {},
-                {},
-                {},
-                {},
-                {},
-                Modifier)
+            setContent {
+                OnboardingScreen(
+                    3,
+                    OnboardingPlatformGuidance.Android,
+                    false,
+                    "detail",
+                    false,
+                    {},
+                    {},
+                    {},
+                    {},
+                    {},
+                    Modifier)
+            }
+            onNodeWithTag(OnboardingErrorTestTag).assertIsDisplayed()
+            onNodeWithTag(OnboardingRetryTestTag).assertIsDisplayed()
+            // The test name promises localized copy, so assert it rather than
+            // only
+            // the container: a hard-coded title would otherwise pass.
+            onNodeWithText(
+                    "We could not save your choices. Try again.",
+                    useUnmergedTree = true)
+                .assertExists()
+            onNodeWithText("detail", useUnmergedTree = true).assertExists()
         }
-        onNodeWithTag(OnboardingErrorTestTag).assertIsDisplayed()
-        onNodeWithTag(OnboardingRetryTestTag).assertIsDisplayed()
-        // The test name promises localized copy, so assert it rather than only
-        // the container: a hard-coded title would otherwise pass.
-        onNodeWithText(
-                "We could not save your choices. Try again.",
-                useUnmergedTree = true)
-            .assertExists()
-        onNodeWithText("detail", useUnmergedTree = true).assertExists()
-    }
 
     @OptIn(ExperimentalTestApi::class)
     @Test

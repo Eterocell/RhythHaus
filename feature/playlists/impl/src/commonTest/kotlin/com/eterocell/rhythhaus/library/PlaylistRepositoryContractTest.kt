@@ -61,7 +61,8 @@ class PlaylistRepositoryContractTest {
 
         clock = 300L
         val entries = repository.entries(playlist.id)
-        repository.reorder(playlist.id, entries.reversed().map(PlaylistEntry::id))
+        repository.reorder(
+            playlist.id, entries.reversed().map(PlaylistEntry::id))
         assertEquals(
             300L, repository.playlist(playlist.id)?.updatedAtEpochMillis)
     }

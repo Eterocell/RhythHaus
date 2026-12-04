@@ -8,8 +8,8 @@ import kotlin.test.assertEquals
 class HausMaterial3InversePrimaryTest {
     /**
      * Material3 draws [inversePrimary] on [inverseSurface], which carries
-     * [textPrimary]; the readable counterpart is the inverse text role, not
-     * the action accent.
+     * [textPrimary]; the readable counterpart is the inverse text role, not the
+     * action accent.
      */
     @Test
     fun inversePrimaryUsesInverseTextRoleInBothAppearances() {

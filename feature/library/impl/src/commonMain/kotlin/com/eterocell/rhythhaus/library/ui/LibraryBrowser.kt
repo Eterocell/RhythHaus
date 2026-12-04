@@ -306,8 +306,7 @@ internal fun LibraryTrack.toUiTrack(): Track =
             durationMillis
                 ?.div(1_000L)
                 ?.coerceIn(0L, Int.MAX_VALUE.toLong())
-                ?.toInt()
-                ?: 0,
+                ?.toInt() ?: 0,
         accent = TrackAccent(start = 0xFF111018, end = 0xFF776F66),
         source = audioSource,
         trackNumber = trackNumber,

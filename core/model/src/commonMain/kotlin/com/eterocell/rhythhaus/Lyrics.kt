@@ -8,7 +8,8 @@ public data class LyricLine(
     public val text: String,
 )
 
-private val lyricTimestampPattern = Regex("\\[(\\d{1,3}):(\\d{2})(?:\\.(\\d{2,3}))?]")
+private val lyricTimestampPattern =
+    Regex("\\[(\\d{1,3}):(\\d{2})(?:\\.(\\d{2,3}))?]")
 private val lyricOffsetPattern =
     Regex("(?m)^\\[offset:([+-]?\\d+)]\\s*$", RegexOption.IGNORE_CASE)
 
@@ -18,7 +19,8 @@ private val lyricOffsetPattern =
  */
 public fun parseLyrics(value: String): List<LyricLine> {
     val offset =
-        lyricOffsetPattern.find(value)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        lyricOffsetPattern.find(value)?.groupValues?.get(1)?.toLongOrNull()
+            ?: 0L
     val output = mutableListOf<Pair<Int, LyricLine>>()
     value.lineSequence().forEachIndexed { index, rawLine ->
         if (lyricOffsetPattern.matches(rawLine.trim())) return@forEachIndexed

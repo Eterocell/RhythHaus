@@ -17,7 +17,8 @@ public object IOSPlaylistBackupDocumentBytes {
     public fun toData(bytes: ByteArray): NSData {
         if (bytes.isEmpty()) return NSData()
         return bytes.usePinned { pinned ->
-            NSData.create(bytes = pinned.addressOf(0), length = bytes.size.toULong())
+            NSData.create(
+                bytes = pinned.addressOf(0), length = bytes.size.toULong())
         }
     }
 
@@ -223,10 +224,12 @@ internal fun iosPlaylistBackupOpenResult(
     when (status) {
         IOSPlaylistBackupDocumentStatus.SUCCESS ->
             when {
-                bytes == null -> PlaylistBackupDocumentOpenResult.Failure(
-                    message ?: "Document provider returned no bytes")
+                bytes == null ->
+                    PlaylistBackupDocumentOpenResult.Failure(
+                        message ?: "Document provider returned no bytes")
                 bytes.size > PlaylistBackupMaxBytes ->
-                    PlaylistBackupDocumentOpenResult.TooLarge(PlaylistBackupMaxBytes)
+                    PlaylistBackupDocumentOpenResult.TooLarge(
+                        PlaylistBackupMaxBytes)
                 else -> PlaylistBackupDocumentOpenResult.Success(bytes)
             }
 

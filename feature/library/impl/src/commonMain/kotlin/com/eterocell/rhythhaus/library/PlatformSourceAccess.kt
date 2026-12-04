@@ -110,11 +110,10 @@ fun normalizePickedSource(
     pickedSource: LibrarySource,
     existingSources: List<LibrarySource>,
 ): LibrarySource {
-    val existingSource =
-        existingSources.firstOrNull {
-            it.platformKind == pickedSource.platformKind &&
-                it.handle == pickedSource.handle
-        }
+    val existingSource = existingSources.firstOrNull {
+        it.platformKind == pickedSource.platformKind &&
+            it.handle == pickedSource.handle
+    }
     if (existingSource != null) {
         return pickedSource.copy(
             id = existingSource.id,

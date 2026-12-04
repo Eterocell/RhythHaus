@@ -50,7 +50,8 @@ fun main() {
                             try {
                                 runCatching {
                                         admitDesktopDrop(
-                                            transferable = event.awtTransferable,
+                                            transferable =
+                                                event.awtTransferable,
                                             isAvailable =
                                                 currentDesktopDropAvailable,
                                             onFilesDropped = {

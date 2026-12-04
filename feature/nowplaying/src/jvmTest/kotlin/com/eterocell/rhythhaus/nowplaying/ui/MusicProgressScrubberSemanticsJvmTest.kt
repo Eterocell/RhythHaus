@@ -28,29 +28,29 @@ private const val ScrubberTestTag = "MusicProgressScrubberSemantics"
 public class MusicProgressScrubberSemanticsJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
-    public fun durationChangeDuringDragKeepsPreviewAndSeeksUsingLatestDuration(): Unit =
-        runComposeUiTest {
-            val seeks = mutableListOf<Long>()
-            var duration by mutableStateOf(100_000L)
-            setContent {
-                MusicProgressScrubber(
-                    positionMillis = 0L,
-                    durationMillis = duration,
-                    onSeek = seeks::add,
-                    modifier = Modifier.testTag(ScrubberTestTag),
-                )
-            }
-            val scrubber = onNodeWithTag(ScrubberTestTag)
-            scrubber.performTouchInput {
-                down(Offset(width * 0.2f, center.y))
-                moveTo(Offset(width * 0.5f, center.y))
-            }
-            runOnIdle { duration = 200_000L }
-            waitForIdle()
-            scrubber.performTouchInput { up() }
-            waitForIdle()
-            assertEquals(listOf(100_000L), seeks)
+    public fun durationChangeDuringDragKeepsPreviewAndSeeksUsingLatestDuration():
+        Unit = runComposeUiTest {
+        val seeks = mutableListOf<Long>()
+        var duration by mutableStateOf(100_000L)
+        setContent {
+            MusicProgressScrubber(
+                positionMillis = 0L,
+                durationMillis = duration,
+                onSeek = seeks::add,
+                modifier = Modifier.testTag(ScrubberTestTag),
+            )
         }
+        val scrubber = onNodeWithTag(ScrubberTestTag)
+        scrubber.performTouchInput {
+            down(Offset(width * 0.2f, center.y))
+            moveTo(Offset(width * 0.5f, center.y))
+        }
+        runOnIdle { duration = 200_000L }
+        waitForIdle()
+        scrubber.performTouchInput { up() }
+        waitForIdle()
+        assertEquals(listOf(100_000L), seeks)
+    }
 
     @OptIn(ExperimentalTestApi::class)
     @Test

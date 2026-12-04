@@ -104,8 +104,7 @@ private fun bootstrapLegacyVersionZeroDatabase(
                     }
                 else ->
                     error(
-                        "Unrecognized unversioned library database schema; tables=${tables.sorted()}"
-                    )
+                        "Unrecognized unversioned library database schema; tables=${tables.sorted()}")
             }
         driver.execute(null, "PRAGMA user_version = $legacyVersion", 0).value
     } finally {

@@ -64,11 +64,6 @@ import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
-import org.jetbrains.compose.resources.getString
-import rhythhaus.shared.generated.resources.Res
-import rhythhaus.shared.generated.resources.desktop_drop_added_format
-import rhythhaus.shared.generated.resources.desktop_drop_failed_format
-import rhythhaus.shared.generated.resources.desktop_drop_summary_format
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.FakePlaybackEngine
 import com.eterocell.rhythhaus.LibrarySnapshot
@@ -123,6 +118,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.getString
+import rhythhaus.shared.generated.resources.Res
+import rhythhaus.shared.generated.resources.desktop_drop_added_format
+import rhythhaus.shared.generated.resources.desktop_drop_failed_format
+import rhythhaus.shared.generated.resources.desktop_drop_summary_format
 
 class LibraryAppShellJvmTest {
     @OptIn(ExperimentalTestApi::class)
@@ -1098,15 +1098,18 @@ class LibraryAppShellJvmTest {
     fun desktopDropFeedbackUsesGrammaticalSingleCounts() =
         withDefaultLocale(Locale.ENGLISH) {
             runBlocking {
-                val added = getString(Res.string.desktop_drop_added_format)
-                    .replace("%1\$d", "1")
-                val summary = getString(Res.string.desktop_drop_summary_format)
-                    .replace("%1\$d", "1")
-                    .replace("%2\$d", "0")
-                    .replace("%3\$d", "1")
-                val failed = getString(Res.string.desktop_drop_failed_format)
-                    .replace("%1\$d", "1")
-                    .replace("%2\$s", "Music")
+                val added =
+                    getString(Res.string.desktop_drop_added_format)
+                        .replace("%1\$d", "1")
+                val summary =
+                    getString(Res.string.desktop_drop_summary_format)
+                        .replace("%1\$d", "1")
+                        .replace("%2\$d", "0")
+                        .replace("%3\$d", "1")
+                val failed =
+                    getString(Res.string.desktop_drop_failed_format)
+                        .replace("%1\$d", "1")
+                        .replace("%2\$s", "Music")
                 listOf(added, summary, failed).forEach { message ->
                     assertFalse("1 sources" in message, message)
                     assertFalse("1 items" in message, message)
@@ -1221,17 +1224,22 @@ class LibraryAppShellJvmTest {
                     trackTitle
                         .performSemanticsAction(SemanticsActions.RequestFocus)
                         .assertIsFocused()
-                    val contentRegion = onNodeWithTag(AppShellContentRegionTestTag)
+                    val contentRegion =
+                        onNodeWithTag(AppShellContentRegionTestTag)
                     val touchPoint =
                         trackTitle.fetchSemanticsNode().boundsInRoot.center -
-                            contentRegion.fetchSemanticsNode().boundsInRoot.topLeft
+                            contentRegion
+                                .fetchSemanticsNode()
+                                .boundsInRoot
+                                .topLeft
                     mainClock.autoAdvance = false
                     onNodeWithTag(AppNavigationSearchTestTag).performClick()
                     mainClock.advanceTimeBy(1)
                     waitForIdle()
                     onNodeWithTag(AppNavigationSearchTestTag).assertIsSelected()
                     onNode(
-                            SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
+                            SemanticsMatcher.keyIsDefined(
+                                    SemanticsActions.OnClick)
                                 .and(hasText(track.title, substring = false)))
                         .assertDoesNotExist()
                     onNode(
@@ -1248,12 +1256,14 @@ class LibraryAppShellJvmTest {
                         keyUp(Key.Spacebar)
                     }
                     waitForIdle()
-                    assertEquals(null, playbackController.state.value.currentTrack)
+                    assertEquals(
+                        null, playbackController.state.value.currentTrack)
                     contentRegion.performTouchInput { click(touchPoint) }
                     waitForIdle()
                     mainClock.advanceTimeBy(240)
                     waitForIdle()
-                    assertEquals(null, playbackController.state.value.currentTrack)
+                    assertEquals(
+                        null, playbackController.state.value.currentTrack)
                 } finally {
                     playbackController.release()
                 }
@@ -1968,7 +1978,8 @@ class LibraryAppShellJvmTest {
                                 )
                                 .fetchSemanticsNode()
                         val minimumHeightPx =
-                            minimumHeightDp.value * dock.layoutInfo.density.density
+                            minimumHeightDp.value *
+                                dock.layoutInfo.density.density
                         assertTrue(
                             dock.boundsInRoot.height >= minimumHeightPx,
                             "playback dock measured ${dock.boundsInRoot.height}px; " +
@@ -2443,7 +2454,8 @@ class LibraryAppShellJvmTest {
                             "${dock.boundsInRoot.height}px",
                     )
                     onAllNodes(
-                            SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
+                            SemanticsMatcher.keyIsDefined(
+                                    SemanticsActions.OnClick)
                                 .and(
                                     hasAnyAncestor(
                                         hasTestTag("NowPlayingShellPlacement"),
@@ -2717,7 +2729,8 @@ class LibraryAppShellJvmTest {
                             .isNotEmpty()
                     }
                     onNodeWithTag(OnboardingRootTestTag).assertIsDisplayed()
-                    onAllNodesWithTag(AppSettingsTopBarTestTag).assertCountEquals(0)
+                    onAllNodesWithTag(AppSettingsTopBarTestTag)
+                        .assertCountEquals(0)
 
                     assertEquals(beforeReview, controller.state.value)
                 } finally {
@@ -4387,7 +4400,8 @@ class LibraryAppShellJvmTest {
                 val controller = PlaybackController(FakePlaybackEngine())
                 try {
                     controller.setQueue(
-                        listOf(first.toPlayableTrack(), second.toPlayableTrack()),
+                        listOf(
+                            first.toPlayableTrack(), second.toPlayableTrack()),
                         selectedTrackId = first.id,
                     )
                     waitUntil(timeoutMillis = 5_000) {
@@ -4414,7 +4428,8 @@ class LibraryAppShellJvmTest {
                     waitUntil(timeoutMillis = 5_000) {
                         controller.state.value.currentTrack?.id == second.id
                     }
-                    assertEquals(second.id, controller.state.value.currentTrack?.id)
+                    assertEquals(
+                        second.id, controller.state.value.currentTrack?.id)
                 } finally {
                     controller.release()
                 }

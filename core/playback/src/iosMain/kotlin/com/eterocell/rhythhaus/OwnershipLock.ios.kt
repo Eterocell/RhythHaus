@@ -8,7 +8,8 @@ import platform.Foundation.NSRecursiveLock
  *
  * A recursive lock is required for parity with the JVM/Android monitor actual:
  * the shared controller legitimately re-enters the selection gate from helper
- * functions, which would deadlock on a non-recursive [platform.Foundation.NSLock].
+ * functions, which would deadlock on a non-recursive
+ * [platform.Foundation.NSLock].
  */
 internal actual class OwnershipLock actual constructor() {
     private val lock = NSRecursiveLock()

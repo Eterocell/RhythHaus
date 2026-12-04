@@ -83,7 +83,8 @@ kotlin {
     }
     sourceSets {
         jvmMain {
-            resources.srcDir(files(nativeAudioResourceRoot).builtBy(buildMacosAudioHelper))
+            resources.srcDir(
+                files(nativeAudioResourceRoot).builtBy(buildMacosAudioHelper))
         }
         commonMain.dependencies {
             api(projects.core.model)

@@ -124,7 +124,9 @@ class SettingsPlaylistBackupEmbeddingTest {
         val backupState =
             androidx.compose.runtime.mutableStateOf(PlaylistBackupUiState())
         val disposers = mutableListOf<() -> Unit>()
-        setContent { SettingsHarness(state, backupState, disposers = disposers) }
+        setContent {
+            SettingsHarness(state, backupState, disposers = disposers)
+        }
         backupState.value = backupState.value.copy(preview = preview())
         waitForIdle()
         val first = currentFeatureAppearance(state)
@@ -202,7 +204,8 @@ class SettingsPlaylistBackupEmbeddingTest {
                 mutableStateOf(
                     PlaylistBackupUiState().copy(preview = preview()))
             setContent {
-                SettingsHarness(state, backupState, route = LibraryRoute.PlaylistHub)
+                SettingsHarness(
+                    state, backupState, route = LibraryRoute.PlaylistHub)
             }
 
             onAllNodes(hasTestTag("playlist-backup-preview-confirm"))
@@ -366,7 +369,8 @@ class SettingsPlaylistBackupEmbeddingTest {
     }
 
     private fun currentFeatureAppearance(state: LibraryAppState): String {
-        val session = assertIs<LibraryBackBeginResult.Started>(state.beginBack()).session
+        val session =
+            assertIs<LibraryBackBeginResult.Started>(state.beginBack()).session
         return try {
             session.target.id.instanceToken
         } finally {

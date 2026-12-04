@@ -72,15 +72,20 @@ class CarPlayFacadeTest {
                 fixture.addTracks(track)
                 fixture.publish(libraryRevision = 1L)
                 val initial = fixture.snapshot()
-                val song = initial.categories
-                    .single { it.id == CarPlayCategoryId.Songs }
-                    .entries.single()
+                val song =
+                    initial.categories
+                        .single { it.id == CarPlayCategoryId.Songs }
+                        .entries
+                        .single()
                 assertEquals(
                     CarPlayCommandResult.Applied,
                     fixture.select(song.id, initial.revision),
                 )
-                fixture.awaitSnapshot { it.playback.currentTrack?.id == track.id }
-                assertNull(fixture.snapshot().playback.currentTrack?.artworkBytes)
+                fixture.awaitSnapshot {
+                    it.playback.currentTrack?.id == track.id
+                }
+                assertNull(
+                    fixture.snapshot().playback.currentTrack?.artworkBytes)
 
                 val artwork = byteArrayOf(1, 2, 3)
                 fixture.addTracks(track.copy(artworkBytes = artwork))
@@ -484,7 +489,8 @@ class CarPlayFacadeTest {
             suppliedArtwork[0] = 99
             exposedArtwork[1] = 42
 
-            assertContentEquals(byteArrayOf(1, 2, 3), publishedTrack.artworkBytes)
+            assertContentEquals(
+                byteArrayOf(1, 2, 3), publishedTrack.artworkBytes)
         } finally {
             fixture.close()
         }

@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.flow.distinctUntilChanged
 import com.eterocell.rhythhaus.AlbumIdentity
 import com.eterocell.rhythhaus.Track
 import com.eterocell.rhythhaus.library.PlatformFolderPickerLauncher
@@ -34,6 +33,7 @@ import com.eterocell.rhythhaus.theme.HausColors
 import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.ui.RhythHausBackdrop
 import com.eterocell.rhythhaus.ui.recordRhythHausBackdrop
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.jetbrains.compose.resources.stringResource
 import rhythhaus.feature.library.generated.resources.Res
 import rhythhaus.feature.library.generated.resources.favorites_empty
@@ -144,7 +144,8 @@ public fun LibraryHomeContent(
 ) {
     // Keep projection at the presentation boundary so grouping, ordering, and
     // playback consume the same visible queue.
-    val latestScrollPositionChanged by rememberUpdatedState(onScrollPositionChanged)
+    val latestScrollPositionChanged by
+        rememberUpdatedState(onScrollPositionChanged)
     val latestVisibleTrackIdsChanged by
         rememberUpdatedState(onVisibleTrackIdsChanged)
     val visibleTracks =
@@ -212,11 +213,12 @@ public fun LibraryHomeContent(
                 color = HausColors.current.background) {
                     LazyColumn(
                         state = homeListState,
-                        modifier = Modifier.fillMaxSize().semantics {
-                            if (browseMode == BrowseMode.Songs) {
-                                testTag = "rhythhaus-library-songs-list"
-                            }
-                        },
+                        modifier =
+                            Modifier.fillMaxSize().semantics {
+                                if (browseMode == BrowseMode.Songs) {
+                                    testTag = "rhythhaus-library-songs-list"
+                                }
+                            },
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                     ) {
                         item {
@@ -245,8 +247,9 @@ public fun LibraryHomeContent(
                                 )
                             }
                         }
-                        val activeScanProgress =
-                            scanProgress?.takeIf { it.isActive }
+                        val activeScanProgress = scanProgress?.takeIf {
+                            it.isActive
+                        }
                         if (tracks.isEmpty() &&
                             browseMode.showsLibraryActionsWhenEmpty() &&
                             activeScanProgress != null) {
@@ -405,9 +408,9 @@ public fun LibraryHomeContent(
     }
     LaunchedEffect(homeListState) {
         snapshotFlow {
-                homeListState.firstVisibleItemIndex to
-                    homeListState.firstVisibleItemScrollOffset
-            }
+            homeListState.firstVisibleItemIndex to
+                homeListState.firstVisibleItemScrollOffset
+        }
             .distinctUntilChanged()
             .collect { (index, offset) ->
                 latestScrollPositionChanged(index, offset)

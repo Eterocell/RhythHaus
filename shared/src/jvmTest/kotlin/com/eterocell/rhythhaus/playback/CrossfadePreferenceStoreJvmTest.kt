@@ -129,7 +129,9 @@ class CrossfadePreferenceStoreJvmTest {
             val file = root.resolve("crossfade.preferences_pb")
             val job = SupervisorJob()
             try {
-                check(file.mkdir()) { "Could not create unreadable file fixture: $file" }
+                check(file.mkdir()) {
+                    "Could not create unreadable file fixture: $file"
+                }
                 val store =
                     DataStoreCrossfadePreferenceStore(preferences(file, job))
                 assertEquals(CrossfadeDuration.Off, store.readDuration())

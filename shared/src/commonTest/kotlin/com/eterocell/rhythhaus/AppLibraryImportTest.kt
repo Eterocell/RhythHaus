@@ -66,10 +66,8 @@ class AppLibraryImportTest {
                         id = source.id,
                         sourceId = source.id,
                         status =
-                            if (source.id == "failed")
-                                ScanStatus.Failed
-                            else
-                                ScanStatus.Completed,
+                            if (source.id == "failed") ScanStatus.Failed
+                            else ScanStatus.Completed,
                         startedAtEpochMillis = 1L,
                         terminalMessage =
                             if (source.id == "failed") "Access lost" else null,
@@ -80,7 +78,8 @@ class AppLibraryImportTest {
         val finished = assertIs<DesktopDropScanResult.Finished>(result)
         assertFalse(finished.cancelled)
         assertEquals(
-            listOf("failed", "successful"), finished.sessions.map { it.sourceId })
+            listOf("failed", "successful"),
+            finished.sessions.map { it.sourceId })
         assertEquals("Access lost", finished.sessions.first().terminalMessage)
         assertEquals(sources, repository.sources())
     }
@@ -98,50 +97,64 @@ class AppLibraryImportTest {
                     1L,
                 )
             val readFailure = IllegalStateException("Library read failed")
-            val failure = assertIs<DesktopDropScanResult.PublicationFailed>(
-                registerAndScanDesktopSources(
-                    sources = listOf(source),
-                    repository = repository,
-                    publishRegistered = { throw readFailure },
-                    scan = { error("Scan started before publication") },
-                    cancellationRequested = { false },
-                ),
-            )
+            val failure =
+                assertIs<DesktopDropScanResult.PublicationFailed>(
+                    registerAndScanDesktopSources(
+                        sources = listOf(source),
+                        repository = repository,
+                        publishRegistered = { throw readFailure },
+                        scan = { error("Scan started before publication") },
+                        cancellationRequested = { false },
+                    ),
+                )
             assertEquals(readFailure.message, failure.failure.message)
             assertEquals(listOf(source), repository.sources())
-            val retried = assertIs<DesktopDropScanResult.Finished>(
-                registerAndScanDesktopSources(
-                    sources = listOf(source),
-                    repository = repository,
-                    publishRegistered = { assertEquals(listOf(source), repository.sources()) },
-                    scan = { ScanSession("retry", it.id, ScanStatus.Completed, 2L) },
-                    cancellationRequested = { false },
-                ),
-            )
-            assertEquals(listOf(source.id), retried.sessions.map { it.sourceId })
+            val retried =
+                assertIs<DesktopDropScanResult.Finished>(
+                    registerAndScanDesktopSources(
+                        sources = listOf(source),
+                        repository = repository,
+                        publishRegistered = {
+                            assertEquals(listOf(source), repository.sources())
+                        },
+                        scan = {
+                            ScanSession(
+                                "retry", it.id, ScanStatus.Completed, 2L)
+                        },
+                        cancellationRequested = { false },
+                    ),
+                )
+            assertEquals(
+                listOf(source.id), retried.sessions.map { it.sourceId })
             assertEquals(listOf(source), repository.sources())
         }
 
     @Test
     fun desktopDropReportsScanAbortAfterPublishingSources() = runBlocking {
         val repository = InMemoryLibraryRepository()
-        val sources = listOf("first", "second", "third").map { id ->
-            LibrarySource(id, LibraryPlatformKind.JvmFolder, id, "/$id", 1L)
-        }
+        val sources =
+            listOf("first", "second", "third").map { id ->
+                LibrarySource(id, LibraryPlatformKind.JvmFolder, id, "/$id", 1L)
+            }
         val scanned = mutableListOf<String>()
-        val result = assertIs<DesktopDropScanResult.ScanAborted>(
-            registerAndScanDesktopSources(
-                sources = sources,
-                repository = repository,
-                publishRegistered = { assertEquals(sources, repository.sources()) },
-                scan = { source ->
-                    scanned += source.id
-                    if (source.id == "second") error("Scan publication failed")
-                    ScanSession(source.id, source.id, ScanStatus.Completed, 2L)
-                },
-                cancellationRequested = { false },
-            ),
-        )
+        val result =
+            assertIs<DesktopDropScanResult.ScanAborted>(
+                registerAndScanDesktopSources(
+                    sources = sources,
+                    repository = repository,
+                    publishRegistered = {
+                        assertEquals(sources, repository.sources())
+                    },
+                    scan = { source ->
+                        scanned += source.id
+                        if (source.id == "second")
+                            error("Scan publication failed")
+                        ScanSession(
+                            source.id, source.id, ScanStatus.Completed, 2L)
+                    },
+                    cancellationRequested = { false },
+                ),
+            )
         assertEquals("second", result.source.id)
         assertEquals("Scan publication failed", result.failure.message)
         assertEquals(listOf("first", "second"), scanned)
@@ -149,48 +162,57 @@ class AppLibraryImportTest {
     }
 
     @Test
-    fun desktopDropCancellationBetweenScansRetainsCompletedSession() = runBlocking {
-        val repository = InMemoryLibraryRepository()
-        val sources = listOf("first", "second").map { id ->
-            LibrarySource(id, LibraryPlatformKind.JvmFolder, id, "/$id", 1L)
+    fun desktopDropCancellationBetweenScansRetainsCompletedSession() =
+        runBlocking {
+            val repository = InMemoryLibraryRepository()
+            val sources =
+                listOf("first", "second").map { id ->
+                    LibrarySource(
+                        id, LibraryPlatformKind.JvmFolder, id, "/$id", 1L)
+                }
+            var cancel = false
+            val result =
+                assertIs<DesktopDropScanResult.Finished>(
+                    registerAndScanDesktopSources(
+                        sources = sources,
+                        repository = repository,
+                        publishRegistered = {},
+                        scan = { source ->
+                            cancel = true
+                            ScanSession(
+                                source.id, source.id, ScanStatus.Completed, 2L)
+                        },
+                        cancellationRequested = { cancel },
+                    ),
+                )
+            assertTrue(result.cancelled)
+            assertEquals(listOf("first"), result.sessions.map { it.sourceId })
+            assertEquals(sources, repository.sources())
         }
-        var cancel = false
-        val result = assertIs<DesktopDropScanResult.Finished>(
-            registerAndScanDesktopSources(
-                sources = sources,
-                repository = repository,
-                publishRegistered = {},
-                scan = { source ->
-                    cancel = true
-                    ScanSession(source.id, source.id, ScanStatus.Completed, 2L)
-                },
-                cancellationRequested = { cancel },
-            ),
-        )
-        assertTrue(result.cancelled)
-        assertEquals(listOf("first"), result.sessions.map { it.sourceId })
-        assertEquals(sources, repository.sources())
-    }
 
     @Test
     fun desktopDropCancelledSessionStopsLaterScans() = runBlocking {
         val repository = InMemoryLibraryRepository()
-        val sources = listOf("first", "second").map { id ->
-            LibrarySource(id, LibraryPlatformKind.JvmFolder, id, "/$id", 1L)
-        }
-        val result = assertIs<DesktopDropScanResult.Finished>(
-            registerAndScanDesktopSources(
-                sources = sources,
-                repository = repository,
-                publishRegistered = {},
-                scan = { ScanSession(it.id, it.id, ScanStatus.Cancelled, 2L) },
-                cancellationRequested = { false },
-            ),
-        )
+        val sources =
+            listOf("first", "second").map { id ->
+                LibrarySource(id, LibraryPlatformKind.JvmFolder, id, "/$id", 1L)
+            }
+        val result =
+            assertIs<DesktopDropScanResult.Finished>(
+                registerAndScanDesktopSources(
+                    sources = sources,
+                    repository = repository,
+                    publishRegistered = {},
+                    scan = {
+                        ScanSession(it.id, it.id, ScanStatus.Cancelled, 2L)
+                    },
+                    cancellationRequested = { false },
+                ),
+            )
         assertTrue(result.cancelled)
         assertEquals(listOf("first"), result.sessions.map { it.sourceId })
         assertEquals(sources, repository.sources())
-        }
+    }
 
     @Test
     fun cancellingFirstDesktopScanLeavesEveryAdmittedSourceRegistered() =

@@ -48,9 +48,11 @@ class TrackSelectionStateTest {
     @Test
     fun selectAllReplacesOnlyTheActivePageAndKeepsValidIds() {
         val action =
-            TrackSelectionAction.SelectAll(home, listOf("track-b", "", "track-b"))
+            TrackSelectionAction.SelectAll(
+                home, listOf("track-b", "", "track-b"))
         val expected = TrackSelectionState(home, setOf("track-b"))
-        assertEquals(expected, reduceTrackSelection(TrackSelectionState(), action))
+        assertEquals(
+            expected, reduceTrackSelection(TrackSelectionState(), action))
         assertEquals(
             expected,
             reduceTrackSelection(
@@ -139,7 +141,8 @@ class TrackSelectionStateTest {
             assertEquals(
                 TrackSelectionState(),
                 reduceTrackSelection(
-                    active, TrackSelectionAction.ReconcileVisible(home, visible)),
+                    active,
+                    TrackSelectionAction.ReconcileVisible(home, visible)),
             )
         }
     }

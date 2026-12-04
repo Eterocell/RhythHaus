@@ -181,8 +181,10 @@ public fun SearchContent(
             filterSearchTracks(libraryTracks, query)
         }
     val visibleTrackIds = filtered.map(LibraryTrack::id)
-    val currentOnVisibleTrackIdsChanged by rememberUpdatedState(onVisibleTrackIdsChanged)
-    val currentOnScrollPositionChanged by rememberUpdatedState(onScrollPositionChanged)
+    val currentOnVisibleTrackIdsChanged by
+        rememberUpdatedState(onVisibleTrackIdsChanged)
+    val currentOnScrollPositionChanged by
+        rememberUpdatedState(onScrollPositionChanged)
     LaunchedEffect(visibleTrackIds) {
         currentOnVisibleTrackIdsChanged(visibleTrackIds)
     }
@@ -199,180 +201,169 @@ public fun SearchContent(
                 resultListState.firstVisibleItemIndex,
                 resultListState.firstVisibleItemScrollOffset)
         }
-    Box(
-        modifier.fillMaxSize().background(HausColors.current.background)) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = HausColors.current.background) {
-                    Column(
-                        Modifier.fillMaxSize().padding(vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Box(
-                                Modifier.fillMaxWidth()
-                                    .border(
-                                        1.dp,
-                                        HausColors.current.textSecondary.copy(
-                                            alpha = 0.3f),
-                                        RoundedCornerShape(12.dp))) {
-                                    TextField(
-                                        value = query,
-                                        onValueChange = { query = it },
-                                        modifier =
-                                            Modifier.fillMaxWidth()
-                                                .focusRequester(focusRequester),
-                                        insideMargin = DpSize(16.dp, 14.dp),
-                                        colors =
-                                            TextFieldDefaults.textFieldColors(
-                                                backgroundColor =
-                                                    HausColors.current
-                                                        .background,
-                                                labelColor =
-                                                    HausColors.current
-                                                        .textSecondary,
-                                                borderColor =
-                                                    Color.Transparent),
-                                        cornerRadius = 12.dp,
-                                        label =
-                                            stringResource(
-                                                Res.string.search_placeholder),
-                                        useLabelAsPlaceholder = true,
-                                        singleLine = true,
-                                        textStyle =
-                                            TextStyle(
-                                                color =
-                                                    HausColors.current
-                                                        .textPrimary,
-                                                fontSize = 15.sp),
-                                        cursorBrush =
-                                            SolidColor(
+    Box(modifier.fillMaxSize().background(HausColors.current.background)) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = HausColors.current.background) {
+                Column(
+                    Modifier.fillMaxSize().padding(vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .border(
+                                    1.dp,
+                                    HausColors.current.textSecondary.copy(
+                                        alpha = 0.3f),
+                                    RoundedCornerShape(12.dp))) {
+                                TextField(
+                                    value = query,
+                                    onValueChange = { query = it },
+                                    modifier =
+                                        Modifier.fillMaxWidth()
+                                            .focusRequester(focusRequester),
+                                    insideMargin = DpSize(16.dp, 14.dp),
+                                    colors =
+                                        TextFieldDefaults.textFieldColors(
+                                            backgroundColor =
+                                                HausColors.current.background,
+                                            labelColor =
                                                 HausColors.current
-                                                    .primaryAction),
-                                        trailingIcon =
-                                            if (query.isNotEmpty()) {
-                                                {
-                                                    IconButton(
-                                                        onClick = {
-                                                            query = ""
-                                                        },
-                                                        backgroundColor =
-                                                            Color.Transparent,
-                                                        minWidth = 48.dp,
-                                                        minHeight = 48.dp) {
-                                                            Text(
-                                                                labels.clear,
-                                                                color =
-                                                                    HausColors
-                                                                        .current
-                                                                        .primaryAction,
-                                                                fontSize =
-                                                                    12.sp,
-                                                                fontWeight =
-                                                                    FontWeight
-                                                                        .Black)
-                                                        }
-                                                }
-                                            } else null)
-                                }
-                            if (query.isBlank()) {
-                                val guidance =
+                                                    .textSecondary,
+                                            borderColor = Color.Transparent),
+                                    cornerRadius = 12.dp,
+                                    label =
+                                        stringResource(
+                                            Res.string.search_placeholder),
+                                    useLabelAsPlaceholder = true,
+                                    singleLine = true,
+                                    textStyle =
+                                        TextStyle(
+                                            color =
+                                                HausColors.current.textPrimary,
+                                            fontSize = 15.sp),
+                                    cursorBrush =
+                                        SolidColor(
+                                            HausColors.current.primaryAction),
+                                    trailingIcon =
+                                        if (query.isNotEmpty()) {
+                                            {
+                                                IconButton(
+                                                    onClick = {
+                                                        query = ""
+                                                    },
+                                                    backgroundColor =
+                                                        Color.Transparent,
+                                                    minWidth = 48.dp,
+                                                    minHeight = 48.dp) {
+                                                        Text(
+                                                            labels.clear,
+                                                            color =
+                                                                HausColors
+                                                                    .current
+                                                                    .primaryAction,
+                                                            fontSize = 12.sp,
+                                                            fontWeight =
+                                                                FontWeight
+                                                                    .Black)
+                                                    }
+                                            }
+                                        } else null)
+                            }
+                        if (query.isBlank()) {
+                            val guidance =
+                                stringResource(
+                                    Res.string.search_blank_query_guidance)
+                            Text(
+                                guidance,
+                                color = HausColors.current.textSecondary,
+                                fontSize = 15.sp,
+                                modifier =
+                                    Modifier.testTag(
+                                            SearchBlankQueryGuidanceTestTag)
+                                        .padding(top = 24.dp))
+                        } else {
+                            val resultCount =
+                                searchResultCountLabel(filtered.size)
+                            Text(
+                                resultCount,
+                                color = HausColors.current.textSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier =
+                                    Modifier.testTag(SearchResultCountTestTag)
+                                        .semantics {
+                                            this[SearchRenderedText] =
+                                                resultCount
+                                        })
+                            if (filtered.isEmpty()) {
+                                val noMatch =
                                     stringResource(
-                                        Res.string.search_blank_query_guidance)
+                                        Res.string
+                                            .search_no_tracks_match_format,
+                                        query)
                                 Text(
-                                    guidance,
+                                    noMatch,
                                     color = HausColors.current.textSecondary,
                                     fontSize = 15.sp,
                                     modifier =
-                                        Modifier.testTag(
-                                                SearchBlankQueryGuidanceTestTag)
-                                            .padding(top = 24.dp))
-                            } else {
-                                val resultCount =
-                                    searchResultCountLabel(filtered.size)
-                                Text(
-                                    resultCount,
-                                    color = HausColors.current.textSecondary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier =
-                                        Modifier.testTag(
-                                                SearchResultCountTestTag)
+                                        Modifier.padding(top = 24.dp)
+                                            .testTag(SearchNoMatchTestTag)
                                             .semantics {
                                                 this[SearchRenderedText] =
-                                                    resultCount
+                                                    noMatch
                                             })
-                                if (filtered.isEmpty()) {
-                                    val noMatch =
-                                        stringResource(
-                                            Res.string
-                                                .search_no_tracks_match_format,
-                                            query)
-                                    Text(
-                                        noMatch,
-                                        color =
-                                            HausColors.current.textSecondary,
-                                        fontSize = 15.sp,
-                                        modifier =
-                                            Modifier.padding(top = 24.dp)
-                                                .testTag(SearchNoMatchTestTag)
-                                                .semantics {
-                                                    this[SearchRenderedText] =
-                                                        noMatch
-                                                })
-                                } else
-                                    LazyColumn(
-                                        state = resultListState,
-                                        verticalArrangement =
-                                            Arrangement.spacedBy(4.dp)) {
-                                            itemsIndexed(
-                                                filtered,
-                                                key = { occurrenceIndex, track
-                                                    ->
-                                                    searchOccurrenceKey(
-                                                        occurrenceIndex,
-                                                        track.id)
-                                                }) { _, track ->
-                                                    SearchResultRow(
-                                                        track,
-                                                        track.id ==
-                                                            currentTrackId,
-                                                        isPlaying,
-                                                        labels.nowPlaying,
-                                                        selectTrackLabel,
-                                                        selectionModeActive,
-                                                        track.id in
-                                                            selectedTrackIds,
-                                                        onPlay = {
-                                                            onPlayTrack(
-                                                                filtered, track)
-                                                        },
-                                                        onToggleSelection = {
-                                                            onToggleSelection(
-                                                                track.id)
-                                                        },
-                                                        onStartSelection = {
-                                                            onStartSelection(
-                                                                track.id)
-                                                        },
-                                                        onEditTrackMetadata =
-                                                            onEditTrackMetadata,
-                                                        playingIndicator =
-                                                            playingIndicator,
-                                                        artworkLoader =
-                                                            artworkLoader,
-                                                    )
-                                                }
-                                            item {
-                                                Spacer(
-                                                    Modifier.height(
-                                                            bottomContentPadding)
-                                                        .testTag(
-                                                            SearchBottomSpacerTestTag))
+                            } else
+                                LazyColumn(
+                                    state = resultListState,
+                                    verticalArrangement =
+                                        Arrangement.spacedBy(4.dp)) {
+                                        itemsIndexed(
+                                            filtered,
+                                            key = { occurrenceIndex, track ->
+                                                searchOccurrenceKey(
+                                                    occurrenceIndex, track.id)
+                                            }) { _, track ->
+                                                SearchResultRow(
+                                                    track,
+                                                    track.id == currentTrackId,
+                                                    isPlaying,
+                                                    labels.nowPlaying,
+                                                    selectTrackLabel,
+                                                    selectionModeActive,
+                                                    track.id in
+                                                        selectedTrackIds,
+                                                    onPlay = {
+                                                        onPlayTrack(
+                                                            filtered, track)
+                                                    },
+                                                    onToggleSelection = {
+                                                        onToggleSelection(
+                                                            track.id)
+                                                    },
+                                                    onStartSelection = {
+                                                        onStartSelection(
+                                                            track.id)
+                                                    },
+                                                    onEditTrackMetadata =
+                                                        onEditTrackMetadata,
+                                                    playingIndicator =
+                                                        playingIndicator,
+                                                    artworkLoader =
+                                                        artworkLoader,
+                                                )
                                             }
+                                        item {
+                                            Spacer(
+                                                Modifier.height(
+                                                        bottomContentPadding)
+                                                    .testTag(
+                                                        SearchBottomSpacerTestTag))
                                         }
-                            }
+                                    }
                         }
-                }
-        }
+                    }
+            }
+    }
 }
 
 internal fun filterSearchTracks(

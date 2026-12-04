@@ -39,10 +39,9 @@ public fun rememberAndroidPlaylistBackupDocumentLauncher(
     // operation from being mistaken for a post-rotation delivery.
     val operationToken = rememberSaveable { mutableStateOf<Long?>(null) }
     val operationSettled = rememberSaveable { mutableStateOf(false) }
-    val identity =
-        remember {
-            SaveableLauncherIdentity(operationToken, operationSettled)
-        }
+    val identity = remember {
+        SaveableLauncherIdentity(operationToken, operationSettled)
+    }
     val coordinator = remember {
         AndroidPlaylistBackupDocumentCoordinator(
             onSaveResult = { currentSaveResult.value(it) },
@@ -169,8 +168,8 @@ internal fun androidPlaylistDocumentMimeType(
  *
  * [token] identifies the process-owned record the launcher owns and [settled]
  * records that its terminal callback was already handled, so a duplicate
- * delivery is not mistaken for a post-rotation callback of a newer record.
- * The Android launcher backs this with `rememberSaveable` state so it survives
+ * delivery is not mistaken for a post-rotation callback of a newer record. The
+ * Android launcher backs this with `rememberSaveable` state so it survives
  * activity recreation; tests use [InMemoryLauncherIdentity].
  */
 internal interface AndroidPlaylistBackupLauncherIdentity {
@@ -178,7 +177,8 @@ internal interface AndroidPlaylistBackupLauncherIdentity {
     var settled: Boolean
 }
 
-internal class InMemoryLauncherIdentity : AndroidPlaylistBackupLauncherIdentity {
+internal class InMemoryLauncherIdentity :
+    AndroidPlaylistBackupLauncherIdentity {
     override var token: Long? = null
     override var settled: Boolean = false
 }
@@ -290,10 +290,11 @@ internal class AndroidPlaylistBackupDocumentCoordinator(
                     }
                 }
             onSaveResult(result)
-        } ?: onSaveResult(
-            saveAndroidPlaylistBackupDocument(uri, bytes) { selected ->
-                openOutput(selected, bytes)
-            })
+        }
+            ?: onSaveResult(
+                saveAndroidPlaylistBackupDocument(uri, bytes) { selected ->
+                    openOutput(selected, bytes)
+                })
     }
 
     fun <T> completeOpen(uri: T?, openInput: (T) -> InputStream?) {
@@ -333,8 +334,7 @@ internal class AndroidPlaylistBackupDocumentCoordinator(
         if (identity.settled) return false
         val ownedToken = identity.token
         if (ownedToken != null) {
-            return AndroidPlaylistBackupPendingPayload.matches(
-                ownedToken, kind)
+            return AndroidPlaylistBackupPendingPayload.matches(ownedToken, kind)
         }
         return AndroidPlaylistBackupPendingPayload.matches(kind)
     }
@@ -379,9 +379,12 @@ internal object AndroidPlaylistBackupPendingPayload {
 
     /** Save bytes of the in-flight save, if the record is a save. */
     val bytes: ByteArray?
-        get() = record?.takeIf {
-            it.kind == AndroidPlaylistBackupOperationKind.Save
-        }?.bytes
+        get() =
+            record
+                ?.takeIf {
+                    it.kind == AndroidPlaylistBackupOperationKind.Save
+                }
+                ?.bytes
 
     /** Stores a defensive copy and returns the token identifying this save. */
     @Synchronized

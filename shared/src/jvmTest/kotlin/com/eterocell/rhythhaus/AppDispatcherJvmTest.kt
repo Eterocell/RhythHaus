@@ -29,7 +29,8 @@ class AppDispatcherJvmTest {
         var clearedContent: LibraryContentState? = null
 
         try {
-            val ioThread = executor.submit<Thread> { Thread.currentThread() }.get()
+            val ioThread =
+                executor.submit<Thread> { Thread.currentThread() }.get()
             clearLibraryInBackground(
                 repository = repository,
                 platformAccess = TestPlatformSourceAccess,

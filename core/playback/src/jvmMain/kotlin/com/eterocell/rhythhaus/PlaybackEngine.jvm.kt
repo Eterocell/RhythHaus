@@ -189,8 +189,7 @@ internal class MacOSNativePlaybackEngine(
         playbackRunId: Long,
         incomingGeneration: Long,
     ) {
-        startIncomingInternal(
-            playbackRunId, incomingGeneration, gapless = true)
+        startIncomingInternal(playbackRunId, incomingGeneration, gapless = true)
     }
 
     private fun startIncomingInternal(
@@ -1243,7 +1242,9 @@ private object MacAudioNativeLibrary {
 
 internal fun extractMacAudioNativeLibrary(
     resource: InputStream,
-    createTempFile: () -> Path = { Files.createTempFile("rhythhaus-audio", ".dylib") },
+    createTempFile: () -> Path = {
+        Files.createTempFile("rhythhaus-audio", ".dylib")
+    },
 ): Path {
     return resource.use { input ->
         val libraryPath = createTempFile()

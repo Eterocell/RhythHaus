@@ -107,14 +107,21 @@ fun scanJvmDroppedFilesSource(
                     sizeBytes = file.length(),
                     modifiedAtEpochMillis =
                         file.lastModified().takeIf { it > 0L },
-                    sidecarLyrics = file.readAdjacentLrc(
-                        file.parentFile?.let { parent ->
-                            sidecarsByFolder.getOrPut(parent) {
-                                runCatching {
-                                    parent.listFiles()?.sidecarsByStem().orEmpty()
-                                }.getOrDefault(emptyMap())
-                            }
-                        }.orEmpty()),
+                    sidecarLyrics =
+                        file.readAdjacentLrc(
+                            file.parentFile
+                                ?.let { parent ->
+                                    sidecarsByFolder.getOrPut(parent) {
+                                        runCatching {
+                                                parent
+                                                    .listFiles()
+                                                    ?.sidecarsByStem()
+                                                    .orEmpty()
+                                            }
+                                            .getOrDefault(emptyMap())
+                                    }
+                                }
+                                .orEmpty()),
                 ),
             )
         }
@@ -144,14 +151,16 @@ private fun scanFolder(
         }
         children
             .sortedWith(
-                compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+                compareBy<File> { !it.isDirectory }
+                    .thenBy { it.name.lowercase() })
             .forEach { child ->
                 when {
                     child.isDirectory ->
                         yieldAll(scanFolder(source, root, child, ancestors))
                     child.isFile &&
                         child.extension.equals("lrc", ignoreCase = true) -> Unit
-                    child.isFile -> yield(child.toScanEvent(source, root, sidecars))
+                    child.isFile ->
+                        yield(child.toScanEvent(source, root, sidecars))
                 }
             }
     } finally {
@@ -181,22 +190,24 @@ private fun Array<File>.sidecarsByStem(): Map<String, File> {
     val sidecars = TreeMap<String, File>(String.CASE_INSENSITIVE_ORDER)
     for (file in this) {
         if (file.extension.equals("lrc", ignoreCase = true) &&
-            file.isFile && file.length() <= MAX_LRC_BYTES) {
-            sidecars.putIfAbsent(file.name.substringBeforeLast('.', file.name), file)
+            file.isFile &&
+            file.length() <= MAX_LRC_BYTES) {
+            sidecars.putIfAbsent(
+                file.name.substringBeforeLast('.', file.name), file)
         }
     }
     return sidecars
 }
 
-private fun File.readAdjacentLrc(sidecars: Map<String, File>): String? = runCatching {
-    sidecars[name.substringBeforeLast('.', name)]
-        ?.inputStream()
-        ?.use { input ->
+private fun File.readAdjacentLrc(sidecars: Map<String, File>): String? =
+    runCatching {
+        sidecars[name.substringBeforeLast('.', name)]?.inputStream()?.use {
+            input ->
             val bytes = input.readNBytes((MAX_LRC_BYTES + 1L).toInt())
             if (bytes.size.toLong() > MAX_LRC_BYTES) null
             else bytes.toString(Charsets.UTF_8)
         }
-}
+    }
     .getOrNull()
 
 private const val MAX_LRC_BYTES = 512 * 1024L

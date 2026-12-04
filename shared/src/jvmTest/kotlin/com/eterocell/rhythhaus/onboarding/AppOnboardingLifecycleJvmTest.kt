@@ -58,12 +58,16 @@ class AppOnboardingLifecycleJvmTest {
             setContent { TestOnboardingGate(store) }
 
             onNodeWithTag(LoadingTag).assertExists()
-            runOnIdle { store.eligibility.value = OnboardingEligibility.Required }
+            runOnIdle {
+                store.eligibility.value = OnboardingEligibility.Required
+            }
             onNodeWithTag(FirstRunTag).assertExists()
             onAllNodesWithTag(HomeTag).assertCountEquals(0)
             onAllNodesWithTag(ReviewTag).assertCountEquals(0)
 
-            runOnIdle { store.eligibility.value = OnboardingEligibility.Completed }
+            runOnIdle {
+                store.eligibility.value = OnboardingEligibility.Completed
+            }
             waitForIdle()
 
             onNodeWithTag(HomeTag).assertExists()

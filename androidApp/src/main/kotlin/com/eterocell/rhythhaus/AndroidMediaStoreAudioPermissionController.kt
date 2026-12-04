@@ -5,18 +5,17 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import com.eterocell.rhythhaus.mediastore.MediaStoreAudioPermissionController
 import com.eterocell.rhythhaus.mediastore.MediaStoreAudioPermissionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import androidx.core.content.edit
-import androidx.core.net.toUri
 
 /** Android host owner for the neutral MediaStore audio permission seam. */
 internal class AndroidMediaStoreAudioPermissionController(

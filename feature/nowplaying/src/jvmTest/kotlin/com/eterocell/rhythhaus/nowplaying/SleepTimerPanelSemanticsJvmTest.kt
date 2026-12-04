@@ -49,21 +49,35 @@ private val lightHausPalette = hausPalette(HausPaletteId.Moss, isDark = false)
 public class SleepTimerPanelSemanticsJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
-    public fun singularTimerSummariesUseLocalizedQuantity(): Unit = withLocale(Locale.ENGLISH) {
-        runComposeUiTest {
-            var state by mutableStateOf(
-                SleepTimerState(mode = SleepTimerMode.Timed, remainingMillis = 1_000L),
-            )
-            setContent {
-                Text(sleepTimerActiveSummary(state, "on", "off").orEmpty())
+    public fun singularTimerSummariesUseLocalizedQuantity(): Unit =
+        withLocale(Locale.ENGLISH) {
+            runComposeUiTest {
+                var state by
+                    mutableStateOf(
+                        SleepTimerState(
+                            mode = SleepTimerMode.Timed,
+                            remainingMillis = 1_000L),
+                    )
+                setContent {
+                    Text(sleepTimerActiveSummary(state, "on", "off").orEmpty())
+                }
+                onNode(hasText("Stops in 1 second; 10-second fade off"))
+                    .assertExists()
+                runOnIdle { state = state.copy(remainingMillis = 60_000L) }
+                onNode(hasText("Stops in 1 minute; 10-second fade off"))
+                    .assertExists()
+                runOnIdle {
+                    state =
+                        SleepTimerState(
+                            mode = SleepTimerMode.TrackCount,
+                            remainingTracks = 1)
+                }
+                onNode(
+                        hasText(
+                            "Stops after 1 remaining track; 10-second fade off"))
+                    .assertExists()
             }
-            onNode(hasText("Stops in 1 second; 10-second fade off")).assertExists()
-            runOnIdle { state = state.copy(remainingMillis = 60_000L) }
-            onNode(hasText("Stops in 1 minute; 10-second fade off")).assertExists()
-            runOnIdle { state = SleepTimerState(mode = SleepTimerMode.TrackCount, remainingTracks = 1) }
-            onNode(hasText("Stops after 1 remaining track; 10-second fade off")).assertExists()
         }
-    }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
@@ -76,14 +90,16 @@ public class SleepTimerPanelSemanticsJvmTest {
                     onNodeWithTag(NowPlayingTimerButtonTestTag)
                         .performScrollTo()
                         .performClick()
-                    onNodeWithTag(NowPlayingSleepTimerFadeTestTag).performClick()
+                    onNodeWithTag(NowPlayingSleepTimerFadeTestTag)
+                        .performClick()
                     onNodeWithTag(NowPlayingSleepTimer15MinutesTestTag)
                         .performScrollTo()
                         .performClick()
                     waitUntil(timeoutMillis = 5_000) {
                         controller.sleepTimerState.value.fadeEnabled
                     }
-                    onNodeWithTag(NowPlayingSleepTimerCancelTestTag).performClick()
+                    onNodeWithTag(NowPlayingSleepTimerCancelTestTag)
+                        .performClick()
                     waitUntil(timeoutMillis = 5_000) {
                         controller.sleepTimerState.value == SleepTimerState()
                     }
@@ -92,9 +108,11 @@ public class SleepTimerPanelSemanticsJvmTest {
                         .performScrollTo()
                         .performClick()
                     waitUntil(timeoutMillis = 5_000) {
-                        controller.sleepTimerState.value.mode == SleepTimerMode.Timed
+                        controller.sleepTimerState.value.mode ==
+                            SleepTimerMode.Timed
                     }
-                    assertEquals(false, controller.sleepTimerState.value.fadeEnabled)
+                    assertEquals(
+                        false, controller.sleepTimerState.value.fadeEnabled)
                 } finally {
                     controller.release()
                 }
@@ -208,16 +226,20 @@ public class SleepTimerPanelSemanticsJvmTest {
                     val controller = sleepTimerController()
                     try {
                         mountSleepTimer(
-                            controller = controller, width = width, height = height)
+                            controller = controller,
+                            width = width,
+                            height = height)
                         onNodeWithTag(NowPlayingTimerButtonTestTag)
                             .performScrollTo()
                             .performClick()
-                        onNodeWithTag(NowPlayingTimerPanelTestTag).assertIsDisplayed()
+                        onNodeWithTag(NowPlayingTimerPanelTestTag)
+                            .assertIsDisplayed()
                         onNodeWithTag(NowPlayingPanelBackTestTag).performClick()
                         onNodeWithTag(NowPlayingPlayPauseTestTag)
                             .performScrollTo()
                             .assertIsDisplayed()
-                        onNodeWithTag(NowPlayingPreviousTestTag).assertIsDisplayed()
+                        onNodeWithTag(NowPlayingPreviousTestTag)
+                            .assertIsDisplayed()
                         onNodeWithTag(NowPlayingNextTestTag).assertIsDisplayed()
                     } finally {
                         controller.release()

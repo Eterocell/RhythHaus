@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.CrossfadeDuration
 import com.eterocell.rhythhaus.LibrarySnapshot
+import com.eterocell.rhythhaus.LocalStartupLibraryReady
+import com.eterocell.rhythhaus.MarkAppStartupDrawn
 import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.PlaybackController
 import com.eterocell.rhythhaus.PlaybackState
@@ -49,11 +51,9 @@ import com.eterocell.rhythhaus.library.toPlayableTrack
 import com.eterocell.rhythhaus.mediastore.MediaStoreAudioPermissionState
 import com.eterocell.rhythhaus.notificationpermission.MediaNotificationPermissionState
 import com.eterocell.rhythhaus.onboarding.OnboardingScreen
-import com.eterocell.rhythhaus.playback.AutomaticResumePolicy
-import com.eterocell.rhythhaus.LocalStartupLibraryReady
-import com.eterocell.rhythhaus.MarkAppStartupDrawn
 import com.eterocell.rhythhaus.onboarding.currentOnboardingPlatform
 import com.eterocell.rhythhaus.onboarding.toGuidance
+import com.eterocell.rhythhaus.playback.AutomaticResumePolicy
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupSettingsHost
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupSettingsLabels
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupSettingsSection
@@ -509,17 +509,17 @@ internal fun LibraryRouteScreen(
                             ?.takeIf { it.isActive }
                             ?.session
                             ?.let { session ->
-                            {
-                                ScanningCard(
-                                    foldersVisited = session.foldersVisited,
-                                    filesVisited = session.filesVisited,
-                                    tracksAdded = session.tracksAdded,
-                                    latestItem = scanProgress.latestItem,
-                                    labels = librarySharedLabels(),
-                                    onCancel = onCancelScan,
-                                )
-                            }
-                        },
+                                {
+                                    ScanningCard(
+                                        foldersVisited = session.foldersVisited,
+                                        filesVisited = session.filesVisited,
+                                        tracksAdded = session.tracksAdded,
+                                        latestItem = scanProgress.latestItem,
+                                        labels = librarySharedLabels(),
+                                        onCancel = onCancelScan,
+                                    )
+                                }
+                            },
                     scanOutcomeContent = scanOutcomeContent,
                     onExclusiveModalChanged = onSettingsExclusiveModalChanged,
                     clearLibraryDialog =
@@ -831,7 +831,8 @@ internal fun LibraryRouteScreen(
 
             is LibraryRoute.Onboarding ->
                 if (isValidOnboardingPageIndex(route.pageIndex)) {
-                    if (interactive && route.launchMode == OnboardingLaunchMode.FirstRun) {
+                    if (interactive &&
+                        route.launchMode == OnboardingLaunchMode.FirstRun) {
                         MarkAppStartupDrawn()
                     }
                     OnboardingScreen(
@@ -1002,275 +1003,250 @@ internal fun LibraryRouteContent(
             libraryTracks.associate { it.id to it.toPlayableTrack() }
         }
     val libraryReady =
-        route == LibraryRoute.Home && destinationId != null && LocalStartupLibraryReady.current
+        route == LibraryRoute.Home &&
+            destinationId != null &&
+            LocalStartupLibraryReady.current
     if (libraryReady) MarkAppStartupDrawn()
     val modifier = Modifier.fillMaxSize().padding(safeContentPadding)
-    Box(if (libraryReady) modifier.testTag("rhythhaus-library-ready") else modifier) {
-        when (route) {
-            is LibraryRoute.AlbumDetail -> {
-                val albumTracks =
-                    albumDetailTracks(
-                        tracks,
-                        route.album,
-                        route.albumArtist,
-                    )
-                if (albumTracks.isEmpty()) {
-                    if (!metadataEditorOpen) LaunchedEffect(route) { onBack() }
-                    Box(modifier = Modifier.fillMaxSize())
-                } else {
-                    DrillDownView(
-                        title = route.album,
-                        summary =
-                            LibraryDetailSummary.Album(
-                                trackCount = albumTracks.size,
-                                artist =
-                                    route.albumArtist.takeIf {
-                                        it.isNotBlank()
-                                    } ?: albumTracks.firstOrNull()?.artist,
-                            ),
-                        tracks = albumTracks,
-                        representativeArtworkTrack = albumTracks.firstOrNull(),
-                        currentTrackId = playbackState.currentTrack?.id,
-                        selectionPage =
-                            LibrarySelectionPage.Album(
-                                route.album,
-                                route.albumArtist,
-                            ),
-                        selectionModeActive =
-                            trackSelectionState.pageKey ==
-                                TrackSelectionPageKey.Album(
-                                    route.album, route.albumArtist) &&
-                                trackSelectionState.selectedTrackIds
-                                    .isNotEmpty(),
-                        selectedTrackIds =
-                            if (trackSelectionState.pageKey ==
-                                TrackSelectionPageKey.Album(
-                                    route.album, route.albumArtist))
-                                trackSelectionState.selectedTrackIds
-                            else emptySet(),
-                        labels = librarySharedLabels(),
-                        artworkLoader = artworkLoader,
-                        onBack = onBack,
-                        onPlayTrack = { orderedTracks, selectedTrack ->
-                            onTrackSelected(selectedTrack.id)
-                            onTrackClickFromTracks(orderedTracks, selectedTrack)
-                        },
-                        onToggleSelection = { trackId ->
-                            onTrackSelectionAction(
-                                TrackSelectionAction.Toggle(
+    Box(
+        if (libraryReady) modifier.testTag("rhythhaus-library-ready")
+        else modifier) {
+            when (route) {
+                is LibraryRoute.AlbumDetail -> {
+                    val albumTracks =
+                        albumDetailTracks(
+                            tracks,
+                            route.album,
+                            route.albumArtist,
+                        )
+                    if (albumTracks.isEmpty()) {
+                        if (!metadataEditorOpen)
+                            LaunchedEffect(route) { onBack() }
+                        Box(modifier = Modifier.fillMaxSize())
+                    } else {
+                        DrillDownView(
+                            title = route.album,
+                            summary =
+                                LibraryDetailSummary.Album(
+                                    trackCount = albumTracks.size,
+                                    artist =
+                                        route.albumArtist.takeIf {
+                                            it.isNotBlank()
+                                        } ?: albumTracks.firstOrNull()?.artist,
+                                ),
+                            tracks = albumTracks,
+                            representativeArtworkTrack =
+                                albumTracks.firstOrNull(),
+                            currentTrackId = playbackState.currentTrack?.id,
+                            selectionPage =
+                                LibrarySelectionPage.Album(
+                                    route.album,
+                                    route.albumArtist,
+                                ),
+                            selectionModeActive =
+                                trackSelectionState.pageKey ==
                                     TrackSelectionPageKey.Album(
-                                        route.album, route.albumArtist),
-                                    trackId,
-                                ),
-                            )
-                        },
-                        onStartSelection = { trackId ->
-                            onTrackSelectionAction(
-                                TrackSelectionAction.Start(
+                                        route.album, route.albumArtist) &&
+                                    trackSelectionState.selectedTrackIds
+                                        .isNotEmpty(),
+                            selectedTrackIds =
+                                if (trackSelectionState.pageKey ==
                                     TrackSelectionPageKey.Album(
-                                        route.album, route.albumArtist),
-                                    trackId,
-                                ),
-                            )
-                        },
-                        onVisibleTrackIdsChanged = { ids ->
-                            onTrackSelectionAction(
-                                TrackSelectionAction.ReconcileVisible(
-                                    TrackSelectionPageKey.Album(
-                                        route.album, route.albumArtist),
-                                    ids))
-                        },
-                        onScrollPositionChanged = { index, offset ->
-                            onScrollPositionChanged(
-                                LibraryScrollPosition(index, offset))
-                        },
-                        bottomContentPadding = bottomContentPadding,
-                        favoriteTrackIds = favoriteTrackIds,
-                        onSetTrackFavorite = onSetTrackFavorite,
-                        onEditTrackMetadata = onEditTrackMetadata,
-                    )
-                }
-            }
-
-            is LibraryRoute.ArtistDetail -> {
-                val artistTracks = artistDetailTracks(tracks, route.artist)
-                if (artistTracks.isEmpty()) {
-                    if (!metadataEditorOpen) LaunchedEffect(route) { onBack() }
-                    Box(modifier = Modifier.fillMaxSize())
-                } else {
-                    DrillDownView(
-                        title = route.artist,
-                        summary =
-                            LibraryDetailSummary.Artist(
-                                albumCount =
-                                    artistTracks
-                                        .map { it.album }
-                                        .distinct()
-                                        .size,
-                                trackCount = artistTracks.size,
-                            ),
-                        tracks = artistTracks,
-                        representativeArtworkTrack = artistTracks.firstOrNull(),
-                        currentTrackId = playbackState.currentTrack?.id,
-                        selectionPage =
-                            LibrarySelectionPage.Artist(route.artist),
-                        selectionModeActive =
-                            trackSelectionState.pageKey ==
-                                TrackSelectionPageKey.Artist(route.artist) &&
-                                trackSelectionState.selectedTrackIds
-                                    .isNotEmpty(),
-                        selectedTrackIds =
-                            if (trackSelectionState.pageKey ==
-                                TrackSelectionPageKey.Artist(route.artist))
-                                trackSelectionState.selectedTrackIds
-                            else emptySet(),
-                        labels = librarySharedLabels(),
-                        artworkLoader = artworkLoader,
-                        onBack = onBack,
-                        onPlayTrack = { orderedTracks, selectedTrack ->
-                            onTrackSelected(selectedTrack.id)
-                            onTrackClickFromTracks(orderedTracks, selectedTrack)
-                        },
-                        onToggleSelection = { trackId ->
-                            onTrackSelectionAction(
-                                TrackSelectionAction.Toggle(
-                                    TrackSelectionPageKey.Artist(route.artist),
-                                    trackId,
-                                ),
-                            )
-                        },
-                        onStartSelection = { trackId ->
-                            onTrackSelectionAction(
-                                TrackSelectionAction.Start(
-                                    TrackSelectionPageKey.Artist(route.artist),
-                                    trackId,
-                                ),
-                            )
-                        },
-                        onVisibleTrackIdsChanged = { ids ->
-                            onTrackSelectionAction(
-                                TrackSelectionAction.ReconcileVisible(
-                                    TrackSelectionPageKey.Artist(route.artist),
-                                    ids,
-                                ),
-                            )
-                        },
-                        onScrollPositionChanged = { index, offset ->
-                            onScrollPositionChanged(
-                                LibraryScrollPosition(index, offset))
-                        },
-                        bottomContentPadding = bottomContentPadding,
-                        favoriteTrackIds = favoriteTrackIds,
-                        onSetTrackFavorite = onSetTrackFavorite,
-                        onEditTrackMetadata = onEditTrackMetadata,
-                    )
-                }
-            }
-
-            LibraryRoute.NowPlaying -> {
-                // Now Playing is shown as an overlay, not a navigation route
-            }
-
-            LibraryRoute.PlaylistHub -> {
-                PlaylistHubScreen(
-                    state = playlistState,
-                    libraryTracks = libraryTracks,
-                    onOpenSmartPlaylist = {
-                        onOpenDetailRoute(LibraryRoute.SmartPlaylistDetail(it))
-                    },
-                    onCreateSmartPlaylist = { name, rule, onOutcome ->
-                        onPlaylistMutation(
-                            { createSmartPlaylist(name, rule) }, onOutcome)
-                    },
-                    destination = playlistDestination,
-                    appearanceSource = playlistAppearanceSource,
-                    dismissalPublisher = playlistDismissalPublisher,
-                    loadingLabel = stringResource(Res.string.playlist_loading),
-                    loadFailedLabel =
-                        stringResource(Res.string.playlist_load_failed),
-                    retryLabel = stringResource(Res.string.playlist_retry),
-                    mutationFailedLabel =
-                        stringResource(Res.string.playlist_mutation_failed),
-                    onRetry = onRefreshPlaylists,
-                    onOpenPlaylist = {
-                        onOpenDetailRoute(LibraryRoute.PlaylistDetail(it))
-                    },
-                    onCreate = { name, onSuccess ->
-                        onPlaylistMutation({ create(name) }, onSuccess)
-                    },
-                    bottomContentPadding = bottomContentPadding,
-                    documentActions = documentActions,
-                )
-            }
-
-            is LibraryRoute.SmartPlaylistDetail -> {
-                val smart =
-                    playlistState.confirmedSnapshot.smartPlaylist(
-                        route.smartPlaylistId)
-                if (!playlistState.hasConfirmedSnapshot) {
-                    PlaylistRoutePlaceholder(playlistState, onRefreshPlaylists)
-                } else if (smart == null) {
-                    val message = stringResource(Res.string.playlist_changed)
-                    LaunchedEffect(route, playlistState.publicationRevision) {
-                        onRecoverStalePlaylistDetail(message)
+                                        route.album, route.albumArtist))
+                                    trackSelectionState.selectedTrackIds
+                                else emptySet(),
+                            labels = librarySharedLabels(),
+                            artworkLoader = artworkLoader,
+                            onBack = onBack,
+                            onPlayTrack = { orderedTracks, selectedTrack ->
+                                onTrackSelected(selectedTrack.id)
+                                onTrackClickFromTracks(
+                                    orderedTracks, selectedTrack)
+                            },
+                            onToggleSelection = { trackId ->
+                                onTrackSelectionAction(
+                                    TrackSelectionAction.Toggle(
+                                        TrackSelectionPageKey.Album(
+                                            route.album, route.albumArtist),
+                                        trackId,
+                                    ),
+                                )
+                            },
+                            onStartSelection = { trackId ->
+                                onTrackSelectionAction(
+                                    TrackSelectionAction.Start(
+                                        TrackSelectionPageKey.Album(
+                                            route.album, route.albumArtist),
+                                        trackId,
+                                    ),
+                                )
+                            },
+                            onVisibleTrackIdsChanged = { ids ->
+                                onTrackSelectionAction(
+                                    TrackSelectionAction.ReconcileVisible(
+                                        TrackSelectionPageKey.Album(
+                                            route.album, route.albumArtist),
+                                        ids))
+                            },
+                            onScrollPositionChanged = { index, offset ->
+                                onScrollPositionChanged(
+                                    LibraryScrollPosition(index, offset))
+                            },
+                            bottomContentPadding = bottomContentPadding,
+                            favoriteTrackIds = favoriteTrackIds,
+                            onSetTrackFavorite = onSetTrackFavorite,
+                            onEditTrackMetadata = onEditTrackMetadata,
+                        )
                     }
-                } else {
-                    SmartPlaylistDetailScreen(
-                        playlist = smart,
-                        projection =
-                            projectSmartPlaylist(
-                                smart,
-                                libraryTracks,
-                                favoriteTrackIds,
-                                playHistory,
-                                playlistState.confirmedSnapshot),
-                        playableTracksById = playableTracksById,
-                        libraryTracks = libraryTracks,
+                }
+
+                is LibraryRoute.ArtistDetail -> {
+                    val artistTracks = artistDetailTracks(tracks, route.artist)
+                    if (artistTracks.isEmpty()) {
+                        if (!metadataEditorOpen)
+                            LaunchedEffect(route) { onBack() }
+                        Box(modifier = Modifier.fillMaxSize())
+                    } else {
+                        DrillDownView(
+                            title = route.artist,
+                            summary =
+                                LibraryDetailSummary.Artist(
+                                    albumCount =
+                                        artistTracks
+                                            .map { it.album }
+                                            .distinct()
+                                            .size,
+                                    trackCount = artistTracks.size,
+                                ),
+                            tracks = artistTracks,
+                            representativeArtworkTrack =
+                                artistTracks.firstOrNull(),
+                            currentTrackId = playbackState.currentTrack?.id,
+                            selectionPage =
+                                LibrarySelectionPage.Artist(route.artist),
+                            selectionModeActive =
+                                trackSelectionState.pageKey ==
+                                    TrackSelectionPageKey.Artist(
+                                        route.artist) &&
+                                    trackSelectionState.selectedTrackIds
+                                        .isNotEmpty(),
+                            selectedTrackIds =
+                                if (trackSelectionState.pageKey ==
+                                    TrackSelectionPageKey.Artist(route.artist))
+                                    trackSelectionState.selectedTrackIds
+                                else emptySet(),
+                            labels = librarySharedLabels(),
+                            artworkLoader = artworkLoader,
+                            onBack = onBack,
+                            onPlayTrack = { orderedTracks, selectedTrack ->
+                                onTrackSelected(selectedTrack.id)
+                                onTrackClickFromTracks(
+                                    orderedTracks, selectedTrack)
+                            },
+                            onToggleSelection = { trackId ->
+                                onTrackSelectionAction(
+                                    TrackSelectionAction.Toggle(
+                                        TrackSelectionPageKey.Artist(
+                                            route.artist),
+                                        trackId,
+                                    ),
+                                )
+                            },
+                            onStartSelection = { trackId ->
+                                onTrackSelectionAction(
+                                    TrackSelectionAction.Start(
+                                        TrackSelectionPageKey.Artist(
+                                            route.artist),
+                                        trackId,
+                                    ),
+                                )
+                            },
+                            onVisibleTrackIdsChanged = { ids ->
+                                onTrackSelectionAction(
+                                    TrackSelectionAction.ReconcileVisible(
+                                        TrackSelectionPageKey.Artist(
+                                            route.artist),
+                                        ids,
+                                    ),
+                                )
+                            },
+                            onScrollPositionChanged = { index, offset ->
+                                onScrollPositionChanged(
+                                    LibraryScrollPosition(index, offset))
+                            },
+                            bottomContentPadding = bottomContentPadding,
+                            favoriteTrackIds = favoriteTrackIds,
+                            onSetTrackFavorite = onSetTrackFavorite,
+                            onEditTrackMetadata = onEditTrackMetadata,
+                        )
+                    }
+                }
+
+                LibraryRoute.NowPlaying -> {
+                    // Now Playing is shown as an overlay, not a navigation
+                    // route
+                }
+
+                LibraryRoute.PlaylistHub -> {
+                    PlaylistHubScreen(
                         state = playlistState,
+                        libraryTracks = libraryTracks,
+                        onOpenSmartPlaylist = {
+                            onOpenDetailRoute(
+                                LibraryRoute.SmartPlaylistDetail(it))
+                        },
+                        onCreateSmartPlaylist = { name, rule, onOutcome ->
+                            onPlaylistMutation(
+                                { createSmartPlaylist(name, rule) }, onOutcome)
+                        },
                         destination = playlistDestination,
                         appearanceSource = playlistAppearanceSource,
                         dismissalPublisher = playlistDismissalPublisher,
+                        loadingLabel =
+                            stringResource(Res.string.playlist_loading),
+                        loadFailedLabel =
+                            stringResource(Res.string.playlist_load_failed),
+                        retryLabel = stringResource(Res.string.playlist_retry),
                         mutationFailedLabel =
                             stringResource(Res.string.playlist_mutation_failed),
                         onRetry = onRefreshPlaylists,
-                        onUpdate = { name, rule, onOutcome ->
-                            onPlaylistMutation(
-                                { updateSmartPlaylist(smart.id, name, rule) },
-                                onOutcome)
+                        onOpenPlaylist = {
+                            onOpenDetailRoute(LibraryRoute.PlaylistDetail(it))
                         },
-                        onDelete = { onOutcome ->
-                            onPlaylistMutation(
-                                { deleteSmartPlaylist(smart.id) }, onOutcome)
-                        },
-                        onDeleteConfirmed = onDisplayedPlaylistDeleteConfirmed,
-                        onPlayEntry = { request ->
-                            selectDynamicOccurrenceForPlayback(
-                                playbackController,
-                                request.occurrences,
-                                request.selectedOccurrenceId)
+                        onCreate = { name, onSuccess ->
+                            onPlaylistMutation({ create(name) }, onSuccess)
                         },
                         bottomContentPadding = bottomContentPadding,
+                        documentActions = documentActions,
                     )
                 }
-            }
-            is LibraryRoute.PlaylistDetail -> {
-                when (val resolution =
-                    sharedPlaylistDetailResolution(
-                        route.playlistId, playlistState)) {
-                    SharedPlaylistDetailResolution.AwaitConfirmation ->
-                        PlaylistRoutePlaceholder(
-                            state = playlistState,
-                            onRetry = onRefreshPlaylists,
-                        )
 
-                    is SharedPlaylistDetailResolution.Show ->
-                        PlaylistDetailRouteContent(
-                            playlist = resolution.playlist,
-                            entries =
-                                playlistState.confirmedSnapshot.entries(
-                                    resolution.playlist.id),
+                is LibraryRoute.SmartPlaylistDetail -> {
+                    val smart =
+                        playlistState.confirmedSnapshot.smartPlaylist(
+                            route.smartPlaylistId)
+                    if (!playlistState.hasConfirmedSnapshot) {
+                        PlaylistRoutePlaceholder(
+                            playlistState, onRefreshPlaylists)
+                    } else if (smart == null) {
+                        val message =
+                            stringResource(Res.string.playlist_changed)
+                        LaunchedEffect(
+                            route, playlistState.publicationRevision) {
+                                onRecoverStalePlaylistDetail(message)
+                            }
+                    } else {
+                        SmartPlaylistDetailScreen(
+                            playlist = smart,
+                            projection =
+                                projectSmartPlaylist(
+                                    smart,
+                                    libraryTracks,
+                                    favoriteTrackIds,
+                                    playHistory,
+                                    playlistState.confirmedSnapshot),
                             playableTracksById = playableTracksById,
-                            artworkLoader = artworkLoader,
+                            libraryTracks = libraryTracks,
                             state = playlistState,
                             destination = playlistDestination,
                             appearanceSource = playlistAppearanceSource,
@@ -1279,74 +1255,131 @@ internal fun LibraryRouteContent(
                                 stringResource(
                                     Res.string.playlist_mutation_failed),
                             onRetry = onRefreshPlaylists,
-                            onRename = { name, onSuccess ->
+                            onUpdate = { name, rule, onOutcome ->
                                 onPlaylistMutation(
-                                    { rename(resolution.playlist.id, name) },
-                                    onSuccess)
-                            },
-                            onDeleteMutation = { onOutcome ->
-                                onPlaylistMutation(
-                                    { delete(resolution.playlist.id) },
-                                    { outcome ->
-                                        onOutcome(outcome)
+                                    {
+                                        updateSmartPlaylist(
+                                            smart.id, name, rule)
                                     },
-                                )
+                                    onOutcome)
                             },
-                            onDisplayedPlaylistDeleteConfirmed =
+                            onDelete = { onOutcome ->
+                                onPlaylistMutation(
+                                    { deleteSmartPlaylist(smart.id) },
+                                    onOutcome)
+                            },
+                            onDeleteConfirmed =
                                 onDisplayedPlaylistDeleteConfirmed,
-                            onOpenBrowser = {
-                                onPlaylistStateAction(
-                                    PlaylistStateAction.OpenBrowser(
-                                        PlaylistBrowserState(
-                                            playlistId =
-                                                resolution.playlist.id),
-                                    ),
-                                )
-                            },
                             onPlayEntry = { request ->
-                                selectOccurrenceForPlayback(
+                                selectDynamicOccurrenceForPlayback(
                                     playbackController,
                                     request.occurrences,
-                                    request.selectedOccurrenceId,
-                                )
-                            },
-                            onRemoveEntry = { entryId ->
-                                onPlaylistMutation({ removeEntry(entryId) }) {}
-                            },
-                            onReorder = { entryIds ->
-                                onPlaylistMutation({
-                                    reorder(resolution.playlist.id, entryIds)
-                                }) {}
+                                    request.selectedOccurrenceId)
                             },
                             bottomContentPadding = bottomContentPadding,
-                            onScrollPositionChanged = onScrollPositionChanged,
                         )
+                    }
+                }
+                is LibraryRoute.PlaylistDetail -> {
+                    when (val resolution =
+                        sharedPlaylistDetailResolution(
+                            route.playlistId, playlistState)) {
+                        SharedPlaylistDetailResolution.AwaitConfirmation ->
+                            PlaylistRoutePlaceholder(
+                                state = playlistState,
+                                onRetry = onRefreshPlaylists,
+                            )
 
-                    is SharedPlaylistDetailResolution.ReturnToHub ->
-                        PlaylistDetailRouteResolutionEffect(
-                            route = route,
-                            state = playlistState,
-                            onRecoverStalePlaylistDetail =
-                                onRecoverStalePlaylistDetail,
-                        )
+                        is SharedPlaylistDetailResolution.Show ->
+                            PlaylistDetailRouteContent(
+                                playlist = resolution.playlist,
+                                entries =
+                                    playlistState.confirmedSnapshot.entries(
+                                        resolution.playlist.id),
+                                playableTracksById = playableTracksById,
+                                artworkLoader = artworkLoader,
+                                state = playlistState,
+                                destination = playlistDestination,
+                                appearanceSource = playlistAppearanceSource,
+                                dismissalPublisher = playlistDismissalPublisher,
+                                mutationFailedLabel =
+                                    stringResource(
+                                        Res.string.playlist_mutation_failed),
+                                onRetry = onRefreshPlaylists,
+                                onRename = { name, onSuccess ->
+                                    onPlaylistMutation(
+                                        {
+                                            rename(resolution.playlist.id, name)
+                                        },
+                                        onSuccess)
+                                },
+                                onDeleteMutation = { onOutcome ->
+                                    onPlaylistMutation(
+                                        { delete(resolution.playlist.id) },
+                                        { outcome ->
+                                            onOutcome(outcome)
+                                        },
+                                    )
+                                },
+                                onDisplayedPlaylistDeleteConfirmed =
+                                    onDisplayedPlaylistDeleteConfirmed,
+                                onOpenBrowser = {
+                                    onPlaylistStateAction(
+                                        PlaylistStateAction.OpenBrowser(
+                                            PlaylistBrowserState(
+                                                playlistId =
+                                                    resolution.playlist.id),
+                                        ),
+                                    )
+                                },
+                                onPlayEntry = { request ->
+                                    selectOccurrenceForPlayback(
+                                        playbackController,
+                                        request.occurrences,
+                                        request.selectedOccurrenceId,
+                                    )
+                                },
+                                onRemoveEntry = { entryId ->
+                                    onPlaylistMutation({
+                                        removeEntry(entryId)
+                                    }) {}
+                                },
+                                onReorder = { entryIds ->
+                                    onPlaylistMutation({
+                                        reorder(
+                                            resolution.playlist.id, entryIds)
+                                    }) {}
+                                },
+                                bottomContentPadding = bottomContentPadding,
+                                onScrollPositionChanged =
+                                    onScrollPositionChanged,
+                            )
+
+                        is SharedPlaylistDetailResolution.ReturnToHub ->
+                            PlaylistDetailRouteResolutionEffect(
+                                route = route,
+                                state = playlistState,
+                                onRecoverStalePlaylistDetail =
+                                    onRecoverStalePlaylistDetail,
+                            )
+                    }
+                }
+
+                LibraryRoute.Home -> homeContent(onOpenDetailRoute)
+
+                LibraryRoute.Settings,
+                is LibraryRoute.SettingsAbout,
+                is LibraryRoute.OpenSourceLibraries,
+                LibraryRoute.Search,
+                is LibraryRoute.Onboarding,
+                -> error("$route must be rendered through LibraryRouteScreen")
+
+                LibraryRoute.ClearLibraryDialog -> {
+                    LaunchedEffect(route) { onBack() }
+                    Box(modifier = Modifier.fillMaxSize())
                 }
             }
-
-            LibraryRoute.Home -> homeContent(onOpenDetailRoute)
-
-            LibraryRoute.Settings,
-            is LibraryRoute.SettingsAbout,
-            is LibraryRoute.OpenSourceLibraries,
-            LibraryRoute.Search,
-            is LibraryRoute.Onboarding,
-            -> error("$route must be rendered through LibraryRouteScreen")
-
-            LibraryRoute.ClearLibraryDialog -> {
-                LaunchedEffect(route) { onBack() }
-                Box(modifier = Modifier.fillMaxSize())
-            }
         }
-    }
 }
 
 /** The actual stale-route recovery seam used by [LibraryRouteContent]. */

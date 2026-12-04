@@ -340,7 +340,8 @@ internal constructor(
                 when (admission) {
                     is CarPlaySelectionAdmission.Rejected -> admission.result
                     is CarPlaySelectionAdmission.Ready ->
-                        when (val resolution = resolveSelection(admission.selection)) {
+                        when (val resolution =
+                            resolveSelection(admission.selection)) {
                             CarPlaySelectionResolution.StaleEntry ->
                                 CarPlayCommandResult.StaleEntry
                             CarPlaySelectionResolution.Unavailable ->
@@ -355,21 +356,27 @@ internal constructor(
                                             findEntry(currentCatalog, entryId)
                                         when {
                                             currentEntry == null ||
-                                                currentCatalog.selectionContexts[
-                                                    entryId] != admission.selection ->
+                                                currentCatalog
+                                                    .selectionContexts[
+                                                        entryId] !=
+                                                    admission.selection ->
                                                 CarPlayCommandResult.StaleEntry
                                             !currentEntry.isPlayable ->
                                                 CarPlayCommandResult.Unavailable
                                             else -> {
                                                 val before =
-                                                    playbackController.state.value
+                                                    playbackController.state
+                                                        .value
                                                 selectDynamicOccurrenceForPlayback(
                                                     playbackController,
                                                     resolution.occurrences,
-                                                    admission.selection.selectedOccurrenceId,
+                                                    admission.selection
+                                                        .selectedOccurrenceId,
                                                 )
-                                                if (playbackController.state.value == before) {
-                                                    CarPlayCommandResult.Unavailable
+                                                if (playbackController.state
+                                                    .value == before) {
+                                                    CarPlayCommandResult
+                                                        .Unavailable
                                                 } else {
                                                     CarPlayCommandResult.Applied
                                                 }
@@ -505,8 +512,7 @@ internal constructor(
             if (appliedRevision != null && libraryRevision < appliedRevision)
                 return@withLock
             if (libraryRevision != appliedRevision &&
-                lastProjectedSourceTrack?.artworkBytes == null
-            ) {
+                lastProjectedSourceTrack?.artworkBytes == null) {
                 lastProjectedSourceTrack = null
                 lastProjectedTrack = null
             }

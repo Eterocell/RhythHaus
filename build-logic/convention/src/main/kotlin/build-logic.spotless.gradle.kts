@@ -14,15 +14,20 @@ plugins {
 }
 
 val ktfmtVersion: String =
-    libs.findVersion("ktfmt").orElseThrow {
-        IllegalStateException("The 'ktfmt' version is missing from gradle/libs.versions.toml.")
-    }.requiredVersion
+    libs
+        .findVersion("ktfmt")
+        .orElseThrow {
+            IllegalStateException(
+                "The 'ktfmt' version is missing from gradle/libs.versions.toml.")
+        }
+        .requiredVersion
 
 val ktfmtOptions: KtfmtStep.KtfmtFormattingOptions.() -> Unit = {
     setMaxWidth(80)
     setBlockIndent(4)
     setContinuationIndent(4)
-    setTrailingCommaManagementStrategy(KtfmtStep.TrailingCommaManagementStrategy.NONE)
+    setTrailingCommaManagementStrategy(
+        KtfmtStep.TrailingCommaManagementStrategy.NONE)
 }
 
 allprojects {

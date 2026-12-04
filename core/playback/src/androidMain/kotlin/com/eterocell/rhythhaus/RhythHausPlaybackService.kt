@@ -156,7 +156,8 @@ public class RhythHausPlaybackService : MediaSessionService() {
                                     playback.isPlaying()
                                 focusLossVersion = explicitTransportVersion
                                 focusLossItemId = playback.currentItemIdentity()
-                                playback.pauseForSystem(retainFocusRequest = true)
+                                playback.pauseForSystem(
+                                    retainFocusRequest = true)
                             }
                             AudioManager.AUDIOFOCUS_LOSS -> {
                                 hasAudioFocus = false
@@ -312,7 +313,8 @@ public class RhythHausPlaybackService : MediaSessionService() {
                                             SessionResult
                                                 .RESULT_ERROR_BAD_VALUE))
                                 }
-                            // A user-initiated transport mutation must invalidate
+                            // A user-initiated transport mutation must
+                            // invalidate
                             // any pending automatic-resume fence: the pause it
                             // produces is indistinguishable from a system pause
                             // in the emitted status stream.

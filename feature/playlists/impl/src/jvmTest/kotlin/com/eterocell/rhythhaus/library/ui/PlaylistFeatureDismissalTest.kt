@@ -1270,7 +1270,8 @@ class PlaylistFeatureDismissalTest {
                         active.remove(registration)
                         registrations.remove(registration)
                         if (currentRegistration == registration) {
-                            currentRegistration = registrations.keys.lastOrNull()
+                            currentRegistration =
+                                registrations.keys.lastOrNull()
                             current = currentRegistration?.let {
                                 registrations[it]?.dismissal
                             }

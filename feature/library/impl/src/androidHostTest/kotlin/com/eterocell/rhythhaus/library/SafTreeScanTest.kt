@@ -305,11 +305,14 @@ class SafTreeScanTest {
         val root = directory("root", "Music")
         val reader =
             FakeSafTreeReader(
-                listings = mapOf(
-                    "root" to listOf(
-                        file("alpha", "alpha.mp3"), file("beta", "beta.flac"),
+                listings =
+                    mapOf(
+                        "root" to
+                            listOf(
+                                file("alpha", "alpha.mp3"),
+                                file("beta", "beta.flac"),
+                            ),
                     ),
-                ),
             )
 
         val candidate =
@@ -337,22 +340,35 @@ class SafTreeScanTest {
         val scanner =
             LibraryScanner(
                 repository = repository,
-                platformScanner = { safTreeScanEvents(it, reader, root, root.name) },
+                platformScanner = {
+                    safTreeScanEvents(it, reader, root, root.name)
+                },
                 metadataReader =
                     AudioMetadataReader(
-                        tagLibReader = object : TagLibReader {
-                            override fun readPath(path: String): TagReadResult =
-                                error("SAF metadata must use its URI descriptor")
+                        tagLibReader =
+                            object : TagLibReader {
+                                override fun readPath(
+                                    path: String
+                                ): TagReadResult =
+                                    error(
+                                        "SAF metadata must use its URI descriptor")
 
-                            override fun readFd(fd: Int, displayName: String): TagReadResult {
-                                assertEquals(42, fd)
-                                assertEquals(0, closes)
-                                return TagReadResult.Found(TagMetadata(title = "Tagged title"))
-                            }
+                                override fun readFd(
+                                    fd: Int,
+                                    displayName: String
+                                ): TagReadResult {
+                                    assertEquals(42, fd)
+                                    assertEquals(0, closes)
+                                    return TagReadResult.Found(
+                                        TagMetadata(title = "Tagged title"))
+                                }
 
-                            override fun readProperties(path: String): Map<String, String> =
-                                error("Tags already came from the descriptor")
-                        },
+                                override fun readProperties(
+                                    path: String
+                                ): Map<String, String> =
+                                    error(
+                                        "Tags already came from the descriptor")
+                            },
                         platformMetadataReader = { null },
                         uriDescriptorOpener = {
                             assertEquals(uri, it)

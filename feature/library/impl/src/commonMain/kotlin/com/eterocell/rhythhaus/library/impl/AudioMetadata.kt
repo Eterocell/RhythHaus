@@ -171,9 +171,7 @@ private fun TagMetadata.toAudioMetadata(): AudioMetadata {
 }
 
 private fun TagMetadata.artworkBytesOrNull(): ByteArray? =
-    artwork
-        ?.bytes
-        ?.takeIf { it.isNotEmpty() && it.size <= MAX_ARTWORK_BYTES }
+    artwork?.bytes?.takeIf { it.isNotEmpty() && it.size <= MAX_ARTWORK_BYTES }
 
 private fun TagMetadata.artworkMimeTypeOrNull(
     artworkBytes: ByteArray?
@@ -186,8 +184,7 @@ private fun AudioMetadata?.mergeMissing(
     if (fallback == null) return this
     val mergedArtworkBytes = artworkBytes ?: fallback.artworkBytes
     val mergedArtworkMimeType =
-        if (artworkBytes == null) fallback.artworkMimeType
-        else artworkMimeType
+        if (artworkBytes == null) fallback.artworkMimeType else artworkMimeType
     return copy(
         title = title ?: fallback.title,
         artist = artist ?: fallback.artist,

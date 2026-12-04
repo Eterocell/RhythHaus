@@ -17,13 +17,15 @@ actual fun createPlatformPlaybackEngine(): PlatformPlaybackEngine =
  * The delegate is typed as [IOSPlaybackEngine] and delegated through
  * [CrossfadePlaybackEngine] and [PlaybackOutputStatusProvider] so wrapping the
  * engine does not hide the capabilities the shared controller and the
- * output-status host rely on. Without this, `engine as? CrossfadePlaybackEngine`
- * and `engine as? PlaybackOutputStatusProvider` would silently return null in
- * the production graph, disabling crossfade, gapless, and route status.
+ * output-status host rely on. Without this, `engine as?
+ * CrossfadePlaybackEngine` and `engine as? PlaybackOutputStatusProvider` would
+ * silently return null in the production graph, disabling crossfade, gapless,
+ * and route status.
  */
 private class IOSPolicyEngine(
     private val delegate: IOSPlaybackEngine,
-) : CrossfadePlaybackEngine by delegate,
+) :
+    CrossfadePlaybackEngine by delegate,
     PlaybackOutputStatusProvider by delegate,
     AutomaticResumePolicyTarget {
     override fun setAutomaticResumeAllowed(allowed: Boolean) {

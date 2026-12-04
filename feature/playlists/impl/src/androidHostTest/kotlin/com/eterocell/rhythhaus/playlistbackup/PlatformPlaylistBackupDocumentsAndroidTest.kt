@@ -231,8 +231,8 @@ class PlatformPlaylistBackupDocumentsAndroidTest {
 
     /**
      * A late callback for a save that a newer save replaced must not consume
-     * the newer payload (a fresh coordinator after activity recreation holds
-     * no token of its own, so only the token check can tell them apart).
+     * the newer payload (a fresh coordinator after activity recreation holds no
+     * token of its own, so only the token check can tell them apart).
      */
     @Test
     fun staleSaveCallbackCannotConsumeNewerPayload() {
@@ -246,7 +246,9 @@ class PlatformPlaylistBackupDocumentsAndroidTest {
             AndroidPlaylistBackupDocumentCoordinator(secondResults::add) {}
         second.launchSave(byteArrayOf(2, 2)) {}
 
-        first.completeSave("uri") { _, _ -> error("stale callback must not write") }
+        first.completeSave("uri") { _, _ ->
+            error("stale callback must not write")
+        }
 
         assertTrue(firstResults.isEmpty())
         assertEquals(true, second.hasPendingSavePayload)

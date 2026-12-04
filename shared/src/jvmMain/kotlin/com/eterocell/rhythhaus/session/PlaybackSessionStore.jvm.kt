@@ -26,9 +26,13 @@ internal class JvmPlaybackSessionStoreFactory(
             )
             .also { file ->
                 val parent = file.parentFile
-                check(parent == null || parent.isDirectory || parent.mkdirs() || parent.isDirectory) {
-                    "Could not create preferences directory: $parent"
-                }
+                check(
+                    parent == null ||
+                        parent.isDirectory ||
+                        parent.mkdirs() ||
+                        parent.isDirectory) {
+                        "Could not create preferences directory: $parent"
+                    }
             }
 
     private val legacyDataStore by lazy {

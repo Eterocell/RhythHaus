@@ -53,16 +53,19 @@ internal object PlaylistBackupCodec {
                         )
                     val checksumField = "\"checksumCrc32\":\""
                     val checksumFieldIndex = text.lastIndexOf(checksumField)
-                    val checksumFieldStart = checksumFieldIndex + checksumField.length
+                    val checksumFieldStart =
+                        checksumFieldIndex + checksumField.length
                     if (checksumFieldIndex < 0 ||
                         checksumFieldStart + checksum.length > text.length ||
-                        !text.regionMatches(0, canonical, 0, checksumFieldStart) ||
+                        !text.regionMatches(
+                            0, canonical, 0, checksumFieldStart) ||
                         !text.regionMatches(
                             checksumFieldStart + checksum.length,
                             canonical,
                             checksumFieldStart + checksum.length,
                             text.length - checksumFieldStart - checksum.length,
-                        ) || text.length != canonical.length) {
+                        ) ||
+                        text.length != canonical.length) {
                         invalid(
                             PlaylistBackupValidationError.NON_CANONICAL_JSON)
                     } else {

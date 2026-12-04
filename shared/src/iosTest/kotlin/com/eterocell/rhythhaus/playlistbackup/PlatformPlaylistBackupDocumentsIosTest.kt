@@ -17,9 +17,11 @@ class PlatformPlaylistBackupDocumentsIosTest {
     @Test
     fun documentByteBridgeCopiesEmptyAndBinaryPayloads() {
         val bridge = IOSPlaylistBackupDocumentBytes
-        assertContentEquals(byteArrayOf(), bridge.fromData(bridge.toData(byteArrayOf())))
+        assertContentEquals(
+            byteArrayOf(), bridge.fromData(bridge.toData(byteArrayOf())))
 
-        val expected = ByteArray(65_536) { index -> (index xor (index ushr 8)).toByte() }
+        val expected =
+            ByteArray(65_536) { index -> (index xor (index ushr 8)).toByte() }
         val source = expected.copyOf()
         val data = bridge.toData(source)
         source.fill(0)
@@ -122,7 +124,8 @@ class PlatformPlaylistBackupDocumentsIosTest {
                     IOSPlaylistBackupDocumentStatus.SUCCESS, bytes, null),
             )
         assertContentEquals(
-            byteArrayOf(1, 2, 3), success.bytes,
+            byteArrayOf(1, 2, 3),
+            success.bytes,
             "decoded bytes must be carried through unchanged",
         )
         assertEquals(
@@ -170,17 +173,22 @@ class PlatformPlaylistBackupDocumentsIosTest {
                     maxBytes: Int,
                     completion: IOSPlaylistBackupDocumentCompletion,
                 ) {
-                    completion.complete(IOSPlaylistBackupDocumentStatus.SUCCESS, bytes, null)
+                    completion.complete(
+                        IOSPlaylistBackupDocumentStatus.SUCCESS, bytes, null)
                 }
             }
         var result: PlaylistBackupDocumentOpenResult? = null
         val launcher = iosPlaylistBackupDocumentLauncher({}, { result = it })
 
         launcher.open()
-        assertSame(bytes, assertIs<PlaylistBackupDocumentOpenResult.Success>(result).bytes)
+        assertSame(
+            bytes,
+            assertIs<PlaylistBackupDocumentOpenResult.Success>(result).bytes)
         bytes = ByteArray(PlaylistBackupMaxBytes + 1)
         launcher.open()
-        assertEquals(PlaylistBackupDocumentOpenResult.TooLarge(PlaylistBackupMaxBytes), result)
+        assertEquals(
+            PlaylistBackupDocumentOpenResult.TooLarge(PlaylistBackupMaxBytes),
+            result)
     }
 
     @Test
@@ -251,8 +259,7 @@ private class RecordingIosDocumentProvider :
         this.fileName = fileName
         this.format = format
         this.savedBytes = bytes.copyOf()
-        completion.complete(
-            IOSPlaylistBackupDocumentStatus.SUCCESS, null, null)
+        completion.complete(IOSPlaylistBackupDocumentStatus.SUCCESS, null, null)
     }
 
     override fun openDocumentWithFormats(
