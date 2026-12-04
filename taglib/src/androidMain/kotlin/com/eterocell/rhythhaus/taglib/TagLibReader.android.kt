@@ -4,34 +4,38 @@ actual fun createTagLibReader(): TagLibReader = AndroidNativeTagLibReader()
 
 private class AndroidNativeTagLibReader : TagLibReader {
     override fun readPath(path: String): TagReadResult =
-        try {
-            NativeTagLibBridge().readPathNative(path).toTagReadResult()
-        } catch (error: NativeTagLibUnavailableException) {
-            TagReadResult.Unsupported(
-                error.message ?: ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE)
-        } catch (error: UnsatisfiedLinkError) {
-            TagReadResult.Unsupported(
-                "$ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE (${error.message ?: "unknown linker error"})")
-        }
+        nativeRead { readPathNative(path) }
 
     override fun readFd(fd: Int, displayName: String): TagReadResult =
-        try {
-            NativeTagLibBridge().readFdNative(fd, displayName).toTagReadResult()
-        } catch (error: NativeTagLibUnavailableException) {
-            TagReadResult.Unsupported(
-                error.message ?: ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE)
-        } catch (error: UnsatisfiedLinkError) {
-            TagReadResult.Unsupported(
-                "$ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE (${error.message ?: "unknown linker error"})")
-        }
+        nativeRead { readFdNative(fd, displayName) }
 
     override fun readProperties(path: String): Map<String, String> =
         try {
-            NativeTagLibBridge().readPropertiesNative(path).orEmpty()
+            nativeBridge().readPropertiesNative(path).orEmpty()
         } catch (error: NativeTagLibUnavailableException) {
             emptyMap()
         } catch (error: UnsatisfiedLinkError) {
             emptyMap()
+        } catch (error: Exception) {
+            emptyMap()
+        }
+
+    // System.loadLibrary can also throw SecurityException and the JNI glue can
+    // raise any RuntimeException; neither may escape the TagLibReader contract.
+    private inline fun nativeRead(
+        call: NativeTagLibBridge.() -> NativeTagLibReadResult
+    ): TagReadResult =
+        try {
+            nativeBridge().call().toTagReadResult()
+        } catch (error: NativeTagLibUnavailableException) {
+            TagReadResult.Unsupported(
+                error.message ?: ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE)
+        } catch (error: UnsatisfiedLinkError) {
+            TagReadResult.Unsupported(
+                "$ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE (${error.message ?: "unknown linker error"})")
+        } catch (error: Exception) {
+            TagReadResult.Failed(
+                "Native TagLib reader failed: ${error.message ?: error::class.simpleName}")
         }
 }
 
@@ -49,6 +53,14 @@ private class NativeTagLibBridge {
 
     external fun readPropertiesNative(path: String): Map<String, String>?
 }
+
+// Loaded once per process: re-creating the bridge per call re-ran the library
+// lookup for every file.
+private val sharedNativeTagLibBridge: NativeTagLibBridge by lazy {
+    NativeTagLibBridge()
+}
+
+private fun nativeBridge(): NativeTagLibBridge = sharedNativeTagLibBridge
 
 internal data class NativeTagLibReadResult(
     val status: Int,
@@ -135,7 +147,7 @@ internal data class NativeTagLibReadResult(
     }
 }
 
-private object NativeTagLibLibrary {
+internal object NativeTagLibLibrary {
     private var loaded = false
 
     @Synchronized
@@ -152,7 +164,7 @@ private object NativeTagLibLibrary {
     }
 }
 
-private const val ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE =
+internal const val ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE =
     "Native TagLib Android binding is scaffolded, but no Android TagLib source/prebuilt library is packaged yet; " +
         "add the Android TagLib build or ABI prebuilts before enabling metadata reads"
 

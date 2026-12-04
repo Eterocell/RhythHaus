@@ -2,8 +2,8 @@ package com.eterocell.rhythhaus.taglib
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertSame
-import kotlin.test.assertTrue
 
 class RhythHausTagLibTest {
     @Test
@@ -29,25 +29,59 @@ class RhythHausTagLibTest {
     }
 
     @Test
-    fun unsupportedPathResultIsPublicModel() {
-        val result: TagReadResult =
-            TagReadResult.Unsupported("Native TagLib reader is not linked yet")
+    fun defaultReadFdIsUnsupportedThroughTheReaderContract() {
+        // Exercises the production default in TagLibReader rather than a
+        // hand-built result literal.
+        val reader = PlainReader()
 
-        assertTrue(result is TagReadResult.Unsupported)
-        assertEquals("Native TagLib reader is not linked yet", result.reason)
+        val result = assertIs<TagReadResult.Unsupported>(reader.readFd(7, "track.mp3"))
+
+        assertEquals(
+            "Native TagLib reader does not support file descriptors",
+            result.reason,
+        )
+    }
+
+    @Test
+    fun readFdAndReadPropertiesDelegateToTheReader() {
+        val expected = TagReadResult.Unsupported("no descriptors here")
+        val reader = RecordingReader(expected)
+
+        assertSame(expected, RhythHausTagLib.readFd(3, "track.flac", reader))
+        assertEquals(3, reader.fileDescriptors.single())
+        assertEquals("track.flac", reader.displayNames.single())
+        assertEquals(mapOf("TITLE" to "Maple Garden"), RhythHausTagLib.readProperties("/music/a.flac", reader))
+        assertEquals(listOf("/music/a.flac"), reader.paths)
     }
 
     private class RecordingReader(
         private val result: TagReadResult,
     ) : TagLibReader {
         val paths = mutableListOf<String>()
+        val fileDescriptors = mutableListOf<Int>()
+        val displayNames = mutableListOf<String>()
 
         override fun readPath(path: String): TagReadResult {
             paths += path
             return result
         }
 
-        override fun readProperties(path: String): Map<String, String> =
-            emptyMap()
+        override fun readFd(fd: Int, displayName: String): TagReadResult {
+            fileDescriptors += fd
+            displayNames += displayName
+            return result
+        }
+
+        override fun readProperties(path: String): Map<String, String> {
+            paths += path
+            return mapOf("TITLE" to "Maple Garden")
+        }
+    }
+
+    private class PlainReader : TagLibReader {
+        override fun readPath(path: String): TagReadResult =
+            TagReadResult.Unsupported("unused")
+
+        override fun readProperties(path: String): Map<String, String> = emptyMap()
     }
 }

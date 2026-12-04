@@ -242,11 +242,124 @@ void verify_mp3_path_and_fd(const ReplayGainValues& primary, const ReplayGainVal
     verify_fixture_path_and_fd(mp3_fixture(primary, secondary), ".mp3", "song.mp3", expected, 44100, 3);
 }
 
+
+void require_artwork_consistent(const RhTagLibMetadata& metadata) {
+    // The native contract that JNI and Kotlin/Native rely on: a positive size
+    // always has a buffer, and a buffer always has a positive size.
+    const bool has_buffer = metadata.artwork_data != nullptr;
+    const bool has_size = metadata.artwork_size > 0;
+    require(has_buffer == has_size, "artwork buffer and size disagree");
+}
+
+void write_meta_delete(RhTagLibWriteMeta& meta) {
+    rh_taglib_free_write_meta(&meta);
+}
+
+RhTagLibWriteMeta meta_with_strings(const char* album_artist, int track, int track_total,
+                                    int disc_number, int disc_total) {
+    RhTagLibWriteMeta meta{};
+    meta.album_artist = strdup(album_artist);
+    meta.track = track;
+    meta.track_total = track_total;
+    meta.disc_number = disc_number;
+    meta.disc_total = disc_total;
+    return meta;
+}
+
+void verify_album_artist_and_totals_are_replaced(const Bytes& original, const char* suffix,
+                                                const char* display_name) {
+    Fixture fixture(original, suffix);
+    {
+        RhTagLibWriteMeta meta = meta_with_strings("First Artist", 3, 9, 1, 2);
+        char* error = nullptr;
+        const int status = rh_taglib_write_path(fixture.path.c_str(), &meta, &error);
+        std::free(error);
+        write_meta_delete(meta);
+        require(status == 0, "Initial album artist/totals write failed");
+    }
+    {
+        // Second write must replace the stored values, not append a new frame
+        // and leave the previous one as the first (readable) frame.
+        RhTagLibWriteMeta meta = meta_with_strings("Second Artist", 4, 12, 2, 3);
+        char* error = nullptr;
+        const int status = rh_taglib_write_path(fixture.path.c_str(), &meta, &error);
+        std::free(error);
+        write_meta_delete(meta);
+        require(status == 0, "Second album artist/totals write failed");
+    }
+
+    const OwnedResult result(rh_taglib_read_path(fixture.path.c_str()));
+    require(result.value.status == 0, "Rewritten file could not be read back");
+    require(equals(result.value.metadata.album_artist, "Second Artist"),
+            "Album artist was not replaced by the second write");
+    require(result.value.metadata.track == 4, "Track number was not replaced");
+    require(result.value.metadata.track_total == 12, "Track total was not persisted");
+    require(result.value.metadata.disc_number == 2, "Disc number was not replaced");
+    require(result.value.metadata.disc_total == 3, "Disc total was not persisted");
+    require_artwork_consistent(result.value.metadata);
+}
+
+void verify_tagless_mpeg_write_persists(const char* fixture_path) {
+    // A bare MPEG stream has no ID3v2 tag; TagUnion setters silently no-op in
+    // that case, so the write path must create the tag before saving.
+    const auto audio = read_bytes(fixture_path);
+    Fixture fixture(audio, ".mp3");
+
+    RhTagLibWriteMeta meta{};
+    meta.title = strdup("Tagless Title");
+    meta.artist = strdup("Tagless Artist");
+    char* error = nullptr;
+    const int status = rh_taglib_write_path(fixture.path.c_str(), &meta, &error);
+    std::free(error);
+    write_meta_delete(meta);
+    require(status == 0, "Tagless MPEG write did not report success");
+
+    const OwnedResult result(rh_taglib_read_path(fixture.path.c_str()));
+    require(result.value.status == 0, "Tagless MPEG write produced an unreadable file");
+    require(equals(result.value.metadata.title, "Tagless Title"),
+            "Tagless MPEG write lost the title");
+    require(equals(result.value.metadata.artist, "Tagless Artist"),
+            "Tagless MPEG write lost the artist");
+}
+
+void verify_properties_round_trip(const Bytes& original, const char* suffix) {
+    const Fixture fixture(original, suffix);
+    RhTagLibProperties props = rh_taglib_read_properties(fixture.path.c_str());
+    require(props.status == 0, "Property read failed for a playable fixture");
+    require(props.property_count >= 0, "Property count is negative");
+    if (props.property_count > 0) {
+        require(props.keys != nullptr && props.values != nullptr,
+                "Property arrays missing for a positive count");
+        for (int i = 0; i < props.property_count; ++i) {
+            require(props.keys[i] != nullptr, "Property key is null");
+            require(props.values[i] != nullptr, "Property value is null");
+        }
+    }
+    rh_taglib_free_properties(props);
+}
+
+void verify_artwork_invariant(const Bytes& original, const char* suffix) {
+    const Fixture fixture(original, suffix);
+    const OwnedResult result(rh_taglib_read_path(fixture.path.c_str()));
+    require(result.value.status == 0, "Artwork fixture could not be read");
+    require_artwork_consistent(result.value.metadata);
+}
+
 } // namespace
 
 int main() {
     try {
         verify_path_and_fd({nullptr, nullptr, nullptr, nullptr});
+        verify_album_artist_and_totals_are_replaced(mp3_fixture({nullptr, nullptr, nullptr, nullptr},
+                                                                {nullptr, nullptr, nullptr, nullptr}),
+                                                    ".mp3", "song.mp3");
+        verify_properties_round_trip(wav_fixture({nullptr, nullptr, nullptr, nullptr}), ".wav");
+        verify_properties_round_trip(mp3_fixture({nullptr, nullptr, nullptr, nullptr},
+                                                {nullptr, nullptr, nullptr, nullptr}), ".mp3");
+        verify_artwork_invariant(wav_fixture({nullptr, nullptr, nullptr, nullptr}), ".wav");
+        verify_artwork_invariant(mp3_fixture({nullptr, nullptr, nullptr, nullptr},
+                                            {nullptr, nullptr, nullptr, nullptr}), ".mp3");
+        verify_tagless_mpeg_write_persists(RH_TAGLIB_TEST_MP3_FIXTURE);
         verify_path_and_fd({"-6.00 dB", "1.2", "-4.00 dB", "1.1"});
         verify_path_and_fd({"-6 dB", "2", "NaN dB", "junk"});
         verify_mp3_path_and_fd(
@@ -264,7 +377,7 @@ int main() {
             {"-6.00 dB", "1.2", "-4.00 dB", "1.1"},
             {"-3.00 dB", "0.9", "-2.00 dB", "0.8"}
         );
-        std::cout << "Native WAV/MP3 path/FD ReplayGain regressions passed; media bytes unchanged\n";
+        std::cout << "Native WAV/MP3 path/FD ReplayGain, write-integrity and property regressions passed\n";
         return EXIT_SUCCESS;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

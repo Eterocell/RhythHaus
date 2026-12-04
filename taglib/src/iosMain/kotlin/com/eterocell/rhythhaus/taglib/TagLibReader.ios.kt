@@ -2,6 +2,7 @@ package com.eterocell.rhythhaus.taglib
 
 import com.eterocell.rhythhaus.taglib.cinterop.rh_taglib_free_result
 import com.eterocell.rhythhaus.taglib.cinterop.rh_taglib_read_path
+import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.toKString
@@ -13,8 +14,12 @@ actual fun createTagLibReader(): TagLibReader = IosNativeTagLibReader()
 @OptIn(ExperimentalForeignApi::class)
 private class IosNativeTagLibReader : TagLibReader {
     override fun readPath(path: String): TagReadResult {
-        val result = rh_taglib_read_path(path)
+        // The native call must sit inside the try: any failure after the C side
+        // allocated its strings has to reach the finally that frees the result.
+        var pending: CValue<com.eterocell.rhythhaus.taglib.cinterop.RhTagLibResult>? = null
         return try {
+            val result = rh_taglib_read_path(path)
+            pending = result
             val status = result.useContents { status }
             when (status) {
                 STATUS_FOUND ->
@@ -79,10 +84,12 @@ private class IosNativeTagLibReader : TagLibReader {
                         "Native TagLib reader returned unknown status: $status")
             }
         } finally {
-            rh_taglib_free_result(result)
+            pending?.let { rh_taglib_free_result(it) }
         }
     }
 
+    // iOS still exposes no property-map bridge; document the gap rather than
+    // implying an empty result means "this file has no properties".
     override fun readProperties(path: String): Map<String, String> = emptyMap()
 }
 
@@ -90,6 +97,8 @@ private class IosNativeTagLibReader : TagLibReader {
 private fun iosArtwork(
     metadata: com.eterocell.rhythhaus.taglib.cinterop.RhTagLibMetadata
 ): EmbeddedArtwork? {
+    // The native bridge only reports a positive size when the buffer was
+    // actually allocated, so this pair is consistent by construction.
     val size = metadata.artwork_size
     if (size <= 0) return null
     val data = metadata.artwork_data ?: return null

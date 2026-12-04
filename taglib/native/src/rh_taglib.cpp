@@ -86,6 +86,51 @@ char* rh_replay_gain_property(const TagLib::PropertyMap& properties, const TagLi
     return rh_taglib_duplicate_tag_string(property->second.front());
 }
 
+// FLAC::File::tag() returns a TagUnion, not the XiphComment that stores
+// ALBUMARTIST/TRACKNUMBER, so a plain dynamic_cast from tag() never matches.
+// Resolve the comment through the format-specific accessor instead.
+TagLib::Ogg::XiphComment* rh_xiph_comment(TagLib::File* file, bool create) {
+    if (file == nullptr) {
+        return nullptr;
+    }
+    if (auto* flac_file = dynamic_cast<TagLib::FLAC::File*>(file)) {
+        return flac_file->xiphComment(create);
+    }
+    if (auto* vorbis_file = dynamic_cast<TagLib::Vorbis::File*>(file)) {
+        return vorbis_file->tag();
+    }
+    if (auto* opus_file = dynamic_cast<TagLib::Ogg::Opus::File*>(file)) {
+        return opus_file->tag();
+    }
+    if (auto* speex_file = dynamic_cast<TagLib::Ogg::Speex::File*>(file)) {
+        return speex_file->tag();
+    }
+    if (auto* ogg_flac_file = dynamic_cast<TagLib::Ogg::FLAC::File*>(file)) {
+        return ogg_flac_file->tag();
+    }
+    return dynamic_cast<TagLib::Ogg::XiphComment*>(file->tag());
+}
+
+// Attaches a copy of the artwork payload only when the allocation succeeded, so
+// artwork_size > 0 always implies artwork_data != nullptr for every consumer
+// (JNI NewByteArray, Kotlin/Native readBytes).
+void rh_set_artwork(RhTagLibMetadata& metadata, const TagLib::ByteVector& bytes,
+                    const TagLib::String& mime_type) {
+    metadata.artwork_size = 0;
+    metadata.artwork_data = nullptr;
+    if (bytes.isEmpty()) {
+        return;
+    }
+    auto* data = static_cast<unsigned char*>(std::malloc(bytes.size()));
+    if (data == nullptr) {
+        return;
+    }
+    std::memcpy(data, bytes.data(), bytes.size());
+    metadata.artwork_data = data;
+    metadata.artwork_size = bytes.size();
+    metadata.artwork_mime_type = rh_taglib_duplicate(mime_type.to8Bit(true).c_str());
+}
+
 void rh_extract_replay_gain(RhTagLibMetadata& metadata, TagLib::FileRef& file) {
     static const TagLib::String track_gain_key("REPLAYGAIN_TRACK_GAIN");
     static const TagLib::String track_peak_key("REPLAYGAIN_TRACK_PEAK");
@@ -136,7 +181,9 @@ void rh_extract_album_artist(RhTagLibMetadata& metadata, TagLib::FileRef& fileRe
         if (auto* apeTag = apeFile->APETag()) {
             const auto& items = apeTag->itemListMap();
             for (const auto& [key, item] : items) {
-                if (key == "Album Artist" || key == "ALBUM ARTIST" || key == "ALBUMARTIST") {
+                // APE stores every key upper-cased, so compare case-insensitively.
+                const auto upper_key = key.upper();
+                if (upper_key == "ALBUM ARTIST" || upper_key == "ALBUMARTIST") {
                     metadata.album_artist = rh_taglib_duplicate(item.toString().to8Bit(true).c_str());
                     break;
                 }
@@ -144,20 +191,7 @@ void rh_extract_album_artist(RhTagLibMetadata& metadata, TagLib::FileRef& fileRe
         }
         return;
     }
-    auto* xiphComment = dynamic_cast<TagLib::Ogg::XiphComment*>(fileRef.file()->tag());
-    if (xiphComment == nullptr) {
-        if (auto* flacFile = dynamic_cast<TagLib::FLAC::File*>(fileRef.file())) {
-            xiphComment = dynamic_cast<TagLib::Ogg::XiphComment*>(flacFile->tag());
-        } else if (auto* oggFlacFile = dynamic_cast<TagLib::Ogg::FLAC::File*>(fileRef.file())) {
-            xiphComment = dynamic_cast<TagLib::Ogg::XiphComment*>(oggFlacFile->tag());
-        } else if (auto* vorbisFile = dynamic_cast<TagLib::Vorbis::File*>(fileRef.file())) {
-            xiphComment = dynamic_cast<TagLib::Ogg::XiphComment*>(vorbisFile->tag());
-        } else if (auto* opusFile = dynamic_cast<TagLib::Ogg::Opus::File*>(fileRef.file())) {
-            xiphComment = dynamic_cast<TagLib::Ogg::XiphComment*>(opusFile->tag());
-        } else if (auto* speexFile = dynamic_cast<TagLib::Ogg::Speex::File*>(fileRef.file())) {
-            xiphComment = dynamic_cast<TagLib::Ogg::XiphComment*>(speexFile->tag());
-        }
-    }
+    auto* xiphComment = rh_xiph_comment(fileRef.file(), false);
     if (xiphComment != nullptr) {
         const auto& fieldList = xiphComment->fieldListMap()["ALBUMARTIST"];
         if (!fieldList.isEmpty()) {
@@ -181,8 +215,9 @@ void rh_extract_disc_track_totals(RhTagLibMetadata& metadata, TagLib::FileRef& f
         if (auto* id3v2Tag = mpegFile->ID3v2Tag()) {
             const auto& trckFrame = id3v2Tag->frameList("TRCK");
             if (!trckFrame.isEmpty()) {
-                metadata.track = trckFrame.front()->toString().split('/').front().toInt();
-                const auto parts = trckFrame.front()->toString().split('/');
+                const auto value = trckFrame.front()->toString();
+                const auto parts = value.split('/');
+                metadata.track = parts.front().toInt();
                 if (parts.size() > 1) {
                     metadata.track_total = parts.back().toInt();
                 }
@@ -201,13 +236,14 @@ void rh_extract_disc_track_totals(RhTagLibMetadata& metadata, TagLib::FileRef& f
     if (auto* apeFile = dynamic_cast<TagLib::APE::File*>(fileRef.file())) {
         if (auto* apeTag = apeFile->APETag()) {
             for (const auto& [key, item] : apeTag->itemListMap()) {
-                if (key == "TRACK" && metadata.track_total == 0) {
+                const auto upper_key = key.upper();
+                if (upper_key == "TRACK" && metadata.track_total == 0) {
                     const auto parts = item.toString().split('/');
                     if (parts.size() > 1) {
                         metadata.track_total = parts.back().toInt();
                     }
                 }
-                if (key == "DISC" && metadata.disc_number == 0) {
+                if (upper_key == "DISC" && metadata.disc_number == 0) {
                     const auto parts = item.toString().split('/');
                     metadata.disc_number = parts.front().toInt();
                     if (parts.size() > 1) {
@@ -218,14 +254,7 @@ void rh_extract_disc_track_totals(RhTagLibMetadata& metadata, TagLib::FileRef& f
         }
         return;
     }
-    auto* xiphComment = dynamic_cast<TagLib::Ogg::XiphComment*>(fileRef.file()->tag());
-    if (xiphComment == nullptr) {
-        if (auto* flacFile = dynamic_cast<TagLib::FLAC::File*>(fileRef.file())) {
-            xiphComment = dynamic_cast<TagLib::Ogg::XiphComment*>(flacFile->tag());
-        } else if (auto* oggFlacFile = dynamic_cast<TagLib::Ogg::FLAC::File*>(fileRef.file())) {
-            xiphComment = dynamic_cast<TagLib::Ogg::XiphComment*>(oggFlacFile->tag());
-        }
-    }
+    auto* xiphComment = rh_xiph_comment(fileRef.file(), false);
     if (xiphComment != nullptr) {
         const auto& trackField = xiphComment->fieldListMap()["TRACKNUMBER"];
         if (!trackField.isEmpty()) {
@@ -267,38 +296,28 @@ void rh_extract_artwork(RhTagLibMetadata& metadata, TagLib::FileRef& fileRef) {
             if (!frameList.isEmpty()) {
                 auto* apic = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame*>(frameList.front());
                 if (apic) {
-                    const auto bytes = apic->picture();
-                    metadata.artwork_size = bytes.size();
-                    metadata.artwork_data = static_cast<unsigned char*>(std::malloc(bytes.size()));
-                    if (metadata.artwork_data) std::memcpy(metadata.artwork_data, bytes.data(), bytes.size());
-                    metadata.artwork_mime_type = rh_taglib_duplicate(apic->mimeType().to8Bit(true).c_str());
+                    rh_set_artwork(metadata, apic->picture(), apic->mimeType());
                     return;
                 }
             }
         }
         return;
     }
-    TagLib::FLAC::File* flacFile = dynamic_cast<TagLib::FLAC::File*>(fileRef.file());
-    if (!flacFile) flacFile = dynamic_cast<TagLib::FLAC::File*>(dynamic_cast<TagLib::Ogg::FLAC::File*>(fileRef.file()));
-    if (flacFile && !flacFile->pictureList().isEmpty()) {
-        const auto* pic = flacFile->pictureList().front();
-        const auto bytes = pic->data();
-        metadata.artwork_size = bytes.size();
-        metadata.artwork_data = static_cast<unsigned char*>(std::malloc(bytes.size()));
-        if (metadata.artwork_data) std::memcpy(metadata.artwork_data, bytes.data(), bytes.size());
-        metadata.artwork_mime_type = rh_taglib_duplicate(pic->mimeType().to8Bit(true).c_str());
-        return;
+    if (auto* flacFile = dynamic_cast<TagLib::FLAC::File*>(fileRef.file())) {
+        // Ogg::FLAC::File is a different type and has no picture list, so only
+        // the native FLAC file exposes embedded pictures.
+        if (!flacFile->pictureList().isEmpty()) {
+            const auto* pic = flacFile->pictureList().front();
+            rh_set_artwork(metadata, pic->data(), pic->mimeType());
+            return;
+        }
     }
     if (auto* mp4File = dynamic_cast<TagLib::MP4::File*>(fileRef.file())) {
         auto* mp4Tag = dynamic_cast<TagLib::MP4::Tag*>(mp4File->tag());
         if (mp4Tag && mp4Tag->contains("covr")) {
             const auto& coverList = mp4Tag->item("covr").toCoverArtList();
             if (!coverList.isEmpty()) {
-                const auto bytes = coverList.front().data();
-                metadata.artwork_size = bytes.size();
-                metadata.artwork_data = static_cast<unsigned char*>(std::malloc(bytes.size()));
-                if (metadata.artwork_data) std::memcpy(metadata.artwork_data, bytes.data(), bytes.size());
-                metadata.artwork_mime_type = rh_taglib_duplicate("image/jpeg");
+                rh_set_artwork(metadata, coverList.front().data(), "image/jpeg");
             }
         }
     }
@@ -315,54 +334,84 @@ void rh_set_tag_string(TagLib::Tag* tag, const char* value,
     }
 }
 
+// TagUnion setters only reach tags that already exist, so a file whose
+// format-specific tag was stripped would report success without persisting
+// anything. Create the writable tag up front for formats where it can be
+// absent (MP4::File always owns a Tag).
+void rh_ensure_writable_tag(TagLib::FileRef& file) {
+    auto* target = file.file();
+    if (target == nullptr) {
+        return;
+    }
+    if (auto* mpeg_file = dynamic_cast<TagLib::MPEG::File*>(target)) {
+        mpeg_file->ID3v2Tag(true);
+    } else if (auto* ape_file = dynamic_cast<TagLib::APE::File*>(target)) {
+        ape_file->APETag(true);
+    }
+}
+
+// Replaces every existing frame with \a frame_id by one frame holding \a value.
+// Appending without removing left a duplicate (empty) frame per write, and the
+// value was then applied to the oldest frame, so reads returned stale text.
+void rh_set_text_frame(TagLib::ID3v2::Tag* tag, const char* frame_id,
+                       const TagLib::String& value) {
+    const auto existing = tag->frameList(frame_id);
+    for (auto* frame : existing) {
+        tag->removeFrame(frame);
+    }
+    auto* frame =
+        new TagLib::ID3v2::TextIdentificationFrame(frame_id, TagLib::String::UTF8);
+    frame->setText(value);
+    tag->addFrame(frame);
+}
+
 void rh_write_album_artist(TagLib::FileRef& file, const char* value) {
     if (value == nullptr || value[0] == '\0') return;
     const auto str = TagLib::String(value, TagLib::String::UTF8);
 
     if (auto* mpegFile = dynamic_cast<TagLib::MPEG::File*>(file.file())) {
-        if (auto* id3v2Tag = mpegFile->ID3v2Tag()) {
-            id3v2Tag->addFrame(new TagLib::ID3v2::TextIdentificationFrame("TPE2", TagLib::String::Latin1));
-            id3v2Tag->frameList("TPE2").front()->setText(str);
+        if (auto* id3v2Tag = mpegFile->ID3v2Tag(true)) {
+            rh_set_text_frame(id3v2Tag, "TPE2", str);
         }
         return;
     }
-    auto* xiphComment = dynamic_cast<TagLib::Ogg::XiphComment*>(file.file()->tag());
-    if (xiphComment != nullptr) {
+    if (auto* xiphComment = rh_xiph_comment(file.file(), true)) {
         xiphComment->addField("ALBUMARTIST", str, true);
         return;
     }
     if (auto* mp4File = dynamic_cast<TagLib::MP4::File*>(file.file())) {
-        mp4File->tag()->setItem("aART", TagLib::StringList(str));
+        if (auto* mp4Tag = mp4File->tag()) {
+            mp4Tag->setItem("aART", TagLib::StringList(str));
+        }
         return;
     }
     if (auto* apeFile = dynamic_cast<TagLib::APE::File*>(file.file())) {
-        apeFile->APETag()->setItem("Album Artist", TagLib::APE::Item("Album Artist", str));
+        if (auto* apeTag = apeFile->APETag(true)) {
+            apeTag->setItem("ALBUMARTIST", TagLib::APE::Item("ALBUMARTIST", str));
+        }
     }
 }
 
 void rh_write_disc_track(TagLib::FileRef& file, int track, int trackTotal,
                          int discNumber, int discTotal) {
     if (auto* mpegFile = dynamic_cast<TagLib::MPEG::File*>(file.file())) {
-        if (auto* id3v2Tag = mpegFile->ID3v2Tag()) {
+        if (auto* id3v2Tag = mpegFile->ID3v2Tag(true)) {
             if (track > 0) {
                 TagLib::String trck;
                 trck += TagLib::String::number(track);
                 if (trackTotal > 0) { trck += "/"; trck += TagLib::String::number(trackTotal); }
-                id3v2Tag->addFrame(new TagLib::ID3v2::TextIdentificationFrame("TRCK", TagLib::String::Latin1));
-                id3v2Tag->frameList("TRCK").front()->setText(trck);
+                rh_set_text_frame(id3v2Tag, "TRCK", trck);
             }
             if (discNumber > 0) {
                 TagLib::String tpos;
                 tpos += TagLib::String::number(discNumber);
                 if (discTotal > 0) { tpos += "/"; tpos += TagLib::String::number(discTotal); }
-                id3v2Tag->addFrame(new TagLib::ID3v2::TextIdentificationFrame("TPOS", TagLib::String::Latin1));
-                id3v2Tag->frameList("TPOS").front()->setText(tpos);
+                rh_set_text_frame(id3v2Tag, "TPOS", tpos);
             }
         }
         return;
     }
-    auto* xiphComment = dynamic_cast<TagLib::Ogg::XiphComment*>(file.file()->tag());
-    if (xiphComment != nullptr) {
+    if (auto* xiphComment = rh_xiph_comment(file.file(), true)) {
         if (track > 0) {
             TagLib::String val = TagLib::String::number(track);
             if (trackTotal > 0) { val += "/"; val += TagLib::String::number(trackTotal); }
@@ -377,12 +426,18 @@ void rh_write_disc_track(TagLib::FileRef& file, int track, int trackTotal,
     }
     if (auto* mp4File = dynamic_cast<TagLib::MP4::File*>(file.file())) {
         auto* mp4Tag = mp4File->tag();
+        if (mp4Tag == nullptr) {
+            return;
+        }
         if (track > 0) mp4Tag->setItem("trkn", TagLib::MP4::Item(track, trackTotal > 0 ? trackTotal : 0));
         if (discNumber > 0) mp4Tag->setItem("disk", TagLib::MP4::Item(discNumber, discTotal > 0 ? discTotal : 0));
         return;
     }
     if (auto* apeFile = dynamic_cast<TagLib::APE::File*>(file.file())) {
-        auto* apeTag = apeFile->APETag();
+        auto* apeTag = apeFile->APETag(true);
+        if (apeTag == nullptr) {
+            return;
+        }
         if (track > 0) {
             TagLib::String val = TagLib::String::number(track);
             if (trackTotal > 0) { val += "/"; val += TagLib::String::number(trackTotal); }
@@ -395,6 +450,7 @@ void rh_write_disc_track(TagLib::FileRef& file, int track, int trackTotal,
         }
     }
 }
+
 
 RhTagLibResult rh_taglib_read_file_ref(TagLib::FileRef& file) {
     if (file.isNull()) {
@@ -485,6 +541,8 @@ extern "C" RhTagLibResult rh_taglib_read_fd(int fd, const char* display_name) {
         (void)display_name;
         TagLib::FileStream stream(owned_fd, true);
         if (!stream.isOpen()) {
+            // FileStream only closes descriptors it opened, so release ours.
+            close(owned_fd);
             return rh_taglib_result(RH_TAGLIB_STATUS_UNSUPPORTED, "TagLib could not open this file descriptor");
         }
 
@@ -538,10 +596,17 @@ extern "C" RhTagLibProperties rh_taglib_read_properties(const char* path) {
 
         const auto propertyMap = file.file()->properties();
 
-        props.status = RH_TAGLIB_STATUS_FOUND;
-        props.property_count = static_cast<int>(propertyMap.size());
         props.keys = static_cast<char**>(std::calloc(propertyMap.size(), sizeof(char*)));
         props.values = static_cast<char**>(std::calloc(propertyMap.size(), sizeof(char*)));
+        if ((props.keys == nullptr || props.values == nullptr) && !propertyMap.isEmpty()) {
+            std::free(props.keys);
+            std::free(props.values);
+            props.keys = nullptr;
+            props.values = nullptr;
+            props.status = RH_TAGLIB_STATUS_FAILED;
+            props.error_message = rh_taglib_duplicate("Out of memory while reading properties");
+            return props;
+        }
 
         int index = 0;
         for (const auto& entry : propertyMap) {
@@ -549,8 +614,18 @@ extern "C" RhTagLibProperties rh_taglib_read_properties(const char* path) {
             props.values[index] = rh_taglib_duplicate(
                 entry.second.toString(", ").to8Bit(true).c_str()
             );
+            if (props.keys[index] == nullptr || props.values[index] == nullptr) {
+                props.property_count = index;
+                rh_taglib_free_properties(props);
+                RhTagLibProperties failed{};
+                failed.status = RH_TAGLIB_STATUS_FAILED;
+                failed.error_message = rh_taglib_duplicate("Out of memory while reading properties");
+                return failed;
+            }
             ++index;
         }
+        props.status = RH_TAGLIB_STATUS_FOUND;
+        props.property_count = index;
 
         return props;
     } catch (...) {
@@ -563,9 +638,11 @@ extern "C" RhTagLibProperties rh_taglib_read_properties(const char* path) {
 
 extern "C" void rh_taglib_free_properties(RhTagLibProperties properties) {
     std::free(properties.error_message);
-    for (int i = 0; i < properties.property_count; ++i) {
-        std::free(properties.keys[i]);
-        std::free(properties.values[i]);
+    if (properties.keys != nullptr && properties.values != nullptr) {
+        for (int i = 0; i < properties.property_count; ++i) {
+            std::free(properties.keys[i]);
+            std::free(properties.values[i]);
+        }
     }
     std::free(properties.keys);
     std::free(properties.values);
@@ -591,6 +668,10 @@ extern "C" int rh_taglib_write_path(const char* path, const RhTagLibWriteMeta* m
             if (error_out) *error_out = rh_taglib_duplicate("TagLib could not open file for writing");
             return RH_TAGLIB_STATUS_UNSUPPORTED;
         }
+
+        // Must happen before file.tag(): MPEG/APE expose a TagUnion whose
+        // setters silently no-op when the format-specific tag is absent.
+        rh_ensure_writable_tag(file);
 
         auto* tag = file.tag();
         if (tag == nullptr) {

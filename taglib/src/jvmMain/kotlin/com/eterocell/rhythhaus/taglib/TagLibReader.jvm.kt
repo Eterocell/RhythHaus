@@ -1,6 +1,8 @@
 package com.eterocell.rhythhaus.taglib
 
+import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
 actual fun createTagLibReader(): TagLibReader = JvmNativeTagLibReader()
@@ -8,7 +10,7 @@ actual fun createTagLibReader(): TagLibReader = JvmNativeTagLibReader()
 private class JvmNativeTagLibReader : TagLibReader {
     override fun readPath(path: String): TagReadResult =
         try {
-            NativeTagLibBridge().readPathNative(path).toTagReadResult()
+            nativeBridge().readPathNative(path).toTagReadResult()
         } catch (error: NativeTagLibUnavailableException) {
             TagReadResult.Unsupported(
                 error.message
@@ -16,14 +18,19 @@ private class JvmNativeTagLibReader : TagLibReader {
         } catch (error: UnsatisfiedLinkError) {
             TagReadResult.Unsupported(
                 "Native TagLib reader could not be loaded: ${error.message ?: "unknown linker error"}")
+        } catch (error: Exception) {
+            TagReadResult.Failed(
+                "Native TagLib reader failed: ${error.message ?: error::class.simpleName}")
         }
 
     override fun readProperties(path: String): Map<String, String> =
         try {
-            NativeTagLibBridge().readPropertiesNative(path).orEmpty()
+            nativeBridge().readPropertiesNative(path).orEmpty()
         } catch (error: NativeTagLibUnavailableException) {
             emptyMap()
         } catch (error: UnsatisfiedLinkError) {
+            emptyMap()
+        } catch (error: Exception) {
             emptyMap()
         }
 }
@@ -37,6 +44,12 @@ private class NativeTagLibBridge {
 
     external fun readPropertiesNative(path: String): Map<String, String>?
 }
+
+// The bridge construction loads the native library once; reusing one instance
+// keeps per-call metadata reads off the class-loading/native-load path.
+private val sharedNativeTagLibBridge: NativeTagLibBridge by lazy { NativeTagLibBridge() }
+
+private fun nativeBridge(): NativeTagLibBridge = sharedNativeTagLibBridge
 
 internal data class NativeTagLibReadResult(
     val status: Int,
@@ -123,7 +136,10 @@ internal data class NativeTagLibReadResult(
     }
 }
 
-private object NativeTagLibLibrary {
+// Single loader for both the reader and the writer: extraction failures are
+// translated into NativeTagLibUnavailableException so callers see Unsupported
+// instead of an IOException or SecurityException escaping the TagLib API.
+internal object NativeTagLibLibrary {
     private const val LIBRARY_NAME = "librhythhaus_taglib.dylib"
     private var loaded = false
 
@@ -132,23 +148,43 @@ private object NativeTagLibLibrary {
         if (loaded) return
 
         val resourcePath = nativeResourcePath()
-        val resource =
-            NativeTagLibLibrary::class.java.getResourceAsStream(resourcePath)
-                ?: throw NativeTagLibUnavailableException(
-                    "Native TagLib helper resource not found: $resourcePath")
-
-        val libraryPath = Files.createTempFile("rhythhaus-taglib", ".dylib")
-        resource.use { input ->
-            Files.copy(input, libraryPath, StandardCopyOption.REPLACE_EXISTING)
-        }
+        val libraryPath: Path =
+            try {
+                Files.createTempFile("rhythhaus-taglib", ".dylib")
+            } catch (error: IOException) {
+                throw NativeTagLibUnavailableException(
+                    "Native TagLib helper could not be extracted: ${error.message}")
+            } catch (error: SecurityException) {
+                throw NativeTagLibUnavailableException(
+                    "Native TagLib helper extraction is not permitted: ${error.message}")
+            }
+        // Register cleanup before the copy so a failing copy cannot orphan it.
         libraryPath.toFile().deleteOnExit()
-        System.load(libraryPath.toAbsolutePath().toString())
-        loaded = true
+
+        try {
+            NativeTagLibLibrary::class.java.getResourceAsStream(resourcePath)?.use { input ->
+                Files.copy(input, libraryPath, StandardCopyOption.REPLACE_EXISTING)
+            } ?: run {
+                libraryPath.toFile().delete()
+                throw NativeTagLibUnavailableException(
+                    "Native TagLib helper resource not found: $resourcePath")
+            }
+            System.load(libraryPath.toAbsolutePath().toString())
+            loaded = true
+        } catch (error: IOException) {
+            libraryPath.toFile().delete()
+            throw NativeTagLibUnavailableException(
+                "Native TagLib helper could not be written: ${error.message}")
+        } catch (error: SecurityException) {
+            libraryPath.toFile().delete()
+            throw NativeTagLibUnavailableException(
+                "Native TagLib helper cannot be loaded: ${error.message}")
+        }
     }
 
     private fun nativeResourcePath(): String {
-        val osName = System.getProperty("os.name")
-        val architecture = System.getProperty("os.arch").lowercase()
+        val osName = System.getProperty("os.name") ?: ""
+        val architecture = System.getProperty("os.arch")?.lowercase() ?: ""
         val platform =
             when {
                 osName.contains("Mac", ignoreCase = true) &&
@@ -159,7 +195,7 @@ private object NativeTagLibLibrary {
 
                 else ->
                     throw NativeTagLibUnavailableException(
-                        "Native TagLib helper is only packaged for macOS JVM, current os=$osName arch=${System.getProperty("os.arch")}",
+                        "Native TagLib helper is only packaged for macOS JVM, current os=$osName arch=$architecture",
                     )
             }
         return "/native/$platform/$LIBRARY_NAME"

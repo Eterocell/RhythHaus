@@ -15,17 +15,23 @@ expect fun createTagLibReader(): TagLibReader
 object RhythHausTagLib {
     fun readPath(
         path: String,
-        reader: TagLibReader = createTagLibReader(),
+        reader: TagLibReader = defaultReader(),
     ): TagReadResult = reader.readPath(path)
 
     fun readFd(
         fd: Int,
         displayName: String,
-        reader: TagLibReader = createTagLibReader(),
+        reader: TagLibReader = defaultReader(),
     ): TagReadResult = reader.readFd(fd, displayName)
 
     fun readProperties(
         path: String,
-        reader: TagLibReader = createTagLibReader(),
+        reader: TagLibReader = defaultReader(),
     ): Map<String, String> = reader.readProperties(path)
 }
+
+// createTagLibReader() as a default argument allocated a new platform reader
+// (and native bridge load) on every call; keep one per process instead.
+private val sharedTagLibReader: TagLibReader by lazy { createTagLibReader() }
+
+private fun defaultReader(): TagLibReader = sharedTagLibReader

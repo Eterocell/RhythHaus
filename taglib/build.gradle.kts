@@ -1,6 +1,14 @@
 import com.eterocell.gradle.android.RhythHausAndroidAbiContractExtension
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.tasks.Exec
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import javax.inject.Inject
 
 plugins {
     id("build-logic.android.abi-contract")
@@ -38,11 +46,13 @@ val macosTagLibHelperBuiltFile =
     macosTagLibHelperBuildDirectory.resolve("librhythhaus_taglib.dylib")
 val javaHomePath = providers.systemProperty("java.home").get()
 
+val macosTagLibHelperOutputFileValue = macosTagLibHelperOutputFile
 val buildMacosTagLibHelper =
     tasks.register("buildMacosTagLibHelper", Exec::class) {
         inputs.dir(nativeTagLibDirectory)
-        outputs.file(macosTagLibHelperOutputFile)
-        macosTagLibHelperOutputFile.parentFile.mkdirs()
+        outputs.file(macosTagLibHelperOutputFileValue)
+        // The shell step below creates the output directory with cmake -E, so
+        // no configuration-time mkdirs() (which also broke the config cache).
         environment("JAVA_HOME", javaHomePath)
         executable = "/bin/sh"
         args(
@@ -156,11 +166,26 @@ val iosNativeBuildTasks = iosTagLibBuilds.associate { build ->
 
 val androidNdkVersion = "30.0.16248370"
 val androidHome =
-    System.getenv("ANDROID_HOME")
-        ?: "${System.getProperty("user.home")}/Library/Android/sdk"
-val androidNdkDir = file("$androidHome/ndk/$androidNdkVersion")
+    providers.environmentVariable("ANDROID_HOME")
+        .orElse(providers.environmentVariable("ANDROID_SDK_ROOT"))
+        .orElse(
+            providers.provider {
+                val localProperties = project.file("local.properties")
+                if (localProperties.isFile) {
+                    localProperties
+                        .readLines()
+                        .firstOrNull { it.startsWith("sdk.dir=") }
+                        ?.substringAfter("sdk.dir=")
+                        ?.trim()
+                } else {
+                    null
+                }
+            },
+        )
+        .orElse("${System.getProperty("user.home")}/Library/Android/sdk")
+val androidNdkDir = androidHome.map { file("$it/ndk/$androidNdkVersion") }
 val androidTagLibToolchainFile =
-    file("$androidNdkDir/build/cmake/android.toolchain.cmake")
+    androidNdkDir.map { it.resolve("build/cmake/android.toolchain.cmake") }
 
 val androidTagLibAbis =
     extensions.getByType<RhythHausAndroidAbiContractExtension>().abis.get()
@@ -168,20 +193,24 @@ val androidTagLibMinSdk = libs.versions.android.minSdk.get().toInt()
 
 val androidTagLibOutputRoot =
     layout.buildDirectory.dir("generated/androidNativeLibs").get().asFile
-val androidTagLibPackagedJniLibsRoot =
-    layout.projectDirectory.dir("src/androidMain/jniLibs").asFile
+
+// NDK ABI names the helper can build; validated once so an unexpected ABI
+// fails with its own message instead of inside a lazy per-ABI mapping.
+val androidNdAbiByGradleAbi =
+    mapOf(
+        "arm64-v8a" to "aarch64-linux-android",
+        "armeabi-v7a" to "armv7a-linux-androideabi",
+        "x86_64" to "x86_64-linux-android",
+    )
+val unsupportedAndroidTagLibAbis = androidTagLibAbis - androidNdAbiByGradleAbi.keys
+require(unsupportedAndroidTagLibAbis.isEmpty()) {
+    "Android TagLib helper cannot build ABI(s) $unsupportedAndroidTagLibAbis; " +
+        "supported: ${androidNdAbiByGradleAbi.keys}"
+}
 
 val androidNativeBuildTasks =
     androidTagLibAbis
         .map { abi ->
-            val ndkAbi =
-                when (abi) {
-                    "arm64-v8a" -> "aarch64-linux-android"
-                    "armeabi-v7a" -> "armv7a-linux-androideabi"
-                    "x86_64" -> "x86_64-linux-android"
-                    else -> error("unsupported ABI: $abi")
-                }
-            val ndkToolchain = "${ndkAbi}$androidTagLibMinSdk"
             // CMake caches the compiler selection in its build directory.
             val buildDir =
                 layout.buildDirectory
@@ -194,18 +223,26 @@ val androidNativeBuildTasks =
             abi to
                 tasks.register("buildAndroidTagLibHelper-$abi", Exec::class) {
                     inputs.dir(nativeTagLibDirectory)
+                    inputs.property("ndkVersion", androidNdkVersion)
+                    inputs.property("abi", abi)
+                    inputs.property(
+                        "ndkToolchainPath",
+                        androidTagLibToolchainFile.map { it.absolutePath },
+                    )
                     outputs.file(outputSo)
-                    doFirst {
-                        outputSo.parentFile.mkdirs()
-                    }
                     executable = "/bin/sh"
                     args(
                         "-c",
                         """
             set -eu
+            if [ ! -f '${androidTagLibToolchainFile.get().absolutePath}' ]; then
+              echo 'Android NDK $androidNdkVersion not found at ${androidNdkDir.get()}; set ANDROID_HOME or ANDROID_SDK_ROOT to a valid SDK' >&2
+              exit 1
+            fi
+            cmake -E make_directory '${outputSo.parentFile.absolutePath}'
             cmake -S '${nativeTagLibDirectory.absolutePath}' -B '${buildDir.absolutePath}' \
               -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_TOOLCHAIN_FILE='${androidTagLibToolchainFile.absolutePath}' \
+              -DCMAKE_TOOLCHAIN_FILE='${androidTagLibToolchainFile.get().absolutePath}' \
               -DANDROID_ABI=$abi \
               -DANDROID_PLATFORM=android-$androidTagLibMinSdk \
               -DANDROID_STL=c++_static \
@@ -226,13 +263,37 @@ val buildAllAndroidTagLibHelpers =
         dependsOn(androidNativeBuildTasks.values)
     }
 
-val packageAndroidTagLibJniLibs =
-    tasks.register("packageAndroidTagLibJniLibs", Sync::class) {
-        dependsOn(buildAllAndroidTagLibHelpers)
-        from(androidTagLibOutputRoot)
-        into(androidTagLibPackagedJniLibsRoot)
-        include("**/librhythhaus_taglib.so")
+abstract class PackageAndroidTagLibJniLibs : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val nativeLibs: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val jniLibs: DirectoryProperty
+
+    @get:Inject
+    abstract val fileSystem: FileSystemOperations
+
+    @TaskAction
+    fun syncLibraries() {
+        fileSystem.sync {
+            from(nativeLibs)
+            into(jniLibs)
+            include("*/librhythhaus_taglib.so")
+        }
     }
+}
+
+val packageAndroidTagLibJniLibs =
+    tasks.register<PackageAndroidTagLibJniLibs>("packageAndroidTagLibJniLibs") {
+        dependsOn(buildAllAndroidTagLibHelpers)
+        nativeLibs.set(androidTagLibOutputRoot)
+    }
+
+androidComponents.onVariants { variant ->
+    checkNotNull(variant.sources.jniLibs)
+        .addGeneratedSourceDirectory(packageAndroidTagLibJniLibs, PackageAndroidTagLibJniLibs::jniLibs)
+}
 
 kotlin {
     jvm()
@@ -246,10 +307,6 @@ kotlin {
         // FetchContent-pinned upstream
         // github.com/taglib/taglib source as JVM/macOS (v2.3 commit
         // 1b94b93762636ebe5733180c3e825be4621e4c7f).
-        // Per-ABI .so slices are built by buildAndroidTagLibHelper-<abi> Exec
-        // tasks and output to
-        // src/androidMain/jniLibs/<abi>/librhythhaus_taglib.so through
-        // packageAndroidTagLibJniLibs.
         androidResources {
             enable = true
         }
@@ -258,6 +315,13 @@ kotlin {
             jvmTarget = JvmTarget.JVM_11
         }
         withHostTest {}
+    }
+
+    sourceSets.androidMain {
+        // AGP 9.5.3 adds a jniLibs sibling for each resources directory after onVariants.
+        // TagLib has no static Android resources. Omit that default root so old local
+        // JNI binaries cannot take precedence over the generated JNI source.
+        resources.setSrcDirs(emptyList<String>())
     }
 
     listOf(
@@ -281,13 +345,14 @@ kotlin {
                     inputs.file(templateFile)
                     outputs.file(generatedDefFile)
                     val targetOutputFile = generatedDefFile.get().asFile
-                    val libPath = staticLibrary.absolutePath
                     val libDir = staticLibrary.parentFile.absolutePath
-                    val upstreamLibPath = upstreamLibrary.absolutePath
                     doLast {
                         val template = templateFile.readText()
-                        val parentDir =
-                            targetOutputFile.parentFile.also { it.mkdirs() }
+                        check(template.contains("# GENERATED_LIBRARY_PATH") &&
+                            template.contains("# GENERATED_STATIC_LIBRARY")) {
+                            "cinterop def template is missing a generated marker: ${templateFile.path}"
+                        }
+                        targetOutputFile.parentFile.mkdirs()
                         val resolved =
                             template
                                 .replace(
@@ -298,7 +363,7 @@ kotlin {
                                     "# GENERATED_STATIC_LIBRARY",
                                     "staticLibraries = librhythhaus_taglib.a libtag.a",
                                 )
-                        parentDir.resolve("rh_taglib.def").writeText(resolved)
+                        targetOutputFile.writeText(resolved)
                     }
                 }
             iosTarget.compilations.getByName("main") {
@@ -315,12 +380,9 @@ kotlin {
                     dependsOn(generateDefTask, nativeBuildTask)
                 }
             }
-            tasks.configureEach {
-                if (name ==
-                    "cinteropRh_taglib${targetName.replaceFirstChar { it.uppercase() }}") {
-                    dependsOn(generateDefTask)
-                }
-            }
+            tasks
+                .named("cinteropRh_taglib${targetName.replaceFirstChar { it.uppercase() }}")
+                .configure { dependsOn(generateDefTask) }
         }
 
     sourceSets {
@@ -341,19 +403,3 @@ tasks
         dependsOn(buildMacosTagLibHelper)
     }
 
-// Wire Android native TagLib builds before AGP merges jniLibs.
-// AGP automatically packages jniLibs from
-// build/generated/androidNativeLibs/<abi>/.
-tasks
-    .matching { it.name.contains("merge") && it.name.contains("JniLibFolders") }
-    .configureEach {
-        dependsOn(packageAndroidTagLibJniLibs)
-    }
-
-tasks
-    .matching {
-        it.name.contains("copy") && it.name.contains("JniLibsProjectOnly")
-    }
-    .configureEach {
-        dependsOn(packageAndroidTagLibJniLibs)
-    }
