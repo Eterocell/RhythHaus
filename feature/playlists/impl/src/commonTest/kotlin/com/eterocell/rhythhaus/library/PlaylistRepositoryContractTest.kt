@@ -31,15 +31,18 @@ class PlaylistRepositoryContractTest {
     }
 
     @Test
-    fun blankNamesAreRejectedWithoutChangingConfirmedState() {
+    fun invalidRenamesAreRejectedWithoutChangingConfirmedState() {
         val repository = repository()
         val playlist = repository.create("Road trip")
 
         assertFailsWith<IllegalArgumentException> {
             repository.rename(playlist.id, "   ")
         }
+        assertFailsWith<IllegalArgumentException> {
+            repository.rename("missing-playlist", "Renamed")
+        }
 
-        assertEquals("Road trip", repository.playlist(playlist.id)?.name)
+        assertEquals(listOf(playlist), repository.playlists())
     }
 
     @Test

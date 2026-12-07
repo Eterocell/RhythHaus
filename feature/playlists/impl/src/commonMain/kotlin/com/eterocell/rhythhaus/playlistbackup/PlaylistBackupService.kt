@@ -7,7 +7,8 @@ internal enum class PlaylistBackupExportError {
     MISSING_TRACK,
     MISSING_DURATION,
     INVALID_DURATION,
-    CODEC_BOUNDS,
+    INVALID_DATA,
+    LIMIT_EXCEEDED,
 }
 
 internal sealed interface PlaylistBackupExportResult {
@@ -121,9 +122,11 @@ internal fun exportPlaylistBackup(
             PlaylistBackupCodec.encode(
                 PlaylistBackupPayload(exportedAtEpochMillis, playlists)),
         )
-    } catch (_: IllegalArgumentException) {
+    } catch (_: PlaylistBackupEncodingException.InvalidData) {
+        PlaylistBackupExportResult.Failure(PlaylistBackupExportError.INVALID_DATA)
+    } catch (_: PlaylistBackupEncodingException.LimitExceeded) {
         PlaylistBackupExportResult.Failure(
-            PlaylistBackupExportError.CODEC_BOUNDS)
+            PlaylistBackupExportError.LIMIT_EXCEEDED)
     }
 }
 

@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -33,11 +32,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.PlaybackState
+import com.eterocell.rhythhaus.QueueMutationResult
 import com.eterocell.rhythhaus.QueueOccurrence
 import com.eterocell.rhythhaus.theme.HausColors
 import com.eterocell.rhythhaus.ui.ArtworkImageRole
@@ -245,15 +246,6 @@ internal fun queueDragTargetIndex(
     return nearestIndex
 }
 
-/**
- * Immutable queue mutation outcome returned after the authoritative state
- * refresh.
- */
-public data class QueueMutationFeedback(
-    val refreshedState: PlaybackState,
-    val showQueueChanged: Boolean,
-)
-
 private data class QueueSaveDraft(
     val name: PlaylistNameDraft,
     val trackIds: List<String>,
@@ -277,14 +269,13 @@ public fun PlaybackQueueContent(
     onClose: () -> Unit,
     onSaveQueueAsPlaylist:
         (String, List<String>, (PlaylistStateAction) -> Unit) -> Unit,
-    onReorderUpcoming: suspend (String, Int) -> QueueMutationFeedback,
-    onRemoveUpcoming: suspend (String) -> QueueMutationFeedback,
-    onClearUpcoming: suspend () -> QueueMutationFeedback,
+    onReorderUpcoming: suspend (String, Int) -> QueueMutationResult,
+    onRemoveUpcoming: suspend (String) -> QueueMutationResult,
+    onClearUpcoming: suspend () -> QueueMutationResult,
     artworkLoader: suspend (String) -> ByteArray? = { null },
     modifier: Modifier = Modifier,
 ) {
     val desktopDensity = LocalHausDesktopDensity.current
-    var confirmedState by remember { mutableStateOf(playbackState) }
     var showQueueChanged by remember { mutableStateOf(false) }
     var saveDraft by remember { mutableStateOf<QueueSaveDraft?>(null) }
     var saveOutcome by remember { mutableStateOf<PlaylistStateAction?>(null) }
@@ -296,12 +287,9 @@ public fun PlaybackQueueContent(
     val dismissThresholdPx = with(density) { 72.dp.toPx() }
     val currentOnClose by rememberUpdatedState(onClose)
     val rowCenters = remember { mutableStateMapOf<String, Float>() }
-    LaunchedEffect(playbackState.queue, playbackState.currentOccurrenceId) {
-        confirmedState = playbackState
-    }
     val presentation =
-        remember(confirmedState.currentOccurrenceId, confirmedState.queue) {
-            playbackQueuePresentation(confirmedState)
+        remember(playbackState.currentOccurrenceId, playbackState.queue) {
+            playbackQueuePresentation(playbackState)
         }
     val backDescription = stringResource(Res.string.queue_back_to_player)
     val saveQueueFocusRequester = remember { FocusRequester() }
@@ -450,32 +438,27 @@ public fun PlaybackQueueContent(
                             rowCenters = rowCenters,
                             onMove = { offset ->
                                 scope.launch {
-                                    val feedback =
+                                    showQueueChanged =
                                         onReorderUpcoming(
                                             row.occurrence.id,
                                             index + offset,
-                                        )
-                                    confirmedState = feedback.refreshedState
-                                    showQueueChanged = feedback.showQueueChanged
+                                        ) is QueueMutationResult.Rejected
                                 }
                             },
                             onDragTarget = { targetIndex ->
                                 scope.launch {
-                                    val feedback =
+                                    showQueueChanged =
                                         onReorderUpcoming(
                                             row.occurrence.id,
                                             targetIndex,
-                                        )
-                                    confirmedState = feedback.refreshedState
-                                    showQueueChanged = feedback.showQueueChanged
+                                        ) is QueueMutationResult.Rejected
                                 }
                             },
                             onRemove = {
                                 scope.launch {
-                                    val feedback =
-                                        onRemoveUpcoming(row.occurrence.id)
-                                    confirmedState = feedback.refreshedState
-                                    showQueueChanged = feedback.showQueueChanged
+                                    showQueueChanged =
+                                        onRemoveUpcoming(row.occurrence.id) is
+                                            QueueMutationResult.Rejected
                                 }
                             },
                         )
@@ -603,9 +586,9 @@ public fun PlaybackQueueContent(
                             if (clearConfirmation == confirmation) {
                                 clearConfirmation = null
                                 scope.launch {
-                                    val feedback = onClearUpcoming()
-                                    confirmedState = feedback.refreshedState
-                                    showQueueChanged = feedback.showQueueChanged
+                                    showQueueChanged =
+                                        onClearUpcoming() is
+                                            QueueMutationResult.Rejected
                                 }
                             }
                         },
@@ -726,8 +709,12 @@ private fun PlaybackQueueOccurrenceRow(
                         if (upcomingIndex >= 0) {
                             Modifier.onGloballyPositioned { coordinates ->
                                 rowCenters[row.occurrence.id] =
-                                    coordinates.positionInRoot().y +
-                                        coordinates.size.height / 2f
+                                    coordinates.localToRoot(
+                                        Offset(
+                                            coordinates.size.width / 2f,
+                                            coordinates.size.height / 2f,
+                                        ),
+                                    ).y
                             }
                         } else Modifier,
                     )
@@ -813,32 +800,40 @@ private fun PlaybackQueueDragHandle(
     contentDescription: String,
     onDragTarget: (Int) -> Unit,
 ) {
+    val occurrenceId = row.occurrence.id
+    var handleCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     Text(
         "≡",
         modifier =
             Modifier.size(targetSize)
-                .pointerInput(row.occurrence.id, upcomingIds) {
-                    var pointerY = rowCenters[row.occurrence.id] ?: 0f
-                    var targetIndex = upcomingIndex
+                .onGloballyPositioned { handleCoordinates = it }
+                .pointerInput(occurrenceId, upcomingIds) {
+                    var grabOffsetY: Float? = null
+                    var dropY: Float? = null
                     detectDragGesturesAfterLongPress(
-                        onDragStart = {
-                            pointerY = rowCenters[row.occurrence.id] ?: 0f
-                            targetIndex = upcomingIndex
+                        onDragStart = { start ->
+                            dropY = null
+                            val coordinates = handleCoordinates
+                            val rowCenterY = rowCenters[occurrenceId]
+                            grabOffsetY =
+                                if (coordinates?.isAttached == true && rowCenterY != null) {
+                                    rowCenterY - coordinates.localToRoot(start).y
+                                } else null
                         },
                         onDragEnd = {
-                            if (targetIndex != upcomingIndex)
-                                onDragTarget(targetIndex)
+                            dropY?.let { y ->
+                                val targetIndex =
+                                    queueDragTargetIndex(y, rowCenters, upcomingIds, occurrenceId)
+                                if (targetIndex != upcomingIndex) onDragTarget(targetIndex)
+                            }
                         },
-                        onDrag = { change, amount ->
+                        onDrag = { change, _ ->
                             change.consume()
-                            pointerY += amount.y
-                            targetIndex =
-                                queueDragTargetIndex(
-                                    pointerY,
-                                    rowCenters,
-                                    upcomingIds,
-                                    row.occurrence.id,
-                                )
+                            val coordinates = handleCoordinates
+                            val offset = grabOffsetY
+                            if (coordinates?.isAttached == true && offset != null) {
+                                dropY = coordinates.localToRoot(change.position).y + offset
+                            }
                         },
                     )
                 }

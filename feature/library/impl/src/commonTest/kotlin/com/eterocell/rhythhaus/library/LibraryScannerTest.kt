@@ -307,6 +307,11 @@ class LibraryScannerTest {
                 "Music",
                 "/Music",
                 1L)
+        repository.upsertSource(source)
+        val missingPaths = (1..101).map {
+            "album/missing-${it.toString().padStart(3, '0')}.mp3"
+        }
+        missingPaths.forEach { repository.upsertTrack(storedTrack(it)) }
         var nextId = 0
         val result =
             LibraryScanner(
@@ -328,6 +333,8 @@ class LibraryScannerTest {
             "/Music/added-1.mp3", result.changeSummary?.addedDetails?.first())
         assertEquals(
             "/Music/added-100.mp3", result.changeSummary?.addedDetails?.last())
+        assertEquals(101, result.changeSummary?.missingCount)
+        assertEquals(missingPaths.take(100), result.changeSummary?.missingDetails)
     }
 
     @Test

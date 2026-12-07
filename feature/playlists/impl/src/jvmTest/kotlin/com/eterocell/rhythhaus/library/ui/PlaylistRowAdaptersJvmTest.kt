@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.PlaybackState
+import com.eterocell.rhythhaus.QueueMutationResult
 import com.eterocell.rhythhaus.QueueOccurrence
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.PlaylistEntry
@@ -195,15 +196,13 @@ class PlaylistRowAdaptersJvmTest {
                     onSaveQueueAsPlaylist = { _, _, _ -> },
                     onReorderUpcoming = { occurrenceId, targetIndex ->
                         reordered = occurrenceId to targetIndex
-                        QueueMutationFeedback(playbackState, false)
+                        QueueMutationResult.Applied
                     },
                     onRemoveUpcoming = { occurrenceId ->
                         removedOccurrenceId = occurrenceId
-                        QueueMutationFeedback(playbackState, false)
+                        QueueMutationResult.Applied
                     },
-                    onClearUpcoming = {
-                        QueueMutationFeedback(playbackState, false)
-                    },
+                    onClearUpcoming = { QueueMutationResult.Applied },
                     artworkLoader = { null },
                 )
             }

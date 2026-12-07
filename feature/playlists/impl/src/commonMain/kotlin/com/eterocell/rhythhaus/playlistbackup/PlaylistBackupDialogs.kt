@@ -701,6 +701,10 @@ private val PlaylistBackupUiError.resource
                 Res.string.playlist_backup_invalid_duration_error
             PlaylistBackupUiError.ExportInvalidData ->
                 Res.string.playlist_backup_invalid_data_error
+            PlaylistBackupUiError.ExportInvalidBackupData ->
+                Res.string.playlist_backup_export_invalid_backup_data_error
+            PlaylistBackupUiError.ExportBackupLimitExceeded ->
+                Res.string.playlist_backup_export_limit_exceeded_error
             PlaylistBackupUiError.RepositoryFailed ->
                 Res.string.playlist_backup_repository_error
         }

@@ -24,8 +24,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okio.Path.Companion.toOkioPath
+import org.junit.Rule
+import org.junit.rules.Timeout
 
 class CrossfadePreferenceOwnerJvmTest {
+    @get:Rule val testTimeout: Timeout = Timeout.seconds(30)
+
     @Test
     fun failedWriteRetainsDurableDurationAndRetryAcceptsOnlySuccessfulCommit() =
         runBlocking {

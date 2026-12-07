@@ -5,19 +5,20 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.eterocell.rhythhaus.library.PlaylistSummary
+import com.eterocell.rhythhaus.library.ui.PlaylistDismissalAppearance
 import com.eterocell.rhythhaus.library.ui.PlaylistFeatureDestination
 import com.eterocell.rhythhaus.library.ui.PlaylistFeatureDismissal
 import com.eterocell.rhythhaus.library.ui.PlaylistFeatureDismissalDispatch
 import com.eterocell.rhythhaus.library.ui.PlaylistFeatureDismissalPublisher
 import com.eterocell.rhythhaus.library.ui.PlaylistSnapshot
 import com.eterocell.rhythhaus.library.ui.rememberPlaylistFeatureAppearanceSource
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -25,27 +26,40 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getString
 import rhythhaus.feature.playlists.generated.resources.Res
+import rhythhaus.feature.playlists.generated.resources.playlist_backup_export_invalid_backup_data_error
+import rhythhaus.feature.playlists.generated.resources.playlist_backup_export_limit_exceeded_error
 import rhythhaus.feature.playlists.generated.resources.playlist_backup_read_error
 
 @OptIn(ExperimentalTestApi::class)
 class PlaylistBackupInteroperabilitySemanticsJvmTest {
     @Test
-    fun invalidPlaylistTextDoesNotOnlyReportExceededLimits() =
+    fun jsonExportShowsDistinctMessagesForInvalidTextAndExceededLimits() =
         runComposeUiTest {
-            val failure = runBlocking {
+            suspend fun exportError(playlists: List<PlaylistSummary>) =
                 assertIs<PlaylistBackupExportPreparation.Failed>(
                     preparePlaylistBackupExport(
-                        PlaylistSnapshot(
-                            playlists =
-                                listOf(PlaylistSummary("p", "\uD800", 0, 0))),
+                        PlaylistSnapshot(playlists = playlists),
                         emptyList(),
                         0,
                         Dispatchers.Unconfined,
-                    ))
+                    ),
+                ).error
+            val (invalid, overLimit) = runBlocking {
+                exportError(listOf(PlaylistSummary("p", "\uD800", 0, 0))) to
+                    exportError(
+                        List(PlaylistBackupLimits.MAX_PLAYLISTS + 1) {
+                            PlaylistSummary("p-$it", "Playlist $it", 0, 0)
+                        },
+                    )
             }
+            val (invalidMessage, limitMessage) = runBlocking {
+                getString(Res.string.playlist_backup_export_invalid_backup_data_error) to
+                    getString(Res.string.playlist_backup_export_limit_exceeded_error)
+            }
+            val error = mutableStateOf(invalid)
             setContent {
                 PlaylistBackupSettingsSection(
-                    state = PlaylistBackupUiState(error = failure.error),
+                    state = PlaylistBackupUiState(error = error.value),
                     launcherAvailable = true,
                     labels = PlaylistBackupSettingsLabels("Cancel", "Close"),
                     onExport = {},
@@ -53,11 +67,11 @@ class PlaylistBackupInteroperabilitySemanticsJvmTest {
                     onAction = {},
                 )
             }
-            onNode(
-                    hasText("invalid", substring = true) or
-                        hasText("无效", substring = true),
-                )
-                .assertIsDisplayed()
+            onNodeWithText(invalidMessage).assertIsDisplayed()
+            onNodeWithText(limitMessage).assertDoesNotExist()
+            runOnIdle { error.value = overLimit }
+            onNodeWithText(limitMessage).assertIsDisplayed()
+            onNodeWithText(invalidMessage).assertDoesNotExist()
         }
 
     @Test
@@ -108,15 +122,7 @@ class PlaylistBackupInteroperabilitySemanticsJvmTest {
                     destination = destination,
                     appearanceSource =
                         rememberPlaylistFeatureAppearanceSource(destination),
-                    dismissalPublisher =
-                        object : PlaylistFeatureDismissalPublisher {
-                            override fun publish(
-                                dismissal: PlaylistFeatureDismissal?,
-                                dispatch:
-                                    (
-                                        PlaylistFeatureDismissal) -> PlaylistFeatureDismissalDispatch,
-                            ): () -> Unit = {}
-                        },
+                    dismissalPublisher = noDismissalPublisher,
                     labels = PlaylistBackupSettingsLabels("Cancel", "Close"),
                     onExport = {},
                     onOpen = {},
@@ -148,6 +154,53 @@ class PlaylistBackupInteroperabilitySemanticsJvmTest {
                 .performTouchInput { click() }
             runOnIdle {
                 assertEquals(2, confirms, "a stale preview cannot be submitted")
+            }
+        }
+
+    @Test
+    fun importResultUsesEnglishCountLabelsForOneAndSeveralEntries() =
+        runComposeUiTest {
+            val locale = Locale.getDefault()
+            Locale.setDefault(Locale.ENGLISH)
+            try {
+                val result = mutableStateOf(
+                    PlaylistBackupImportResult(
+                        playlistsToCreate = 1,
+                        playlistsSkipped = 1,
+                        entries = PlaylistBackupCounts(1, 1, 1),
+                    ))
+                setContent {
+                    PlaylistBackupResultDialog(
+                        result = result.value,
+                        destination = PlaylistFeatureDestination("backup-result"),
+                        appearance = PlaylistDismissalAppearance("backup-result"),
+                        dismissalPublisher = noDismissalPublisher,
+                        labels = PlaylistBackupSettingsLabels("Cancel", "Close"),
+                        onDismiss = {},
+                    )
+                }
+
+                onNodeWithText("1 playlist created").assertIsDisplayed()
+                onNodeWithText("1 playlist skipped").assertIsDisplayed()
+                onNodeWithText("1 track restored").assertIsDisplayed()
+                onNodeWithText("1 unmatched").assertIsDisplayed()
+                onNodeWithText("1 ambiguous").assertIsDisplayed()
+
+                runOnIdle {
+                    result.value = PlaylistBackupImportResult(
+                        playlistsToCreate = 2,
+                        playlistsSkipped = 0,
+                        entries = PlaylistBackupCounts(3, 4, 5),
+                    )
+                }
+
+                onNodeWithText("2 playlists created").assertIsDisplayed()
+                onNodeWithText("0 playlists skipped").assertIsDisplayed()
+                onNodeWithText("3 tracks restored").assertIsDisplayed()
+                onNodeWithText("4 unmatched").assertIsDisplayed()
+                onNodeWithText("5 ambiguous").assertIsDisplayed()
+            } finally {
+                Locale.setDefault(locale)
             }
         }
 
@@ -265,6 +318,14 @@ class PlaylistBackupInteroperabilitySemanticsJvmTest {
         onNodeWithTag(PlaylistBackupStaticExportTag).assertIsNotEnabled()
         onNodeWithTag(PlaylistBackupFormatImportTag).assertIsNotEnabled()
     }
+
+    private val noDismissalPublisher =
+        object : PlaylistFeatureDismissalPublisher {
+            override fun publish(
+                dismissal: PlaylistFeatureDismissal?,
+                dispatch: (PlaylistFeatureDismissal) -> PlaylistFeatureDismissalDispatch,
+            ): () -> Unit = {}
+        }
 
     private fun playlist(id: String) =
         PlaylistSummary(id, "Playlist $id", 1L, 1L)

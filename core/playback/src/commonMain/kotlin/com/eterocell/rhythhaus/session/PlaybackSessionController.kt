@@ -1,6 +1,7 @@
 package com.eterocell.rhythhaus.session
 
 import com.eterocell.rhythhaus.PlayableTrack
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 
 /** Operations used to coordinate persisted playback sessions. */
@@ -11,13 +12,13 @@ public interface PlaybackSessionController {
     /** Returns the current session state without persisting it. */
     public fun sessionSnapshot(): PlaybackSessionSnapshot
 
-    /** Restores [snapshot] using the available [tracks]. */
+    /** Restores [snapshot] using [tracks], or throws [PlaybackSessionReleasedException]. */
     public suspend fun restoreSession(
         snapshot: PlaybackSessionSnapshot,
         tracks: List<PlayableTrack>,
     ): RevisionedPlaybackSessionSnapshot
 
-    /** Reconciles the current session with the available [tracks]. */
+    /** Reconciles [tracks], or throws [PlaybackSessionReleasedException]. */
     public suspend fun reconcileSession(
         tracks: List<PlayableTrack>
     ): RevisionedPlaybackSessionSnapshot
@@ -28,6 +29,10 @@ public interface PlaybackSessionController {
     /** Enables or disables playback commands during session coordination. */
     public fun setCommandsEnabled(enabled: Boolean)
 }
+
+/** The controller was released before the session operation could publish. */
+public class PlaybackSessionReleasedException :
+    CancellationException("Playback controller released")
 
 /** Associates a persisted session state with its monotonic revision. */
 public data class RevisionedPlaybackSessionSnapshot(

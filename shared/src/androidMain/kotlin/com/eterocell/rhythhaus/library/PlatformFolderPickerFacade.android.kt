@@ -12,12 +12,6 @@ actual fun rememberPlatformFolderPickerLauncher(
     onResult: (PlatformFolderPickResult) -> Unit,
     onRecoveryResult: (String, LibrarySource) -> Unit,
 ): PlatformFolderPickerLauncher =
-    rememberAndroidPlatformFolderPickerLauncher { result ->
-        val success = result as? PlatformFolderPickResult.Success
-        val recoverySourceId = success?.recoverySourceId
-        if (success != null && !recoverySourceId.isNullOrBlank()) {
-            onRecoveryResult(recoverySourceId, success.source)
-        } else {
-            onResult(result)
-        }
-    }
+    rememberAndroidPlatformFolderPickerLauncher(
+        rememberFolderPickResultHandler(onResult, onRecoveryResult),
+    )

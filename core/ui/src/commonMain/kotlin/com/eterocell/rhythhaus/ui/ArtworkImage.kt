@@ -26,7 +26,9 @@ public enum class ArtworkImageRole(
 internal fun artworkMemoryCacheKey(
     bytes: ByteArray,
     role: ArtworkImageRole
-): String = "artwork:${role.keySuffix}:${bytes.contentHashCode()}:${bytes.size}"
+): String = "artwork:${role.keySuffix}:${artworkSha256(bytes).toHexString()}"
+
+internal expect fun artworkSha256(bytes: ByteArray): ByteArray
 
 /** Renders artwork bytes with the existing cache and fallback behavior. */
 @Composable
@@ -45,9 +47,9 @@ public fun ArtworkImage(
         return
     }
     val platformContext = LocalPlatformContext.current
+    val cacheKey = remember(artworkBytes, role) { artworkMemoryCacheKey(artworkBytes, role) }
     val request =
-        remember(artworkBytes, role, platformContext) {
-            val cacheKey = artworkMemoryCacheKey(artworkBytes, role)
+        remember(artworkBytes, cacheKey, platformContext) {
             ImageRequest.Builder(platformContext)
                 .data(artworkBytes)
                 .memoryCacheKey(cacheKey)

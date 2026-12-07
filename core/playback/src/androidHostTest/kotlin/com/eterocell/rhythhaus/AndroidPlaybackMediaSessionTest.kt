@@ -328,6 +328,57 @@ class AndroidPlaybackMediaSessionTest {
     }
 
     @Test
+    fun pausePublishesOneStatusWithInlineOrDeferredNativeCallback() {
+        listOf(false, true).forEach { deferred ->
+            val fixture = ServicePlaybackFixture()
+            try {
+                val native = fixture.load(22L, "Current")
+                fixture.command(AndroidServiceEngineCommand.Play(221L)).get()
+                val listener = native.listeners.single()
+                native.onPause = {
+                    if (!deferred) listener.onIsPlayingChanged(false)
+                }
+                fixture.events.clear()
+
+                fixture.command(AndroidServiceEngineCommand.Pause).get()
+                assertEquals(
+                    listOf(PlaybackStatus.Paused),
+                    fixture.events.mapNotNull { it.status })
+                if (deferred) {
+                    native.position = 750L
+                    listener.onIsPlayingChanged(false)
+                    assertEquals(750L, fixture.events.last().positionMillis)
+                }
+                assertEquals(
+                    listOf(PlaybackStatus.Paused),
+                    fixture.events.mapNotNull { it.status },
+                    "deferred=$deferred")
+
+                fixture.playback.play()
+                native.playWhenReady = false
+                listener.onIsPlayingChanged(false)
+                assertEquals(
+                    listOf(
+                        PlaybackStatus.Paused,
+                        PlaybackStatus.Playing,
+                        PlaybackStatus.Paused),
+                    fixture.events.mapNotNull { it.status })
+
+                native.confirmPlaying = false
+                fixture.command(AndroidServiceEngineCommand.Play(222L)).get()
+                fixture.events.clear()
+                native.playWhenReady = false
+                native.listeners.single().onIsPlayingChanged(false)
+                val nextPause = fixture.events.single { it.status != null }
+                assertEquals(PlaybackStatus.Paused, nextPause.status)
+                assertEquals(222L, nextPause.playbackRunId)
+            } finally {
+                fixture.playback.release()
+            }
+        }
+    }
+
+    @Test
     fun failedIncomingPreparationRetainsCurrentPlaybackAndPublishesNoIncomingEvent() {
         val fixture = ServicePlaybackFixture()
         val outgoing = fixture.load(30L, "Outgoing")
@@ -1317,6 +1368,24 @@ class AndroidPlaybackMediaSessionTest {
     }
 
     @Test
+    fun stopAndClearCannotRecreateAReleasedServicePlayer() {
+        val fixture = ServicePlaybackFixture()
+        val native = fixture.load(72L, "Current")
+        fixture.playback.release()
+        val focusAbandons = fixture.focusAbandons
+        fixture.events.clear()
+
+        fixture.playback.stop()
+        fixture.playback.clear()
+
+        assertTrue(native.released)
+        assertEquals(listOf(native), fixture.players)
+        assertNull(fixture.playback.currentItemIdentity())
+        assertEquals(focusAbandons, fixture.focusAbandons)
+        assertTrue(fixture.events.isEmpty())
+    }
+
+    @Test
     fun crossfadeGainValidationRejectsEitherInvalidVoiceBeforeMutatingPlayers() {
         val fixture = ServicePlaybackFixture()
         val outgoing = fixture.load(80L, "Outgoing")
@@ -1673,7 +1742,11 @@ class AndroidPlaybackMediaSessionTest {
         runBlocking {
             val executor = RecordingAndroidControllerExecutor()
             val fixture = ServicePlaybackFixture()
-            val engine = fixture.engine(executor = executor)
+            val commands = mutableListOf<AndroidServiceEngineCommand>()
+            val engine = fixture.engine(executor = executor, sender = { command ->
+                commands += command
+                fixture.command(command)
+            })
             engine.setPlaybackGain(0.27f)
             val load =
                 async(start = CoroutineStart.UNDISPATCHED) {
@@ -1685,12 +1758,86 @@ class AndroidPlaybackMediaSessionTest {
             executor.runAll()
             load.await()
             assertEquals(0.27f, servicePlayer.volume)
+            commands.clear()
+            engine.seekTo(500L)
             engine.release()
             engine.setPlaybackGain(0.61f)
+            engine.pause()
             executor.runAll()
+            assertEquals(
+                listOf<AndroidServiceEngineCommand>(AndroidServiceEngineCommand.Release),
+                commands,
+            )
             assertEquals(1f, servicePlayer.volume)
             assertTrue(servicePlayer.released)
             fixture.playback.release()
+        }
+
+    @Test
+    fun deniedLoadDoesNotPublishPausedAndAllowsReplacement() = runBlocking {
+        val fixture = ServicePlaybackFixture()
+        var denyLoad = true
+        val engine =
+            fixture.engine(sender = { command ->
+                if (denyLoad && command is AndroidServiceEngineCommand.LoadPaused) {
+                    fixture.router.dispatch(42, false, command)
+                } else {
+                    fixture.command(command)
+                }
+            })
+        val listener = RecordingAndroidPlaybackListener()
+        engine.listener = listener
+        try {
+            assertFailsWith<PlaybackFailureException> {
+                engine.loadPaused(serviceTrack("Denied"), 30L)
+            }
+            assertFalse("status:30:Paused" in listener.events)
+            assertTrue(fixture.players.isEmpty())
+
+            denyLoad = false
+            val replacement = async(start = CoroutineStart.UNDISPATCHED) {
+                engine.loadPaused(serviceTrack("Replacement"), 31L)
+            }
+            fixture.players.single().ready(2_000L)
+            assertEquals(
+                LoadedPlayback(31L, 2_000L),
+                withTimeout(1_000) { replacement.await() },
+            )
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun deniedIncomingPreparationLeavesOutgoingVoicePlaying() =
+        runBlocking {
+            val fixture = ServicePlaybackFixture()
+            val engine =
+                fixture.engine(sender = { command ->
+                    if (command is AndroidServiceEngineCommand.PrepareIncoming) {
+                        fixture.router.dispatch(42, false, command)
+                    } else {
+                        fixture.command(command)
+                    }
+                })
+            try {
+                val loaded = async(start = CoroutineStart.UNDISPATCHED) {
+                    engine.loadPaused(serviceTrack("Outgoing"), 40L)
+                }
+                val outgoing = fixture.players.single()
+                outgoing.ready(12_000L)
+                withTimeout(1_000) { loaded.await() }
+                engine.play(401L)
+
+                assertFailsWith<PlaybackFailureException> {
+                    engine.prepareIncoming(serviceTrack("Denied"), 41L)
+                }
+                assertEquals(outgoing, fixture.players.single())
+                assertTrue(outgoing.playWhenReady)
+                assertFalse(outgoing.released)
+            } finally {
+                engine.release()
+            }
         }
 
     @Test
@@ -2345,6 +2492,7 @@ class AndroidPlaybackMediaSessionTest {
         var item: MediaItem? = null
         var failPlay = false
         var confirmPlaying = true
+        var onPause: (() -> Unit)? = null
         val player: Player =
             Proxy.newProxyInstance(
                 Player::class.java.classLoader, arrayOf(Player::class.java)) {
@@ -2390,7 +2538,11 @@ class AndroidPlaybackMediaSessionTest {
                                 }
                             null
                         }
-                        "pause",
+                        "pause" -> {
+                            playWhenReady = false
+                            onPause?.invoke()
+                            null
+                        }
                         "stop" -> {
                             playWhenReady = false
                             null

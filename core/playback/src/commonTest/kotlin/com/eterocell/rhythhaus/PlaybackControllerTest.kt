@@ -2,6 +2,7 @@ package com.eterocell.rhythhaus
 
 import com.eterocell.rhythhaus.session.PlaybackCheckpoint
 import com.eterocell.rhythhaus.session.PlaybackSessionCodec
+import com.eterocell.rhythhaus.session.PlaybackSessionReleasedException
 import com.eterocell.rhythhaus.session.PlaybackSessionSnapshot
 import com.eterocell.rhythhaus.session.SessionQueueEntry
 import kotlin.coroutines.CoroutineContext
@@ -3192,6 +3193,76 @@ class PlaybackControllerTest {
             )
         }
 
+    @Test
+    fun releaseFencesAnInFlightSessionRestore() = runBlocking {
+        assertReleaseFencesSessionLoad(reconcile = false, failure = null)
+        assertReleaseFencesSessionLoad(
+            reconcile = false, failure = CancellationException("load invalidated"))
+        assertReleaseFencesSessionLoad(
+            reconcile = false, failure = IllegalStateException("load failed"))
+    }
+
+    @Test
+    fun releaseFencesAnInFlightSessionReconcile() = runBlocking {
+        assertReleaseFencesSessionLoad(reconcile = true, failure = null)
+        assertReleaseFencesSessionLoad(
+            reconcile = true, failure = CancellationException("load invalidated"))
+        assertReleaseFencesSessionLoad(
+            reconcile = true, failure = IllegalStateException("load failed"))
+    }
+
+    private suspend fun assertReleaseFencesSessionLoad(
+        reconcile: Boolean,
+        failure: Throwable?,
+    ): Unit = kotlinx.coroutines.coroutineScope {
+        withTimeout(5_000) {
+            val hold = CompletableDeferred<Unit>()
+            val engine = RecordingPlaybackEngine()
+            val controller = PlaybackController(engine)
+            val tracks = testTracks(2)
+            val snapshot = PlaybackSessionSnapshot(
+                queueIds = tracks.map { it.id },
+                currentTrackId = tracks.first().id,
+                positionMillis = 500L,
+            )
+            if (reconcile) {
+                controller.restoreSession(snapshot, tracks)
+            }
+            engine.blockNextLoad(hold)
+            val checkpoints = async(start = CoroutineStart.UNDISPATCHED) {
+                buildList { controller.checkpoints.collect { add(it) } }
+            }
+            val operation = async(start = CoroutineStart.UNDISPATCHED) {
+                runCatching {
+                    if (reconcile) controller.reconcileSession(tracks.drop(1))
+                    else controller.restoreSession(snapshot, tracks)
+                }
+            }
+            try {
+                engine.awaitHoldEntered()
+                engine.nextLoadFailure = failure
+                controller.release()
+                val terminal = controller.state.value
+                engine.clearEvents()
+                controller.release()
+                engine.releaseHold()
+                val result = operation.await()
+                assertEquals(PlaybackStatus.Stopped, terminal.status)
+                assertEquals(terminal to emptyList(),
+                    controller.state.value to engine.eventSnapshot())
+                val emitted = checkpoints.await()
+                assertEquals(if (reconcile) 1 else 0, emitted.size)
+                assertTrue(emitted.all { it is PlaybackCheckpoint.Immediate })
+                assertFailsWith<PlaybackSessionReleasedException> {
+                    result.getOrThrow()
+                }
+            } finally {
+                engine.releaseHold()
+                controller.release()
+            }
+        }
+    }
+
     /**
      * A failed restore publishes its empty paused fail-safe checkpoint so the
      * durable session reflects the fail-safe state (audit finding 3).
@@ -4593,7 +4664,7 @@ class PlaybackControllerTest {
         private val loadGate: CompletableDeferred<Unit>? = null,
         private val seekGate: CompletableDeferred<Unit>? = null,
         private val clearGate: CompletableDeferred<Unit>? = null,
-        private val holdGate: CompletableDeferred<Unit>? = null,
+        private var holdGate: CompletableDeferred<Unit>? = null,
         private val loadedDurationMillis: Long? = null,
         private val loadFailure: Throwable? = null,
         failFirstStop: Boolean = false,
@@ -4674,6 +4745,10 @@ class PlaybackControllerTest {
         }
 
         suspend fun awaitHoldEntered() = holdEntered.await()
+
+        fun blockNextLoad(gate: CompletableDeferred<Unit>) {
+            holdGate = gate
+        }
 
         fun releaseHold() {
             holdGate?.complete(Unit)
@@ -4772,7 +4847,7 @@ class PlaybackControllerTest {
             record(EngineEvent.Gain(gain))
         }
 
-        override fun release() = Unit
+        override fun release() = setPlaybackGain(1f)
 
         private fun record(event: EngineEvent) {
             check(events.trySend(event).isSuccess)

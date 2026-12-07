@@ -1,6 +1,8 @@
 package com.eterocell.rhythhaus.library
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 
 /**
  * Creates the platform folder picker launcher for this platform.
@@ -20,6 +22,26 @@ expect fun rememberPlatformFolderPickerLauncher(
     onResult: (PlatformFolderPickResult) -> Unit,
     onRecoveryResult: (String, LibrarySource) -> Unit = { _, _ -> },
 ): PlatformFolderPickerLauncher
+
+@Composable
+internal fun rememberFolderPickResultHandler(
+    onResult: (PlatformFolderPickResult) -> Unit,
+    onRecoveryResult: (String, LibrarySource) -> Unit,
+): (PlatformFolderPickResult) -> Unit {
+    val currentOnResult = rememberUpdatedState(onResult)
+    val currentOnRecoveryResult = rememberUpdatedState(onRecoveryResult)
+    return remember {
+        { result ->
+            val success = result as? PlatformFolderPickResult.Success
+            val recoverySourceId = success?.recoverySourceId
+            if (success != null && !recoverySourceId.isNullOrBlank()) {
+                currentOnRecoveryResult.value(recoverySourceId, success.source)
+            } else {
+                currentOnResult.value(result)
+            }
+        }
+    }
+}
 
 /** Whether an iOS launcher may admit a new operation. */
 internal fun iosImportLaunchAllowed(importActive: Boolean): Boolean =

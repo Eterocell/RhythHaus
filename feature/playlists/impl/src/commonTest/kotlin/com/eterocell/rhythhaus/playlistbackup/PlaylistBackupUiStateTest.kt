@@ -102,6 +102,35 @@ class PlaylistBackupUiStateTest {
                 CancellationException("cancelled"))
         }
 
+    @Test
+    fun dismissalBeforeConfirmationClaimsGateAllowsFreshImport() = runBlocking {
+        val repository = InMemoryPlaylistRepository()
+        val launcher = RecordingLauncher()
+        val controller =
+            createPlaylistBackupController(
+                PlaylistStateOwner(repository, Dispatchers.Unconfined),
+                Dispatchers.Unconfined,
+                launcher,
+                SucceedingGuard())
+        val state = openedRestorableState(controller, launcher)
+        assertTrue(assertNotNull(state.preview).canConfirm)
+        val importing =
+            controller.reduce(
+                state,
+                PlaylistBackupUiAction.OperationStarted(
+                    PlaylistBackupOperation.Importing))
+        val dismissed =
+            controller.reduce(importing, PlaylistBackupUiAction.DismissPreview)
+        val confirmation = controller.confirm(dismissed, PlaylistSnapshot())
+
+        assertEquals(emptyList(), repository.playlists())
+        assertEquals(PlaylistBackupOperation.Idle, confirmation.state.operation)
+        assertNull(confirmation.state.preview)
+        assertNull(confirmation.playlistPublication)
+        val opening = controller.beginOpen(confirmation.state)
+        assertEquals(PlaylistBackupOperation.Opening, opening.operation)
+    }
+
     private suspend fun verifyCommittedImportAfterReadFailure(
         failure: Exception,
     ) {
@@ -127,39 +156,7 @@ class PlaylistBackupUiStateTest {
         val controller =
             createPlaylistBackupController(
                 owner, Dispatchers.Unconfined, launcher, SucceedingGuard())
-        val source = PlaylistSummary("exported", "Restored", 0, 0)
-        val track =
-            LibraryTrack(
-                id = "track",
-                sourceId = "source",
-                sourceLocalKey = "track.mp3",
-                audioSource = AudioSource.FilePath("/track.mp3"),
-                displayName = "track.mp3",
-                title = "Track",
-                artist = "Artist",
-                album = "Album",
-                durationMillis = 30_000,
-                sizeBytes = null,
-                modifiedAtEpochMillis = null,
-                lastSeenScanId = null,
-                createdAtEpochMillis = 0,
-                updatedAtEpochMillis = 0,
-            )
-        val state =
-            openedState(
-                controller,
-                launcher,
-                PlaylistSnapshot(
-                    playlists = listOf(source),
-                    entriesByPlaylistId =
-                        mapOf(
-                            source.id to
-                                listOf(
-                                    PlaylistEntry(
-                                        "entry", source.id, track.id, 0, 0))),
-                ),
-                tracks = listOf(track),
-            )
+        val state = openedRestorableState(controller, launcher)
         assertTrue(assertNotNull(state.preview).canConfirm)
 
         val lastConfirmed = PlaylistSnapshot()
@@ -223,19 +220,31 @@ class PlaylistBackupUiStateTest {
                 Dispatchers.Default,
                 launcher,
                 SuspendingSucceedingGuard(started, release))
-        val state = openedState(controller, launcher)
+        val state =
+            openedRestorableState(controller, launcher)
+                .copy(operation = PlaylistBackupOperation.Importing)
 
         withTimeout(5_000) {
             val first = async { controller.confirm(state, PlaylistSnapshot()) }
             started.await()
             val second = controller.confirm(state, PlaylistSnapshot())
+            val dismissed =
+                controller.reduce(state, PlaylistBackupUiAction.DismissPreview)
+            val afterDismissal =
+                controller.confirm(dismissed, PlaylistSnapshot())
             assertEquals(0, repository.importCalls)
             assertNull(second.confirmedSnapshot)
+            assertEquals(
+                PlaylistBackupOperation.Importing,
+                afterDismissal.state.operation)
+            assertNull(afterDismissal.playlistPublication)
 
             release.complete(Unit)
             val firstResult = first.await()
             assertEquals(1, repository.importCalls)
             assertNotNull(firstResult.confirmedSnapshot)
+            assertEquals(
+                1, assertNotNull(firstResult.state.result).playlistsToCreate)
             Unit
         }
     }
@@ -352,6 +361,44 @@ class PlaylistBackupUiStateTest {
             controller.beginExport(
                 PlaylistBackupUiState(), PlaylistSnapshot(), emptyList(), 0)
         assertEquals(PlaylistBackupOperation.Saving, afterImport.operation)
+    }
+
+    private suspend fun openedRestorableState(
+        controller: PlaylistBackupController,
+        launcher: RecordingLauncher,
+    ): PlaylistBackupUiState {
+        val source = PlaylistSummary("exported", "Restored", 0, 0)
+        val track =
+            LibraryTrack(
+                id = "track",
+                sourceId = "source",
+                sourceLocalKey = "track.mp3",
+                audioSource = AudioSource.FilePath("/track.mp3"),
+                displayName = "track.mp3",
+                title = "Track",
+                artist = "Artist",
+                album = "Album",
+                durationMillis = 30_000,
+                sizeBytes = null,
+                modifiedAtEpochMillis = null,
+                lastSeenScanId = null,
+                createdAtEpochMillis = 0,
+                updatedAtEpochMillis = 0,
+            )
+        return openedState(
+            controller,
+            launcher,
+            PlaylistSnapshot(
+                playlists = listOf(source),
+                entriesByPlaylistId =
+                    mapOf(
+                        source.id to
+                            listOf(
+                                PlaylistEntry(
+                                    "entry", source.id, track.id, 0, 0))),
+            ),
+            tracks = listOf(track),
+        )
     }
 
     private suspend fun openedState(

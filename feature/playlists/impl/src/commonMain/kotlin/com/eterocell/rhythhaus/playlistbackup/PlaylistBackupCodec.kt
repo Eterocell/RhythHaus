@@ -1,5 +1,13 @@
 package com.eterocell.rhythhaus.playlistbackup
 
+internal sealed class PlaylistBackupEncodingException(message: String) :
+    IllegalArgumentException(message) {
+    class InvalidData : PlaylistBackupEncodingException("Invalid backup data")
+
+    class LimitExceeded :
+        PlaylistBackupEncodingException("Backup exceeds a supported limit")
+}
+
 internal object PlaylistBackupCodec {
     const val FORMAT = "rhythhaus-playlist-backup"
     const val VERSION = 1
@@ -11,9 +19,8 @@ internal object PlaylistBackupCodec {
             canonicalPayload.dropLast(1) +
                 ",\"checksumCrc32\":\"${Crc32.hex(canonicalPayload.encodeToByteArray())}\"}"
         return complete.encodeToByteArray().also {
-            require(it.size <= PlaylistBackupLimits.MAX_BYTES) {
-                "Encoded playlist backup exceeds 4 MiB"
-            }
+            if (it.size > PlaylistBackupLimits.MAX_BYTES)
+                throw PlaylistBackupEncodingException.LimitExceeded()
         }
     }
 
@@ -158,24 +165,24 @@ internal object PlaylistBackupCodec {
     }
 
     internal fun validatePayload(payload: PlaylistBackupPayload) {
-        require(payload.playlists.size <= PlaylistBackupLimits.MAX_PLAYLISTS)
+        if (payload.playlists.size > PlaylistBackupLimits.MAX_PLAYLISTS)
+            throw PlaylistBackupEncodingException.LimitExceeded()
         var totalEntries = 0
         payload.playlists.forEach { playlist ->
-            require(!playlist.name.isBlank())
-            require(validString(playlist.name))
-            require(
-                playlist.entries.size <=
-                    PlaylistBackupLimits.MAX_ENTRIES_PER_PLAYLIST)
+            if (playlist.name.isBlank())
+                throw PlaylistBackupEncodingException.InvalidData()
+            validateString(playlist.name)
+            if (playlist.entries.size > PlaylistBackupLimits.MAX_ENTRIES_PER_PLAYLIST)
+                throw PlaylistBackupEncodingException.LimitExceeded()
             totalEntries += playlist.entries.size
-            require(totalEntries <= PlaylistBackupLimits.MAX_TOTAL_ENTRIES)
+            if (totalEntries > PlaylistBackupLimits.MAX_TOTAL_ENTRIES)
+                throw PlaylistBackupEncodingException.LimitExceeded()
             playlist.entries.forEach { entry ->
-                require(
-                    validString(entry.title) &&
-                        validString(entry.artist) &&
-                        validString(entry.album))
-                require(
-                    entry.durationSeconds in
-                        0..PlaylistBackupLimits.MAX_DURATION_SECONDS)
+                validateString(entry.title)
+                validateString(entry.artist)
+                validateString(entry.album)
+                if (entry.durationSeconds !in 0..PlaylistBackupLimits.MAX_DURATION_SECONDS)
+                    throw PlaylistBackupEncodingException.InvalidData()
             }
         }
     }
@@ -186,7 +193,7 @@ internal object PlaylistBackupCodec {
      * newlines and tabs, the writer escapes them canonically, and round-trips
      * are covered by the codec tests.
      */
-    internal fun validString(value: String): Boolean {
+    private fun validateString(value: String) {
         var count = 0
         var index = 0
         while (index < value.length) {
@@ -194,17 +201,17 @@ internal object PlaylistBackupCodec {
             if (char.isHighSurrogate()) {
                 if (index + 1 >= value.length ||
                     !value[index + 1].isLowSurrogate())
-                    return false
+                    throw PlaylistBackupEncodingException.InvalidData()
                 index += 2
             } else {
-                if (char.isLowSurrogate()) return false
+                if (char.isLowSurrogate())
+                    throw PlaylistBackupEncodingException.InvalidData()
                 index++
             }
             count++
             if (count > PlaylistBackupLimits.MAX_STRING_CODE_POINTS)
-                return false
+                throw PlaylistBackupEncodingException.LimitExceeded()
         }
-        return true
     }
 
     private fun decodeUtf8Strict(bytes: ByteArray): String? {
@@ -298,10 +305,8 @@ internal object PlaylistBackupCodec {
 
                         else -> 3
                     }
-                require(
-                    utf8Bytes <= PlaylistBackupLimits.MAX_BYTES - byteCount) {
-                        "Encoded playlist backup exceeds 4 MiB"
-                    }
+                if (utf8Bytes > PlaylistBackupLimits.MAX_BYTES - byteCount)
+                    throw PlaylistBackupEncodingException.LimitExceeded()
                 utf8Bytes += byteCount
                 builder.append(char)
                 if (byteCount == 4) builder.append(value[index])

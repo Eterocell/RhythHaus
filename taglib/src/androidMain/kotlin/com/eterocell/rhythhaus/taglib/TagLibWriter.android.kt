@@ -10,21 +10,14 @@ private class AndroidNativeTagLibWriter : TagLibWriter {
             when (status) {
                 STATUS_SUCCESS -> WriteResult.Success
                 STATUS_UNSUPPORTED ->
-                    WriteResult.Unsupported(
-                        bridge.lastError ?: ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE)
+                    WriteResult.Unsupported(bridge.lastError ?: "Native write unsupported")
                 STATUS_FAILED ->
-                    WriteResult.Failed(
-                        bridge.lastError ?: ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE)
+                    WriteResult.Failed(bridge.lastError ?: "Native write failed")
                 else ->
-                    WriteResult.Failed(
-                        "$ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE (unknown status $status)")
+                    WriteResult.Failed("Unknown write status: $status")
             }
-        } catch (error: NativeTagLibUnavailableException) {
-            WriteResult.Unsupported(
-                error.message ?: ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE)
         } catch (error: UnsatisfiedLinkError) {
-            WriteResult.Unsupported(
-                "$ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE (${error.message ?: "unknown linker error"})")
+            WriteResult.Unsupported(androidTagLibLinkerDiagnostic(error))
         } catch (error: Exception) {
             WriteResult.Failed(
                 "Native TagLib writer failed: ${error.message ?: error::class.simpleName}")

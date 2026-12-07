@@ -159,6 +159,7 @@ internal class AndroidServicePlayback(
         var terminal = false
         var playbackRunId: Long? = null
         var completedRunId: Long? = null
+        var lastPublishedStatus: PlaybackStatus? = null
     }
 
     private var current: Voice? = null
@@ -382,9 +383,7 @@ internal class AndroidServicePlayback(
             voice?.player?.pause()
             retiring?.player?.pause()
             if (abandonFocusRequest) abandonFocus()
-            // Emit the single Paused status here; the listener-driven emit is
-            // suppressed while `pausing` is set so consumers see it exactly
-            // once.
+            // Publish even when native playback sends no pause callback.
             if (voice != null) emitStatus(voice, PlaybackStatus.Paused)
         } finally {
             pausing = false
@@ -579,6 +578,7 @@ internal class AndroidServicePlayback(
 
     private fun installCallbacks(voice: Voice) {
         voice.callbacks?.let(voice.player::removeListener)
+        voice.lastPublishedStatus = null
         val token = voice.token
         val run = voice.playbackRunId
         val callbacks =
@@ -621,19 +621,22 @@ internal class AndroidServicePlayback(
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    // Suppress the listener-driven status while pauseInternal
-                    // emits the authoritative Paused event exactly once.
                     if (pausing) return
                     if (!ownsRun() ||
                         voice.terminal ||
                         current !== voice ||
                         run == null)
                         return
-                    emitStatus(
-                        voice,
-                        if (isPlaying) PlaybackStatus.Playing
-                        else PlaybackStatus.Paused,
-                        run)
+                    // A deferred native pause can arrive after pauseInternal
+                    // already published Paused for this run.
+                    if (isPlaying ||
+                        voice.lastPublishedStatus != PlaybackStatus.Paused) {
+                        emitStatus(
+                            voice,
+                            if (isPlaying) PlaybackStatus.Playing
+                            else PlaybackStatus.Paused,
+                            run)
+                    }
                     if (ownsRun() && current === voice) emitProgress(voice, run)
                 }
 
@@ -700,6 +703,7 @@ internal class AndroidServicePlayback(
         run: Long? = voice.playbackRunId
     ) {
         voice.token?.let {
+            voice.lastPublishedStatus = status
             onEvent(AndroidServicePlaybackEvent(it, run, status = status))
         }
     }

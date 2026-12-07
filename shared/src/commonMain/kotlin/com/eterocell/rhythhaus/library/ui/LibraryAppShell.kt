@@ -1792,15 +1792,6 @@ private fun NowPlayingExpandOverlay(
 ) {
     val gestureScope = rememberCoroutineScope()
     val panelPresentation = rememberNowPlayingPanelPresentation(appState)
-    val queueMutations =
-        remember(playbackController) {
-            QueueMutationDispatcher(
-                state = playbackController.state,
-                reorderCommand = playbackController::reorderUpcoming,
-                removeCommand = playbackController::removeUpcoming,
-                clearCommand = playbackController::clearUpcoming,
-            )
-        }
     val queueDismissalPublisher =
         remember(appState, appState.activeDestinationId) {
             featureDismissalPublisher(
@@ -1906,9 +1897,12 @@ private fun NowPlayingExpandOverlay(
                                             onOutcome,
                                         )
                                     },
-                                    onReorderUpcoming = queueMutations::reorder,
-                                    onRemoveUpcoming = queueMutations::remove,
-                                    onClearUpcoming = queueMutations::clear,
+                                    onReorderUpcoming =
+                                        playbackController::reorderUpcoming,
+                                    onRemoveUpcoming =
+                                        playbackController::removeUpcoming,
+                                    onClearUpcoming =
+                                        playbackController::clearUpcoming,
                                     artworkLoader = artworkLoader,
                                 )
                             },

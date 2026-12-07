@@ -88,6 +88,31 @@ class PlaylistSqlDelightRepositoryJvmTest {
     }
 
     @Test
+    fun blankSmartRuleKeysCannotCreateOrReplacePersistedRules() {
+        openRepositories().use { open ->
+            val saved =
+                open.playlists.createSmartPlaylist("Saved", SmartPlaylistRule.Favorites)
+            val invalidRules =
+                listOf(
+                    SmartPlaylistRule.Artist(" "),
+                    SmartPlaylistRule.Album("", "Album"),
+                    SmartPlaylistRule.Album("Artist", "\t"),
+                    SmartPlaylistRule.SavedPlaylist(" "),
+                )
+
+            invalidRules.forEach { rule ->
+                assertFailsWith<IllegalArgumentException>(rule.toString()) {
+                    open.playlists.createSmartPlaylist("Invalid", rule)
+                }
+                assertFailsWith<IllegalArgumentException>(rule.toString()) {
+                    open.playlists.updateSmartPlaylist(saved.id, "Renamed", rule)
+                }
+                assertEquals(listOf(saved), open.playlists.smartPlaylists())
+            }
+        }
+    }
+
+    @Test
     fun sqlRepositoryUsesLegacyMissingPlaylistAndEntryMessages() {
         openRepositories().use { open ->
             assertEquals(
@@ -176,7 +201,9 @@ class PlaylistSqlDelightRepositoryJvmTest {
         openRepositories().use { open ->
             val playlist = open.playlists.create("Road trip")
 
-            assertFails { open.playlists.rename(playlist.id, "   ") }
+            assertFailsWith<IllegalArgumentException> {
+                open.playlists.rename(playlist.id, "   ")
+            }
 
             assertEquals(
                 "Road trip", open.playlists.playlist(playlist.id)?.name)
@@ -269,6 +296,25 @@ class PlaylistSqlDelightRepositoryJvmTest {
             }
 
             assertEquals(before, open.playlists.playlists())
+        }
+    }
+
+    @Test
+    fun blankTrackIdCannotPartiallyCreateOrAppendPlaylistEntries() {
+        openRepositories().use { open ->
+            open.seedTrack("track-a", "scan-1")
+            val playlist = open.playlists.createWithEntries("Saved", listOf("track-a"))
+            val entries = open.playlists.entries(playlist.id)
+            val invalidTracks = listOf("track-a", " ")
+
+            assertFailsWith<IllegalArgumentException> {
+                open.playlists.append(playlist.id, invalidTracks)
+            }
+            assertFails {
+                open.playlists.createWithEntries("Invalid", invalidTracks)
+            }
+            assertEquals(listOf(playlist), open.playlists.playlists())
+            assertEquals(entries, open.playlists.entries(playlist.id))
         }
     }
 

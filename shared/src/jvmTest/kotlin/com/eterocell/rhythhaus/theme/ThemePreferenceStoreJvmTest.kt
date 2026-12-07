@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.eterocell.rhythhaus.resolveSharedHausTheme
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -98,11 +99,11 @@ class ThemePreferenceStoreJvmTest {
     @Test
     fun allAppearanceChoicesRestoreAfterCreatingANewDataStore() = runBlocking {
         val tempFile = newPreferencesFile("rhythhaus-theme-restart")
-        val firstScope = newPreferenceScope()
+        var scope = newPreferenceScope()
         try {
             val firstStore =
                 DataStoreThemePreferenceStore(
-                    newDataStore(tempFile, firstScope))
+                    newDataStore(tempFile, scope))
             firstStore.setMode(RhythHausThemeMode.Dark)
             firstStore.setPaletteId(HausPaletteId.Clay)
             firstStore.setDynamicColorEnabled(true)
@@ -114,26 +115,20 @@ class ThemePreferenceStoreJvmTest {
                 ),
                 firstStore.state.first(),
             )
-            firstScope.stopPreferenceScope()
-
-            val secondScope = newPreferenceScope()
-            try {
-                val restored =
-                    DataStoreThemePreferenceStore(
-                        newDataStore(tempFile, secondScope))
-                assertEquals(
-                    ThemePreferenceState(
-                        RhythHausThemeMode.Dark,
-                        HausPaletteId.Clay,
-                        true,
-                    ),
-                    restored.state.first(),
-                )
-            } finally {
-                secondScope.stopPreferenceScope()
-            }
+            scope.stopPreferenceScope()
+            scope = newPreferenceScope()
+            val restored =
+                DataStoreThemePreferenceStore(newDataStore(tempFile, scope))
+            assertEquals(
+                ThemePreferenceState(
+                    RhythHausThemeMode.Dark,
+                    HausPaletteId.Clay,
+                    true,
+                ),
+                restored.state.first(),
+            )
         } finally {
-            firstScope.closePreferenceFixture(tempFile)
+            scope.closePreferenceFixture(tempFile)
         }
     }
 
@@ -346,11 +341,8 @@ private suspend fun CoroutineScope.stopPreferenceScope() {
 }
 
 private suspend fun CoroutineScope.closePreferenceFixture(file: File) {
-    try {
-        stopPreferenceScope()
-    } finally {
-        file.delete()
-    }
+    stopPreferenceScope()
+    Files.deleteIfExists(file.toPath())
 }
 
 private fun newDataStore(

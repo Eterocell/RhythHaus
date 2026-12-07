@@ -462,6 +462,37 @@ public class NowPlayingContentSemanticsJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    public fun errorWithoutDetailsUsesLocalizedPlaybackStatus(): Unit {
+        listOf(
+                Locale.ENGLISH to "Playback error",
+                Locale.SIMPLIFIED_CHINESE to "播放错误",
+            )
+            .forEach { (locale, expected) ->
+                withLocale(locale) {
+                    runComposeUiTest {
+                        val controller =
+                            PlaybackController(ImmediatePlaybackEngine())
+                        try {
+                            setContent {
+                                mountedRecoveryNowPlaying(
+                                    track = displayTrack(),
+                                    playbackState =
+                                        PlaybackState(status = PlaybackStatus.Error),
+                                    controller = controller,
+                                )
+                            }
+                            onNode(hasTestTag(NowPlayingStatusTestTag) and hasText(expected))
+                                .assertIsDisplayed()
+                        } finally {
+                            controller.release()
+                        }
+                    }
+                }
+            }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     public fun expandedContentRendersErrorAndDispatchesModeAndTransportControls():
         Unit = runComposeUiTest {
         val engine = ImmediatePlaybackEngine()
@@ -1524,10 +1555,13 @@ private fun mountedRecoveryNowPlaying(
     }
 }
 
-private fun withEnglishLocale(block: () -> Unit): Unit {
+private fun withEnglishLocale(block: () -> Unit): Unit =
+    withLocale(Locale.ENGLISH, block)
+
+private fun withLocale(locale: Locale, block: () -> Unit): Unit {
     val original = Locale.getDefault()
     try {
-        Locale.setDefault(Locale.ENGLISH)
+        Locale.setDefault(locale)
         block()
     } finally {
         Locale.setDefault(original)

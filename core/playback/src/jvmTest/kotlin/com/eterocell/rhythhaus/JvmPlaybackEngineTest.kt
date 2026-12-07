@@ -1,5 +1,7 @@
 package com.eterocell.rhythhaus
 
+import com.eterocell.rhythhaus.session.PlaybackSessionReleasedException
+import com.eterocell.rhythhaus.session.PlaybackSessionSnapshot
 import java.io.IOException
 import java.io.InputStream
 import java.lang.ref.WeakReference
@@ -42,7 +44,7 @@ class JvmPlaybackEngineTest {
                 }
             }
         assertFailsWith<IOException> {
-            extractMacAudioNativeLibrary(resource) {
+            loadMacAudioNativeLibrary(resource) {
                 throw IOException("creation failed")
             }
         }
@@ -63,10 +65,23 @@ class JvmPlaybackEngineTest {
             }
         try {
             assertFailsWith<IOException> {
-                extractMacAudioNativeLibrary(resource) { path }
+                loadMacAudioNativeLibrary(resource) { path }
             }
             assertFalse(Files.exists(path))
             assertTrue(closed)
+        } finally {
+            Files.deleteIfExists(path)
+        }
+    }
+
+    @Test
+    fun nativeHelperLoadFailureRemovesExtractedFile() {
+        val path = Files.createTempFile("rhythhaus-load-test", ".dylib")
+        try {
+            assertFailsWith<UnsatisfiedLinkError> {
+                loadMacAudioNativeLibrary(byteArrayOf().inputStream()) { path }
+            }
+            assertFalse(Files.exists(path), "Failed native load left an extracted library")
         } finally {
             Files.deleteIfExists(path)
         }
@@ -99,6 +114,48 @@ class JvmPlaybackEngineTest {
             second.deleteIfExists()
             firstTemp.deleteIfExists()
             secondTemp.deleteIfExists()
+        }
+    }
+
+    @Test
+    fun releasedMacEngineRejectsLoadsAndIgnoresLateNativeCommands() = runBlocking {
+        val file = createSilentWavFile()
+        val bridge = MacAudioPlayerBridge()
+        val engine = MacOSNativePlaybackEngine(bridge)
+        lateinit var controller: PlaybackController
+        var lateSeek: Result<Unit>? = null
+        controller = PlaybackController(object : PlatformPlaybackEngine by engine {
+            override fun seekTo(positionMillis: Long) {
+                controller.release()
+                lateSeek = runCatching { engine.seekTo(positionMillis) }
+            }
+        })
+        try {
+            val track = macWavTrack("released", file)
+            assertFailsWith<PlaybackSessionReleasedException> {
+                controller.restoreSession(
+                    PlaybackSessionSnapshot(
+                        queueIds = listOf(track.id),
+                        currentTrackId = track.id,
+                        positionMillis = 100L,
+                    ),
+                    listOf(track),
+                )
+            }
+            assertNotNull(lateSeek).getOrThrow()
+            assertEquals(PlaybackStatus.Stopped, controller.state.value.status)
+            engine.pause()
+            engine.stop()
+            engine.setPlaybackGain(0.25f)
+            engine.clear(2L)
+            engine.release()
+            assertFailsWith<kotlinx.coroutines.CancellationException> {
+                engine.loadPaused(track, 2L)
+            }
+            assertEquals(0L, bridge.currentHandleIdentityForTest())
+        } finally {
+            controller.release()
+            file.deleteIfExists()
         }
     }
 
@@ -1961,6 +2018,114 @@ class JvmPlaybackEngineTest {
             Files.deleteIfExists(absent)
         }
     }
+
+    @Test
+    fun missingMacReplacementLeavesPreviousVoicePlayable() = runBlocking {
+        val playable = createSilentWavFile(durationMillis = 5_000)
+        val absent = createTempFile(suffix = ".wav")
+        val bridge = MacAudioPlayerBridge()
+        val engine = MacOSNativePlaybackEngine(bridge)
+        try {
+            Files.delete(absent)
+            engine.loadPaused(macWavTrack("previous", playable), 90L)
+            engine.seekTo(700L)
+            val failure = assertFailsWith<PlaybackFailureException> {
+                engine.loadPaused(macWavTrack("missing", absent), 91L)
+            }
+            assertEquals(PlaybackFailureKind.MissingFile, failure.error.kind)
+            assertEquals(700L, bridge.currentPositionMillis())
+            engine.play(901L)
+            val resumed = awaitCrossfadeSnapshot(bridge) { it[0] > 700L }
+            assertEquals(1L, resumed[3])
+        } finally {
+            engine.release()
+            playable.deleteIfExists()
+            absent.deleteIfExists()
+        }
+    }
+
+    @Test
+    fun macOSRejectsNonFileUrisWithoutReplacingLoadedVoice() =
+        runBlocking {
+            val playable = createSilentWavFile(durationMillis = 5_000)
+            val bridge = MacAudioPlayerBridge()
+            val engine = MacOSNativePlaybackEngine(bridge)
+            try {
+                val localUri =
+                    macWavTrack("local", playable).copy(
+                        source = AudioSource.Uri(playable.toUri().toString()))
+                engine.loadPaused(localUri, 90L)
+                engine.seekTo(700L)
+                for (value in
+                    listOf(
+                        "content://music/track", "asset:track", "https:track")) {
+                    val invalid =
+                        localUri.copy(source = AudioSource.Uri(value))
+                    val failure = assertFailsWith<IllegalStateException> {
+                        engine.loadPaused(invalid, 91L)
+                    }
+                    assertFalse(failure is PlaybackFailureException, "$value: $failure")
+                    assertEquals(700L, bridge.currentPositionMillis())
+                }
+            } finally {
+                engine.release()
+                playable.deleteIfExists()
+            }
+        }
+
+    @Test
+    fun macOSAcceptsLegacyPathsAndCaseInsensitiveFileUris() = runBlocking {
+        val playable = createSilentWavFile(durationMillis = 1_000)
+        val engine = MacOSNativePlaybackEngine()
+        try {
+            val track = macWavTrack("local", playable)
+            val fileUri = playable.toUri().toString().replaceFirst("file:", "FILE:")
+            for (value in listOf(playable.toString(), fileUri)) {
+                val loaded = engine.loadPaused(
+                    track.copy(source = AudioSource.Uri(value)), 90L)
+                assertEquals(1_000L, loaded.durationMillis)
+            }
+            val missing = assertFailsWith<PlaybackFailureException> {
+                engine.loadPaused(
+                    track.copy(source = AudioSource.Uri("$fileUri/absent.wav")),
+                    91L,
+                )
+            }
+            assertEquals(PlaybackFailureKind.MissingFile, missing.error.kind)
+        } finally {
+            engine.release()
+            playable.deleteIfExists()
+        }
+    }
+
+    @Test
+    fun macOSRejectsPreparationWithoutCurrentVoiceOrWhileRetiring() =
+        runBlocking {
+            val playable = createSilentWavFile(durationMillis = 5_000)
+            val bridge = MacAudioPlayerBridge()
+            val engine = MacOSNativePlaybackEngine(bridge)
+            try {
+                val incoming = macWavTrack("incoming", playable)
+                assertFailsWith<PlaybackFailureException> {
+                    engine.prepareIncoming(incoming, 92L)
+                }
+                assertEquals(0L, crossfadeSnapshot(bridge)[5])
+
+                engine.loadPaused(macWavTrack("outgoing", playable), 91L)
+                engine.play(901L)
+                engine.prepareIncoming(incoming, 92L)
+                engine.startIncoming(902L, 92L)
+                assertFailsWith<PlaybackFailureException> {
+                    engine.prepareIncoming(macWavTrack("third", playable), 93L)
+                }
+                val snapshot = crossfadeSnapshot(bridge)
+                assertEquals(-1L, snapshot[2])
+                assertEquals(2L, snapshot[5])
+            } finally {
+                engine.release()
+                playable.deleteIfExists()
+            }
+        }
 
     @Test
     fun opaqueMacNativeLoadFailureRemainsUnknown() {

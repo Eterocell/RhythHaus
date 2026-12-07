@@ -46,6 +46,8 @@ public enum class PlaylistBackupUiError {
     ExportInvalidDuration,
     ExportInvalidData,
     RepositoryFailed,
+    ExportInvalidBackupData,
+    ExportBackupLimitExceeded,
 }
 
 /**
@@ -273,8 +275,10 @@ internal suspend fun preparePlaylistBackupExport(
                             PlaylistBackupUiError.ExportMissingDuration
                         PlaylistBackupExportError.INVALID_DURATION ->
                             PlaylistBackupUiError.ExportInvalidDuration
-                        PlaylistBackupExportError.CODEC_BOUNDS ->
-                            PlaylistBackupUiError.ExportInvalidData
+                        PlaylistBackupExportError.INVALID_DATA ->
+                            PlaylistBackupUiError.ExportInvalidBackupData
+                        PlaylistBackupExportError.LIMIT_EXCEEDED ->
+                            PlaylistBackupUiError.ExportBackupLimitExceeded
                     },
                 )
 
@@ -747,10 +751,10 @@ internal constructor(
         state: PlaylistBackupUiState,
         lastConfirmedSnapshot: PlaylistSnapshot
     ): PlaylistBackupImportConfirmation {
-        val preview =
-            state.preview
-                ?: return PlaylistBackupImportConfirmation(
-                    state, lastConfirmedSnapshot)
+        if (state.preview == null &&
+            state.operation != PlaylistBackupOperation.Importing) {
+            return PlaylistBackupImportConfirmation(state, lastConfirmedSnapshot)
+        }
         // An import must own the same document-operation gate that export/open
         // use. Without it, a confirm suspended in the revision guard lets
         // beginExport/beginOpen start concurrently (their gate.tryStart()
@@ -768,6 +772,14 @@ internal constructor(
             return PlaylistBackupImportConfirmation(state, null)
         }
         return try {
+            // A dismissal can clear the preview after the host marks it busy.
+            // Only the gate owner may settle that abandoned confirmation.
+            val preview =
+                state.preview
+                    ?: return PlaylistBackupImportConfirmation(
+                        reduce(state, PlaylistBackupUiAction.OperationCancelled),
+                        null,
+                    )
             val plan = previewPlan?.takeIf { it.first === preview }?.second
             if (plan == null) {
                 // A newer open replaced the retained plan, or this preview was

@@ -31,6 +31,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.PlaybackState
+import com.eterocell.rhythhaus.QueueMutationResult
 import com.eterocell.rhythhaus.QueueOccurrence
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.PlaylistEntry
@@ -213,15 +214,11 @@ class PlaylistFeatureDismissalTest {
                     onSaveQueueAsPlaylist = { _, _, _ ->
                         error("Queue save is not part of this test")
                     },
-                    onReorderUpcoming = { _, _ ->
-                        QueueMutationFeedback(playbackState, false)
-                    },
-                    onRemoveUpcoming = {
-                        QueueMutationFeedback(playbackState, false)
-                    },
+                    onReorderUpcoming = { _, _ -> QueueMutationResult.Applied },
+                    onRemoveUpcoming = { QueueMutationResult.Applied },
                     onClearUpcoming = {
                         clearCalls++
-                        QueueMutationFeedback(playbackState, false)
+                        QueueMutationResult.Applied
                     },
                 )
             }

@@ -27,6 +27,7 @@ import com.eterocell.rhythhaus.TrackAccent
 import com.eterocell.rhythhaus.library.PlatformFolderPickerLauncher
 import java.io.File
 import java.util.Locale
+import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -795,9 +796,19 @@ class LibraryBrowseControlsJvmTest {
                 root,
                 "feature/library/impl/src/commonMain/composeResources/$localeDirectory",
             )
-        val pattern = Regex("""<string\s+name=\"([^\"]+)\">([^<]*)</string>""")
-        return pattern.findAll(file.readText(Charsets.UTF_8)).associate {
-            it.groupValues[1] to it.groupValues[2]
+        val strings =
+            DocumentBuilderFactory.newInstance()
+                .apply {
+                    setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                }
+                .newDocumentBuilder()
+                .parse(file)
+                .getElementsByTagName("string")
+        return buildMap {
+            for (index in 0 until strings.length) {
+                val element = strings.item(index)
+                put(element.attributes.getNamedItem("name").nodeValue, element.textContent)
+            }
         }
     }
 

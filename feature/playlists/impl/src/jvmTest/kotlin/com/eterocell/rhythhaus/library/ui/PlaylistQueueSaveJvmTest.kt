@@ -12,8 +12,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -26,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -33,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.PlaybackState
+import com.eterocell.rhythhaus.QueueMutationRejection
+import com.eterocell.rhythhaus.QueueMutationResult
 import com.eterocell.rhythhaus.QueueOccurrence
 import com.eterocell.rhythhaus.ui.HausWindowOverlayHost
 import com.eterocell.rhythhaus.ui.HausWindowOverlayPublisher
@@ -42,6 +48,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
 
 class PlaylistQueueSaveJvmTest {
     @OptIn(ExperimentalTestApi::class)
@@ -364,9 +372,8 @@ class PlaylistQueueSaveJvmTest {
                             val nextQueue = playback.queue.toMutableList()
                             val moved = nextQueue.removeAt(fromIndex)
                             nextQueue.add(absoluteTargetIndex, moved)
-                            val refreshed = playback.copy(queue = nextQueue)
-                            playback = refreshed
-                            QueueMutationFeedback(refreshed, false)
+                            playback = playback.copy(queue = nextQueue)
+                            QueueMutationResult.Applied
                         },
                     )
                 }
@@ -416,16 +423,14 @@ class PlaylistQueueSaveJvmTest {
                     destinationId = "queue-stale-progress",
                     onSaveQueueAsPlaylist = { _, _, _ -> },
                     onReorderUpcoming = { _, _ ->
-                        QueueMutationFeedback(
-                            playback.copy(
-                                queue =
-                                    listOf(
-                                        playback.queue[0],
-                                        playback.queue[2],
-                                        playback.queue[1]),
+                        playback = playback.copy(
+                            queue = listOf(
+                                playback.queue[0],
+                                playback.queue[2],
+                                playback.queue[1],
                             ),
-                            false,
                         )
+                        QueueMutationResult.Applied
                     },
                 )
             }
@@ -433,7 +438,7 @@ class PlaylistQueueSaveJvmTest {
                 .performScrollTo()
                 .performClick()
             waitForIdle()
-            playback = playback.copy(positionMillis = 100)
+            runOnIdle { playback = playback.copy(positionMillis = 100) }
             waitForIdle()
             assertTrue(
                 onNode(hasText("c")).fetchSemanticsNode().boundsInRoot.top <
@@ -474,7 +479,7 @@ class PlaylistQueueSaveJvmTest {
                                     queue.indexOfFirst { it.id == id })
                             queue.add(target + 1, moved)
                             playback = playback.copy(queue = queue)
-                            QueueMutationFeedback(playback, false)
+                            QueueMutationResult.Applied
                         },
                     )
                 }
@@ -503,6 +508,155 @@ class PlaylistQueueSaveJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun dragTargetsTheAdjacentRowInAScaledQueue() = runQueueDragTest {
+        val moves = showQueueDragFixture(Modifier.graphicsLayer { scaleY = 0.6f })
+        val from = queueDragHandleCenter("b")
+        val to = queueDragHandleCenter("c")
+
+        onRoot().performTouchInput {
+            down(from)
+            advanceEventTime(600)
+            moveTo(to)
+            up()
+        }
+
+        runOnIdle { assertEquals(listOf("b" to 2), moves) }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun dragUsesRowsUnderTheDropPointAfterTheListScrolls() = runQueueDragTest {
+        val moves = showQueueDragFixture()
+        val from = queueDragHandleCenter("b")
+        val to = queueDragHandleCenter("c")
+        val rowSpacing = queueDragHandleCenter("d").y - to.y
+
+        onRoot().performTouchInput {
+            down(from)
+            advanceEventTime(600)
+            moveTo(to)
+        }
+        onNodeWithTag("NowPlayingQueueList")
+            .performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy ->
+                assertTrue(scrollBy(0f, rowSpacing))
+            }
+        waitForIdle()
+        assertTrue(kotlin.math.abs(queueDragHandleCenter("d").y - to.y) < 1f)
+
+        onRoot().performTouchInput { up() }
+
+        runOnIdle { assertEquals(listOf("b" to 3), moves) }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun lateMutationResultCannotRestoreARemovedOccurrence() = runQueueDragTest {
+        var playback by
+            mutableStateOf(
+                playbackState("current", "current" to "a", "b" to "b", "c" to "c"),
+            )
+        val reorderPublished = CompletableDeferred<Unit>()
+        val returnResult = CompletableDeferred<Unit>()
+        setContent {
+            QueueContentTestHost(
+                playbackState = playback,
+                destinationId = "queue-late-result",
+                onSaveQueueAsPlaylist = { _, _, _ -> },
+                onReorderUpcoming = { _, _ ->
+                    playback = playback.copy(
+                        queue = listOf(playback.queue[0], playback.queue[2], playback.queue[1]),
+                    )
+                    reorderPublished.complete(Unit)
+                    returnResult.await()
+                    QueueMutationResult.Applied
+                },
+            )
+        }
+
+        onNode(hasContentDescription("Move b down in queue"))
+            .performScrollTo()
+            .performClick()
+        withTimeout(5_000) { reorderPublished.await() }
+        assertTrue(
+            onNode(hasText("c")).fetchSemanticsNode().boundsInRoot.top <
+                onNode(hasText("b")).fetchSemanticsNode().boundsInRoot.top,
+        )
+        runOnIdle { playback = playback.copy(queue = playback.queue.dropLast(1)) }
+        onNode(hasText("b")).assertDoesNotExist()
+
+        returnResult.complete(Unit)
+        waitForIdle()
+        onNode(hasText("b")).assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun rejectedMutationShowsQueueChangedAlongsideTheLatestQueue() = runQueueDragTest {
+        var playback by
+            mutableStateOf(playbackState("current", "current" to "a", "b" to "b"))
+        setContent {
+            QueueContentTestHost(
+                playbackState = playback,
+                destinationId = "queue-rejected-result",
+                onSaveQueueAsPlaylist = { _, _, _ -> },
+                onRemoveUpcoming = {
+                    playback = playback.copy(queue = playback.queue.take(1))
+                    QueueMutationResult.Rejected(QueueMutationRejection.StaleOccurrence)
+                },
+            )
+        }
+
+        onNode(hasContentDescription("Remove b from queue"))
+            .performScrollTo()
+            .performClick()
+        onNode(hasText("b")).assertDoesNotExist()
+        onNodeWithText("The queue changed. Review it and try again.").assertExists()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun runQueueDragTest(block: suspend ComposeUiTest.() -> Unit) {
+        val originalLocale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+        try {
+            runComposeUiTest { block() }
+        } finally {
+            Locale.setDefault(originalLocale)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun ComposeUiTest.showQueueDragFixture(
+        modifier: Modifier = Modifier,
+    ): List<Pair<String, Int>> {
+        val playback = playbackState(
+            "current",
+            "current" to "now",
+            *('a'..'j').map { "$it" to "$it" }.toTypedArray(),
+        )
+        val moves = mutableListOf<Pair<String, Int>>()
+        setContent {
+            Box(Modifier.size(600.dp, 900.dp).then(modifier)) {
+                QueueContentTestHost(
+                    playbackState = playback,
+                    destinationId = "queue-drag-coordinates",
+                    onSaveQueueAsPlaylist = { _, _, _ -> },
+                    onReorderUpcoming = { id, target ->
+                        moves += id to target
+                        QueueMutationResult.Applied
+                    },
+                )
+            }
+        }
+        return moves
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun ComposeUiTest.queueDragHandleCenter(title: String): Offset =
+        onNode(hasContentDescription("Reorder $title in queue"))
+            .fetchSemanticsNode().boundsInRoot.center
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun narrowQueueCanRemoveOneDuplicateTrackOccurrenceWithoutDragging() =
         runComposeUiTest {
             val originalLocale = Locale.getDefault()
@@ -526,15 +680,10 @@ class PlaylistQueueSaveJvmTest {
                             onSaveQueueAsPlaylist = { _, _, _ -> },
                             onRemoveUpcoming = { occurrenceId ->
                                 removed += occurrenceId
-                                val refreshed =
-                                    playback.copy(
-                                        queue =
-                                            playback.queue.filterNot {
-                                                it.id == occurrenceId
-                                            },
-                                    )
-                                playback = refreshed
-                                QueueMutationFeedback(refreshed, false)
+                                playback = playback.copy(
+                                    queue = playback.queue.filterNot { it.id == occurrenceId },
+                                )
+                                QueueMutationResult.Applied
                             },
                         )
                     }
@@ -581,13 +730,10 @@ class PlaylistQueueSaveJvmTest {
         windowOverlayPublisher: HausWindowOverlayPublisher? = null,
         onSaveQueueAsPlaylist:
             (String, List<String>, (PlaylistStateAction) -> Unit) -> Unit,
-        onReorderUpcoming: suspend (String, Int) -> QueueMutationFeedback =
-            { _, _ ->
-                QueueMutationFeedback(playbackState, false)
-            },
-        onRemoveUpcoming: suspend (String) -> QueueMutationFeedback = {
-            QueueMutationFeedback(playbackState, false)
-        },
+        onReorderUpcoming: suspend (String, Int) -> QueueMutationResult =
+            { _, _ -> QueueMutationResult.Applied },
+        onRemoveUpcoming: suspend (String) -> QueueMutationResult =
+            { QueueMutationResult.Applied },
     ) {
         val destination = PlaylistFeatureDestination(destinationId)
         PlaybackQueueContent(
@@ -602,9 +748,7 @@ class PlaylistQueueSaveJvmTest {
             onSaveQueueAsPlaylist = onSaveQueueAsPlaylist,
             onReorderUpcoming = onReorderUpcoming,
             onRemoveUpcoming = onRemoveUpcoming,
-            onClearUpcoming = {
-                QueueMutationFeedback(playbackState, false)
-            },
+            onClearUpcoming = { QueueMutationResult.Applied },
         )
     }
 

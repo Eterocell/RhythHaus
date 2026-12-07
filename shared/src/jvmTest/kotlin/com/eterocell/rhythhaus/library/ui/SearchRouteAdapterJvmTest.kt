@@ -61,8 +61,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import org.koin.core.KoinApplication
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
+import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 
 private const val SearchArtworkSlotTag = "search-artwork-slot"
@@ -326,6 +329,20 @@ class SearchRouteAdapterJvmTest {
             assertEquals(
                 actionCountBeforeInactiveInteraction, selectionActions.size)
         }
+
+    @Test
+    fun artworkHarnessDoesNotReplaceAnExistingGlobalKoinApplication() {
+        val global = startKoin {}
+        try {
+            openArtworkRouteHarness().use { harness ->
+                harness.seedTrack("independent", "Independent", null)
+                assertEquals("independent", harness.repository.tracks().single().id)
+            }
+            assertSame(global.koin, GlobalContext.get())
+        } finally {
+            stopKoin()
+        }
+    }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
@@ -610,6 +627,7 @@ private const val ArtworkRouteSourceId = "artwork-source"
 
 private class ArtworkRouteHarness(
     private val database: LibraryDatabase,
+    private val application: KoinApplication,
     val repository: LibraryRepository,
 ) : AutoCloseable {
     fun seedTrack(id: String, title: String, artworkBytes: ByteArray?) {
@@ -637,7 +655,7 @@ private class ArtworkRouteHarness(
 
     override fun close() {
         try {
-            stopKoin()
+            application.close()
         } finally {
             database.driver.close()
         }
@@ -653,20 +671,12 @@ private fun openArtworkRouteHarness(): ArtworkRouteHarness {
                 deleteOnExit()
             }
     val database = LibraryDatabase(databaseFile)
-    val application =
-        try {
-            startKoin {
-                allowOverride(true)
-                modules(
-                    libraryImplementationModule(),
-                    module { single<LibraryDatabase> { database } },
-                )
-            }
-        } catch (failure: Throwable) {
-            database.driver.close()
-            throw failure
-        }
+    val application = koinApplication()
     return try {
+        application.modules(
+            libraryImplementationModule(),
+            module { single<LibraryDatabase> { database } },
+        )
         val repository = application.koin.get<LibraryRepository>()
         repository.upsertSource(
             LibrarySource(
@@ -677,10 +687,13 @@ private fun openArtworkRouteHarness(): ArtworkRouteHarness {
                 createdAtEpochMillis = 1L,
             ),
         )
-        ArtworkRouteHarness(database, repository)
+        ArtworkRouteHarness(database, application, repository)
     } catch (failure: Throwable) {
-        application.close()
-        database.driver.close()
+        try {
+            application.close()
+        } finally {
+            database.driver.close()
+        }
         throw failure
     }
 }

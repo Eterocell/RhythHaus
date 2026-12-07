@@ -153,6 +153,41 @@ class PlatformSourceAccessIosTest {
     }
 
     @Test
+    fun sidecarMatchingPreservesUnicodeCaseAndStaysInsideEachFolder() {
+        val fileManager = NSFileManager.defaultManager
+        val folder = NSTemporaryDirectory() +
+            "rhythhaus-ios-sidecar-${Random.nextInt(0, Int.MAX_VALUE)}"
+        assertTrue(fileManager.createDirectoryAtPath(folder, false, null, null))
+        try {
+            val album = "$folder/album"
+            assertTrue(fileManager.createDirectoryAtPath(album, false, null, null))
+            val song = "Take-\u03c2.mp3"
+            assertTrue(fileManager.createFileAtPath("$folder/$song", null, null))
+            assertTrue(fileManager.createFileAtPath("$album/$song", null, null))
+            val lyrics = "[00:01.00]First line"
+            val sidecar = checkNotNull(fopen("$folder/take-\u03a3.LRC", "wb"))
+            try {
+                assertTrue(fputs(lyrics, sidecar) >= 0)
+            } finally {
+                fclose(sidecar)
+            }
+            val source = LibrarySource(
+                id = "ios-sidecar",
+                platformKind = LibraryPlatformKind.IosAppLocal,
+                displayName = "Music",
+                handle = folder,
+                createdAtEpochMillis = 1,
+            )
+            val lyricsByTrack = createPlatformSourceAccess().scan(source)
+                .filterIsInstance<PlatformScanEvent.AudioCandidate>()
+                .associate { it.candidate.sourceLocalKey to it.candidate.sidecarLyrics }
+            assertEquals(mapOf(song to lyrics, "album/$song" to null), lyricsByTrack)
+        } finally {
+            fileManager.removeItemAtPath(folder, error = null)
+        }
+    }
+
+    @Test
     fun failedSubdirectoryListingCannotAuthorizeMissingTrackRemoval() {
         val fileManager = NSFileManager.defaultManager
         val folder =

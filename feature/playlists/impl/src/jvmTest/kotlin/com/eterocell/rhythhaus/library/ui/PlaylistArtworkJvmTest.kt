@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.PlaybackState
+import com.eterocell.rhythhaus.QueueMutationResult
 import com.eterocell.rhythhaus.QueueOccurrence
 import com.eterocell.rhythhaus.library.PlaylistEntry
 import com.eterocell.rhythhaus.library.PlaylistSummary
@@ -195,15 +196,9 @@ class PlaylistArtworkJvmTest {
                     loadCalls.incrementAndGet()
                     if (id == "queue-track") artworkBytes() else null
                 },
-                onReorderUpcoming = { _, _ ->
-                    QueueMutationFeedback(playbackState, false)
-                },
-                onRemoveUpcoming = {
-                    QueueMutationFeedback(playbackState, false)
-                },
-                onClearUpcoming = {
-                    QueueMutationFeedback(playbackState, false)
-                },
+                onReorderUpcoming = { _, _ -> QueueMutationResult.Applied },
+                onRemoveUpcoming = { QueueMutationResult.Applied },
+                onClearUpcoming = { QueueMutationResult.Applied },
             )
         }
         waitForIdle()

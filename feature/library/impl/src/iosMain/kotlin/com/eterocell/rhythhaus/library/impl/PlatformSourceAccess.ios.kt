@@ -76,6 +76,12 @@ private fun scanIosFolder(
     yield(PlatformScanEvent.FolderVisited(displayPath))
     val children =
         listIosDirectory(folderPath, displayPath).filterIsInstance<String>()
+    val sidecarsByStem = buildMap {
+        // Keep the first match in the original directory listing order.
+        for (name in children) {
+            if (name.isLrcFileName()) getOrPut(name.lrcStemKey()) { name }
+        }
+    }
     children
         .sortedBy { it.lowercase() }
         .forEach { name ->
@@ -83,14 +89,15 @@ private fun scanIosFolder(
             val path = "$folderPath/$name"
             if (isDirectory(path)) {
                 yieldAll(scanIosFolder(source, path, pathSegments + name))
-            } else if (name
-                .substringAfterLast('.', "")
-                .equals("lrc", ignoreCase = true)) {
+            } else if (name.isLrcFileName()) {
                 return@forEach
             } else {
                 val relativeSegments = pathSegments + name
                 val relativePath = relativeSegments.sourceLocalKey()
                 val facts = fileFacts(path)
+                val sidecar =
+                    if (sidecarsByStem.isEmpty()) null
+                    else sidecarsByStem[name.lrcStemKey()]
                 yield(
                     audioCandidateForSourceFile(
                         source = source,
@@ -103,8 +110,7 @@ private fun scanIosFolder(
                         metadataAudioSource = AudioSource.FilePath(path),
                         sizeBytes = facts.sizeBytes,
                         modifiedAtEpochMillis = facts.modifiedAtEpochMillis,
-                        sidecarLyrics =
-                            readAdjacentLrc(folderPath, name, children),
+                        sidecarLyrics = sidecar?.let { readLrc("$folderPath/$it") },
                     ),
                 )
             }
@@ -124,23 +130,20 @@ private fun listIosDirectory(path: String, displayPath: String): List<*> =
             )
     }
 
+private fun String.isLrcFileName(): Boolean = endsWith(".lrc", ignoreCase = true)
+
+private fun String.lrcStemKey(): String {
+    val end = lastIndexOf('.').let { if (it < 0) length else it }
+    // Match Kotlin's equals(ignoreCase = true), including final Greek sigma.
+    return buildString(end) {
+        for (index in 0 until end) {
+            append(this@lrcStemKey[index].uppercaseChar().lowercaseChar())
+        }
+    }
+}
+
 @OptIn(ExperimentalForeignApi::class)
-private fun readAdjacentLrc(
-    folderPath: String,
-    audioName: String,
-    children: List<String>,
-): String? {
-    val stem = audioName.substringBeforeLast('.', audioName)
-    val sibling =
-        children.firstOrNull { candidate ->
-            candidate
-                .substringBeforeLast('.', candidate)
-                .equals(stem, ignoreCase = true) &&
-                candidate
-                    .substringAfterLast('.', "")
-                    .equals("lrc", ignoreCase = true)
-        } ?: return null
-    val path = "$folderPath/$sibling"
+private fun readLrc(path: String): String? {
     val size = fileSize(path) ?: return null
     if (size > MAX_LRC_BYTES) return null
     return memScoped {

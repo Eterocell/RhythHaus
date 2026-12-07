@@ -5,13 +5,13 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.FakePlaybackEngine
+import com.eterocell.rhythhaus.LoadedPlayback
 import com.eterocell.rhythhaus.PlatformPlaybackEngine
 import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.PlaybackController
 import com.eterocell.rhythhaus.ReplayGainMode
 import java.io.IOException
 import java.nio.file.Files
-import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -22,13 +22,17 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okio.Path.Companion.toOkioPath
@@ -51,8 +55,9 @@ class ReplayGainPreferenceOwnerJvmTest {
                     }
                 try {
                     controller.setQueue(listOf(taggedTrack()), "tagged")
+                    engine.assertGainSequence()
                     owner.restore()
-                    engine.awaitGain(0.5011872f)
+                    engine.assertGainSequence(0.5011872f)
                     failing.failWrites = true
 
                     owner.select(ReplayGainMode.Album)
@@ -64,11 +69,11 @@ class ReplayGainPreferenceOwnerJvmTest {
                     assertEquals(
                         ReplayGainMode.Track, store.selectedMode.first())
                     assertEquals(listOf(ReplayGainMode.Track), applied)
-                    assertEquals(0.5011872f, engine.currentGain, 0.000001f)
+                    engine.assertGainSequence(0.5011872f)
 
                     failing.failWrites = false
                     owner.select(ReplayGainMode.Album)
-                    engine.awaitGain(0.25118864f)
+                    engine.assertGainSequence(0.5011872f, 0.25118864f)
                     assertFalse(owner.state.value.saveFailed)
                     assertEquals(
                         ReplayGainMode.Album, owner.state.value.selectedMode)
@@ -170,6 +175,7 @@ class ReplayGainPreferenceOwnerJvmTest {
                     }
                 try {
                     controller.setQueue(listOf(taggedTrack()), "tagged")
+                    engine.assertGainSequence()
                     owner.restore()
                     val request =
                         async(start = CoroutineStart.UNDISPATCHED) {
@@ -183,12 +189,13 @@ class ReplayGainPreferenceOwnerJvmTest {
                             .first())
                     assertEquals(
                         ReplayGainMode.Off, owner.state.value.selectedMode)
+                    engine.assertGainSequence()
                     request.cancel()
                     allowReturn.complete(Unit)
 
                     withTimeout(5_000) { request.join() }
                     assertFailsWith<CancellationException> { request.await() }
-                    engine.awaitGain(0.25118864f)
+                    engine.assertGainSequence(0.25118864f)
                     assertEquals(
                         ReplayGainMode.Album, owner.state.value.selectedMode)
                     assertFalse(owner.state.value.isBusy)
@@ -196,7 +203,6 @@ class ReplayGainPreferenceOwnerJvmTest {
                     assertEquals(
                         listOf(ReplayGainMode.Off, ReplayGainMode.Album),
                         applied)
-                    assertEquals(0.25118864f, engine.currentGain, 0.000001f)
                 } finally {
                     allowReturn.complete(Unit)
                     controller.release()
@@ -375,19 +381,36 @@ class ReplayGainPreferenceOwnerJvmTest {
     private class ObservedEngine(
         private val delegate: FakePlaybackEngine = FakePlaybackEngine()
     ) : PlatformPlaybackEngine by delegate {
-        private val gains = Channel<Float>(Channel.UNLIMITED)
-        val currentGain: Float
-            get() = delegate.playbackGain
+        private val gains = mutableListOf<Float>()
+        private val controllerJob = CompletableDeferred<Job>()
+
+        @OptIn(ExperimentalCoroutinesApi::class)
+        override suspend fun loadPaused(
+            track: PlayableTrack,
+            generation: Long,
+        ): LoadedPlayback {
+            controllerJob.complete(
+                checkNotNull(currentCoroutineContext()[Job]?.parent))
+            return delegate.loadPaused(track, generation)
+        }
 
         override fun setPlaybackGain(gain: Float) {
             delegate.setPlaybackGain(gain)
-            gains.trySend(gain).getOrThrow()
+            synchronized(gains) { gains.add(gain) }
         }
 
-        suspend fun awaitGain(expected: Float) {
+        suspend fun assertGainSequence(vararg expected: Float) {
+            // Each assertion follows a settled owner step. Join controller
+            // work so a late extra gain cannot hide after the matched value.
             withTimeout(5_000) {
-                while (abs(gains.receive() - expected) > 0.000001f) {}
+                val parent = controllerJob.await()
+                while (true) {
+                    val work = parent.children.toList()
+                    if (work.isEmpty()) break
+                    work.joinAll()
+                }
             }
+            assertEquals(expected.toList(), synchronized(gains) { gains.toList() })
         }
     }
 }

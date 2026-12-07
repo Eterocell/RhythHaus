@@ -246,7 +246,14 @@ internal class AndroidPlaybackEngine(
                     } catch (failure: Exception) {
                         commandFailure(failure)
                     }
-                request.result(response)
+                request.result(
+                    if (response.permissionDenied && response.failure == null) {
+                        response.copy(
+                            failure = PlaybackError(
+                                "Android playback service denied the operation."))
+                    } else {
+                        response
+                    })
             },
             { runnable ->
                 controllerLifecycle.dispatchControllerWork { runnable.run() }

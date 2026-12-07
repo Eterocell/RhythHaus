@@ -16,13 +16,14 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.theme.HausPaletteId
@@ -30,6 +31,7 @@ import com.eterocell.rhythhaus.theme.LocalHausColors
 import com.eterocell.rhythhaus.theme.hausPalette
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private val lightHausPalette = hausPalette(HausPaletteId.Moss, isDark = false)
@@ -199,6 +201,7 @@ class HausSongRowJvmTest {
     @Test
     fun rowGrowsToKeepLongTitleReadableAt200PercentTextScale() =
         runComposeUiTest {
+            val title = "A long title that needs multiple lines to remain readable"
             setContent {
                 val density = LocalDensity.current
                 CompositionLocalProvider(
@@ -206,8 +209,7 @@ class HausSongRowJvmTest {
                 ) {
                     Box(Modifier.width(240.dp)) {
                         HausSongRow(
-                            title =
-                                "A long title that needs multiple lines to remain readable",
+                            title = title,
                             subtitle = "",
                             selectionMode = false,
                             selected = false,
@@ -226,7 +228,23 @@ class HausSongRowJvmTest {
                 }
             }
 
-            onNodeWithTag("haus-song-row").assertHeightIsAtLeast(80.dp)
+            val titleNode = onNodeWithText(title, useUnmergedTree = true)
+            val layouts = mutableListOf<TextLayoutResult>()
+            titleNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+                it(layouts)
+            }
+            val layout = layouts.single()
+            val titleBounds = titleNode.fetchSemanticsNode().boundsInRoot
+            val rowBounds =
+                onNodeWithTag("haus-song-row").fetchSemanticsNode().boundsInRoot
+
+            assertTrue(layout.lineCount > 1, "Scaled title must wrap")
+            assertFalse(layout.hasVisualOverflow, "Scaled title must not be clipped")
+            assertTrue(
+                layout.getLineBottom(layout.lineCount - 1) <= titleBounds.height + 1f &&
+                    titleBounds.top >= rowBounds.top && titleBounds.bottom <= rowBounds.bottom,
+                "The entire wrapped title must fit inside the row",
+            )
         }
 
     @Test

@@ -11,6 +11,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -30,10 +31,13 @@ internal class MacOSNativePlaybackEngine(
     override val outputStatus: StateFlow<PlaybackOutputStatus> = outputState
 
     override fun refreshOutputStatus() {
-        val name = bridge.currentOutputName()?.trim().orEmpty()
-        outputState.value =
-            if (name.isEmpty()) PlaybackOutputStatus.Unavailable
-            else PlaybackOutputStatus.Available(listOf(name))
+        synchronized(playbackStateLock) {
+            if (released) return
+            val name = bridge.currentOutputName()?.trim().orEmpty()
+            outputState.value =
+                if (name.isEmpty()) PlaybackOutputStatus.Unavailable
+                else PlaybackOutputStatus.Available(listOf(name))
+        }
     }
 
     @Volatile override var listener: PlaybackEngineListener? = null
@@ -59,6 +63,7 @@ internal class MacOSNativePlaybackEngine(
     private var outgoingVoice: RetiringMacVoice? = null
     private var pendingPromotion: PendingMacPromotion? = null
     private val playbackStateLock = Any()
+    private var released = false
     private val nativeReleaseCleanup: Cleaner.Cleanable =
         MacPlaybackNativeRelease.register(this, MacBridgeRelease(bridge))
 
@@ -93,17 +98,16 @@ internal class MacOSNativePlaybackEngine(
         track: PlayableTrack,
         generation: Long
     ): LoadedPlayback {
-        refreshOutputStatus()
-        val sourceFile = track.source.jvmFile()
-        val managedLocalFile = track.source.isManagedLocalFile
-        // Validate the source before any destructive teardown so a missing
-        // file cannot strand the engine with no player and no loaded track.
-        if (managedLocalFile && !sourceFile.exists()) {
-            throw PlaybackFailureException(
-                macosLoadFailureError(sourceFile, managedFileMissing = true))
-        }
         val loadedState =
             synchronized(playbackStateLock) {
+                ensureActiveLocked()
+                refreshOutputStatus()
+                val sourceFile = track.source.jvmFile()
+                // A missing source must not displace a working player.
+                if (track.source.isManagedLocalFile && !sourceFile.exists()) {
+                    throw PlaybackFailureException(
+                        macosLoadFailureError(sourceFile, managedFileMissing = true))
+                }
                 stopProgressUpdatesLocked()
                 activeGeneration = generation
                 activePlaybackRunId = null
@@ -152,6 +156,7 @@ internal class MacOSNativePlaybackEngine(
         generation: Long,
     ): LoadedPlayback =
         synchronized(playbackStateLock) {
+            ensureActiveLocked()
             if (!(currentPlayerLoaded && outgoingVoice == null)) {
                 throw PlaybackFailureException(
                     PlaybackError(
@@ -199,6 +204,7 @@ internal class MacOSNativePlaybackEngine(
     ) {
         val transition =
             synchronized(playbackStateLock) {
+                if (released) return
                 val incoming =
                     requireNotNull(preparedIncoming) {
                         "No incoming macOS player has been prepared"
@@ -260,12 +266,14 @@ internal class MacOSNativePlaybackEngine(
 
     override fun setCrossfadeGains(outgoingGain: Float, incomingGain: Float) {
         synchronized(playbackStateLock) {
+            if (released) return
             bridge.setCrossfadeGains(outgoingGain, incomingGain)
         }
     }
 
     override fun finishCrossfade() {
         synchronized(playbackStateLock) {
+            if (released) return
             bridge.finishCrossfade()
             outgoingVoice = null
             pendingPromotion = null
@@ -274,6 +282,7 @@ internal class MacOSNativePlaybackEngine(
 
     override fun finishGapless() {
         synchronized(playbackStateLock) {
+            if (released) return
             bridge.finishGapless()
             outgoingVoice = null
             pendingPromotion = null
@@ -282,6 +291,7 @@ internal class MacOSNativePlaybackEngine(
 
     override fun cancelPreparedIncoming() {
         synchronized(playbackStateLock) {
+            if (released) return
             bridge.cancelPreparedIncoming()
             preparedIncoming = null
             val promotion = pendingPromotion ?: return
@@ -312,6 +322,7 @@ internal class MacOSNativePlaybackEngine(
 
     override fun clear(generation: Long) {
         synchronized(playbackStateLock) {
+            if (released) return
             stopProgressUpdatesLocked()
             activeGeneration = generation
             activePlaybackRunId = null
@@ -329,7 +340,9 @@ internal class MacOSNativePlaybackEngine(
     }
 
     override fun setUserTransportEnabled(enabled: Boolean) {
-        synchronized(playbackStateLock) { bridge.setTransportEnabled(enabled) }
+        synchronized(playbackStateLock) {
+            if (!released) bridge.setTransportEnabled(enabled)
+        }
     }
 
     override fun refreshLoadedMetadata(
@@ -337,7 +350,7 @@ internal class MacOSNativePlaybackEngine(
         generation: Long,
     ): Boolean =
         synchronized(playbackStateLock) {
-            if (generation != activeGeneration) return@synchronized false
+            if (released || generation != activeGeneration) return@synchronized false
             currentTrack = track
             bridge.updateNowPlayingInfo(
                 track.title,
@@ -350,12 +363,18 @@ internal class MacOSNativePlaybackEngine(
         }
 
     override fun setPlaybackGain(gain: Float) {
-        synchronized(playbackStateLock) { bridge.setPlaybackGain(gain) }
+        require(gain.isFinite() && gain in 0f..1f) {
+            "Playback gain must be finite and within 0..1, was $gain"
+        }
+        synchronized(playbackStateLock) {
+            if (!released) bridge.setPlaybackGain(gain)
+        }
     }
 
     override fun play(playbackRunId: Long) {
         val transition =
             synchronized(playbackStateLock) {
+                if (released) return
                 if (!currentPlayerLoaded) {
                     val track =
                         requireNotNull(currentTrack) {
@@ -399,6 +418,7 @@ internal class MacOSNativePlaybackEngine(
     override fun pause() {
         val transition =
             synchronized(playbackStateLock) {
+                if (released) return
                 stopProgressUpdatesLocked()
                 pendingPromotion?.resumeProgress = false
                 bridge.pause()
@@ -413,6 +433,7 @@ internal class MacOSNativePlaybackEngine(
     override fun stop() {
         val event =
             synchronized(playbackStateLock) {
+                if (released) return
                 activePlaybackRunId = null
                 stopProgressUpdatesLocked()
                 sourceVersion++
@@ -437,6 +458,7 @@ internal class MacOSNativePlaybackEngine(
     override fun seekTo(positionMillis: Long) {
         val transition =
             synchronized(playbackStateLock) {
+                if (released) return
                 bridge.finishCrossfade()
                 bridge.cancelPreparedIncoming()
                 outgoingVoice = null
@@ -460,13 +482,16 @@ internal class MacOSNativePlaybackEngine(
     }
 
     override fun release() {
-        bridge.remoteTransportHandler = null
-        listener = null
         synchronized(playbackStateLock) {
+            if (released) return
+            released = true
+            bridge.remoteTransportHandler = null
+            listener = null
             stopProgressUpdatesLocked()
             sourceVersion++
             bridge.releasePlayer()
             progressExecutor.shutdownNow()
+            outputState.value = PlaybackOutputStatus.Unavailable
             durationMillis = null
             currentTrack = null
             currentPlayerLoaded = false
@@ -477,6 +502,10 @@ internal class MacOSNativePlaybackEngine(
         // Unregister the abandonment fallback; its action releases the same
         // native player and is idempotent with the explicit release above.
         nativeReleaseCleanup.clean()
+    }
+
+    private fun ensureActiveLocked() {
+        if (released) throw CancellationException("macOS playback engine released")
     }
 
     private fun startProgressUpdatesLocked(generation: Long, version: Long) {
@@ -655,7 +684,7 @@ internal class MacOSNativePlaybackEngine(
     }
 
     private fun isCurrentLocked(generation: Long, version: Long): Boolean =
-        generation == activeGeneration && version == sourceVersion
+        !released && generation == activeGeneration && version == sourceVersion
 
     private data class ProgressEvent(
         val progress: MacProgressSample,
@@ -1218,8 +1247,7 @@ private object MacAudioNativeLibrary {
                     .getResourceAsStream(resourcePath)) {
                     "Native macOS audio helper resource not found: $resourcePath"
                 }
-        val libraryPath = extractMacAudioNativeLibrary(resource)
-        System.load(libraryPath.toAbsolutePath().toString())
+        loadMacAudioNativeLibrary(resource)
     }
 
     private fun nativeResourcePath(): String {
@@ -1240,39 +1268,49 @@ private object MacAudioNativeLibrary {
     }
 }
 
-internal fun extractMacAudioNativeLibrary(
+internal fun loadMacAudioNativeLibrary(
     resource: InputStream,
     createTempFile: () -> Path = {
         Files.createTempFile("rhythhaus-audio", ".dylib")
     },
-): Path {
-    return resource.use { input ->
-        val libraryPath = createTempFile()
-        try {
-            Files.copy(input, libraryPath, StandardCopyOption.REPLACE_EXISTING)
-            libraryPath.toFile().deleteOnExit()
-            libraryPath
-        } catch (failure: Throwable) {
+) {
+    var extractedPath: Path? = null
+    try {
+        val libraryPath =
+            resource.use { input ->
+                val path = createTempFile()
+                extractedPath = path
+                Files.copy(input, path, StandardCopyOption.REPLACE_EXISTING)
+                path
+            }
+        System.load(libraryPath.toAbsolutePath().toString())
+        libraryPath.toFile().deleteOnExit()
+    } catch (failure: Throwable) {
+        extractedPath?.let { path ->
             try {
-                Files.deleteIfExists(libraryPath)
+                Files.deleteIfExists(path)
             } catch (cleanupFailure: Throwable) {
                 failure.addSuppressed(cleanupFailure)
             }
-            throw failure
         }
+        throw failure
     }
 }
+
+private val uriSchemePrefix = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
+
+private val AudioSource.Uri.hasFileScheme: Boolean
+    get() = value.startsWith("file:", ignoreCase = true)
 
 private fun AudioSource.jvmFile(): File =
     when (this) {
         is AudioSource.FilePath -> File(path)
         is AudioSource.Uri ->
             when {
-                value.startsWith("file:") -> File(java.net.URI(value))
-                !value.contains("://") && !value.startsWith("asset:") ->
-                    File(value)
-                else ->
+                hasFileScheme -> File(java.net.URI(value))
+                value.contains("://") || uriSchemePrefix.containsMatchIn(value) ->
                     error("Unsupported audio URI scheme for playback: $value")
+                else -> File(value)
             }
         is AudioSource.FileDescriptor ->
             error(
@@ -1286,8 +1324,7 @@ private fun AudioSource.jvmFile(): File =
  */
 private val AudioSource.isManagedLocalFile: Boolean
     get() =
-        this is AudioSource.FilePath ||
-            (this is AudioSource.Uri && value.startsWith("file:"))
+        this is AudioSource.FilePath || (this is AudioSource.Uri && hasFileScheme)
 
 /**
  * Builds the structured failure for a native macOS load that did not produce a

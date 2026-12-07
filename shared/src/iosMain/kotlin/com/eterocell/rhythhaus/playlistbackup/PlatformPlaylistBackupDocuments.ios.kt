@@ -253,10 +253,10 @@ internal fun iosPlaylistBackupFileName(
     suggestedFileName: String,
     format: PlaylistDocumentFormat = PlaylistDocumentFormat.RhythHausJson,
 ): String {
+    val basename = suggestedFileName.substringAfterLast('/').substringAfterLast('\\')
     val safe =
-        suggestedFileName
-            .substringAfterLast('/')
-            .substringAfterLast('\\')
+        (if (basename.any(Char::isISOControl)) basename.filterNot(Char::isISOControl)
+        else basename)
             .trim()
             .takeUnless { it.isBlank() || it == "." || it == ".." }
             ?: "rhythhaus-playlists"

@@ -56,9 +56,11 @@ public class IOSPlaybackEngine(
     private var confinedListener: PlaybackEngineListener? = null
     override var listener: PlaybackEngineListener?
         get() = withIOSPlaybackMainThread { confinedListener }
-        set(value) = withIOSPlaybackMainThread { confinedListener = value }
+        set(value) = whileActiveOnMain { confinedListener = value }
 
     private var audioProvider: IOSAudioPlayerProvider? = null
+    private var loadingProvider: IOSAudioPlayerProvider? = null
+    private var released = false
     private var loadedTrack: PlayableTrack? = null
     private var durationMillis: Long? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -74,7 +76,7 @@ public class IOSPlaybackEngine(
     private var activeGeneration: Long = 0L
 
     override fun refreshOutputStatus() {
-        withIOSPlaybackMainThread {
+        whileActiveOnMain {
             val names =
                 audioProvider?.currentOutputNames()?.names.orEmpty().filter {
                     it.isNotBlank()
@@ -349,6 +351,7 @@ public class IOSPlaybackEngine(
         generation: Long
     ): LoadedPlayback {
         val incoming = withIOSPlaybackMainContext {
+            ensureActiveOnMain()
             val provider = requireNotNull(audioProvider) { "No player loaded" }
             check(retiringRun == null) { "A retiring voice is still retained" }
             cancelPreparedIncomingSerialized()
@@ -447,7 +450,7 @@ public class IOSPlaybackEngine(
         incomingGeneration: Long,
         gapless: Boolean,
     ) {
-        withIOSPlaybackMainThread {
+        whileActiveOnMain {
             val incoming =
                 requireNotNull(preparedIncoming) {
                     "No incoming voice prepared"
@@ -541,7 +544,7 @@ public class IOSPlaybackEngine(
                 incomingGain <= 1f) {
                 "Incoming gain must be finite and within 0..1"
             }
-        withIOSPlaybackMainThread {
+        whileActiveOnMain {
             playbackGain =
                 if (retiringRun != null) incomingGain else outgoingGain
             preparedIncoming?.gain = incomingGain
@@ -550,11 +553,11 @@ public class IOSPlaybackEngine(
     }
 
     override fun finishCrossfade() {
-        withIOSPlaybackMainThread { finishCrossfadeSerialized() }
+        whileActiveOnMain { finishCrossfadeSerialized() }
     }
 
     override fun finishGapless() {
-        withIOSPlaybackMainThread { finishGaplessSerialized() }
+        whileActiveOnMain { finishGaplessSerialized() }
     }
 
     private fun finishGaplessSerialized() {
@@ -579,7 +582,7 @@ public class IOSPlaybackEngine(
     }
 
     override fun cancelPreparedIncoming() {
-        withIOSPlaybackMainThread { cancelPreparedIncomingSerialized() }
+        whileActiveOnMain { cancelPreparedIncomingSerialized() }
     }
 
     private fun cancelPreparedIncomingSerialized() {
@@ -618,6 +621,7 @@ public class IOSPlaybackEngine(
         track: PlayableTrack,
         generation: Long,
     ): PendingTrackLoad {
+        ensureActiveOnMain()
         // Validate the provider and resolved path BEFORE tearing down the
         // currently playing voice, so a failed switch keeps the previous track
         // audible instead of leaving the engine silent with no loaded media.
@@ -650,6 +654,7 @@ public class IOSPlaybackEngine(
         val version = ++sourceSequence
         sourceVersion = version
         releaseForTrackSwitch()
+        loadingProvider = provider
         wasPlayingBeforeInterruption = false
         playbackActive = false
         playbackLog.d { "Loading track: ${track.title}" }
@@ -671,6 +676,7 @@ public class IOSPlaybackEngine(
     private fun finishTrackLoad(load: PendingTrackLoad): LoadedPlayback {
         val provider = load.provider
         audioProvider = provider
+        loadingProvider = null
         refreshOutputStatus()
         loadedTrack = load.track
         durationMillis =
@@ -695,6 +701,7 @@ public class IOSPlaybackEngine(
         retiringRun = null
         progressJob?.cancel()
         audioProvider = null
+        loadingProvider = null
         outputState.value = PlaybackOutputStatus.Unavailable
         loadedTrack = null
         durationMillis = null
@@ -703,7 +710,7 @@ public class IOSPlaybackEngine(
     }
 
     override fun clear(generation: Long) {
-        withIOSPlaybackMainThread {
+        whileActiveOnMain {
             activeGeneration = generation
             sourceVersion = ++sourceSequence
             releaseForTrackSwitch()
@@ -721,14 +728,14 @@ public class IOSPlaybackEngine(
         require(gain.isFinite() && gain >= 0f && gain <= 1f) {
             "Playback gain must be finite and within 0..1, was $gain"
         }
-        withIOSPlaybackMainThread { setPlaybackGainSerialized(gain) }
+        whileActiveOnMain { setPlaybackGainSerialized(gain) }
     }
 
     override fun refreshLoadedMetadata(
         track: PlayableTrack,
         generation: Long,
     ): Boolean = withIOSPlaybackMainThread {
-        if (generation != activeGeneration || loadedTrack?.id != track.id)
+        if (released || generation != activeGeneration || loadedTrack?.id != track.id)
             return@withIOSPlaybackMainThread false
         loadedTrack = track
         true
@@ -736,7 +743,8 @@ public class IOSPlaybackEngine(
 
     private fun setPlaybackGainSerialized(gain: Float) {
         playbackGain = gain
-        (audioProvider ?: IOSAudioPlayerBridge.provider)?.setPlaybackGain(gain)
+        (audioProvider ?: loadingProvider ?: IOSAudioPlayerBridge.provider)
+            ?.setPlaybackGain(gain)
     }
 
     private fun restorePlaybackGain() {
@@ -744,7 +752,7 @@ public class IOSPlaybackEngine(
     }
 
     override fun play(playbackRunId: Long) {
-        withIOSPlaybackMainThread {
+        whileActiveOnMain {
             val provider = requireNotNull(audioProvider) { "No player loaded" }
             val run = VoiceRun(activeGeneration, sourceVersion, playbackRunId)
             activeRun = run
@@ -846,7 +854,7 @@ public class IOSPlaybackEngine(
     }
 
     override fun pause() {
-        withIOSPlaybackMainThread {
+        whileActiveOnMain {
             wasPlayingBeforeInterruption = false
             pauseSerialized()
         }
@@ -854,7 +862,7 @@ public class IOSPlaybackEngine(
 
     /** Applies the user's persisted interruption-resume policy. */
     public fun setAutomaticResumeAllowed(allowed: Boolean) {
-        withIOSPlaybackMainThread {
+        whileActiveOnMain {
             automaticResumeAllowed = allowed
             if (!allowed) wasPlayingBeforeInterruption = false
         }
@@ -879,7 +887,7 @@ public class IOSPlaybackEngine(
     }
 
     override fun stop() {
-        withIOSPlaybackMainThread { stopSerialized() }
+        whileActiveOnMain { stopSerialized() }
     }
 
     private fun stopSerialized() {
@@ -891,14 +899,18 @@ public class IOSPlaybackEngine(
         progressJob?.cancel()
         playbackActive = false
         wasPlayingBeforeInterruption = false
-        (audioProvider ?: IOSAudioPlayerBridge.provider)?.stop()
+        loadingProvider?.let { provider ->
+            provider.interruptionHandler = null
+        }
+        (audioProvider ?: loadingProvider)?.stop()
         restorePlaybackGain()
+        loadingProvider = null
         listener?.onPlaybackProgress(activeGeneration, 0L, durationMillis)
         listener?.onPlaybackStatus(activeGeneration, PlaybackStatus.Stopped)
     }
 
     override fun seekTo(positionMillis: Long) {
-        withIOSPlaybackMainThread {
+        whileActiveOnMain {
             retireCrossfadeForTransportSerialized()
             audioProvider?.seekTo(positionMillis)
             listener?.onPlaybackProgress(
@@ -911,6 +923,9 @@ public class IOSPlaybackEngine(
     }
 
     private fun releaseSerialized() {
+        if (released) return
+        released = true
+        confinedListener = null
         pendingPlayRequest = null
         sourceVersion = ++sourceSequence
         retireCrossfadeForTransportSerialized()
@@ -919,12 +934,13 @@ public class IOSPlaybackEngine(
         playbackActive = false
         wasPlayingBeforeInterruption = false
         progressJob?.cancel()
-        val provider = audioProvider ?: IOSAudioPlayerBridge.provider
+        val provider = audioProvider ?: loadingProvider
         provider?.stop()
-        restorePlaybackGain()
+        provider?.setPlaybackGain(1f)
         provider?.completionHandler = null
         provider?.interruptionHandler = null
         audioProvider = null
+        loadingProvider = null
         outputState.value = PlaybackOutputStatus.Unavailable
         loadedTrack = null
         durationMillis = null
@@ -941,7 +957,8 @@ public class IOSPlaybackEngine(
         if (audioProvider == null) {
             // Also invalidate an async load that has not transferred ownership
             // to audioProvider yet.
-            IOSAudioPlayerBridge.provider?.stop()
+            loadingProvider?.stop()
+            loadingProvider?.interruptionHandler = null
         } else {
             audioProvider?.fadeOutAndStop(
                 fadeDurationSeconds = IOS_TRACK_SWITCH_FADE_SECONDS,
@@ -951,12 +968,21 @@ public class IOSPlaybackEngine(
         audioProvider?.completionHandler = null
         audioProvider?.interruptionHandler = null
         audioProvider = null
+        loadingProvider = null
         loadedTrack = null
         durationMillis = null
     }
 
     private fun isCurrentSource(generation: Long, version: Long): Boolean =
-        generation == activeGeneration && version == sourceVersion
+        !released && generation == activeGeneration && version == sourceVersion
+
+    private fun ensureActiveOnMain() {
+        if (released) throw CancellationException("iOS playback engine released")
+    }
+
+    private inline fun whileActiveOnMain(crossinline action: () -> Unit) {
+        withIOSPlaybackMainThread { if (!released) action() }
+    }
 }
 
 @OptIn(ExperimentalForeignApi::class)

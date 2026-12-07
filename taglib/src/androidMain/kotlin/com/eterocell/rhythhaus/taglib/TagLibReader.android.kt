@@ -15,8 +15,6 @@ private class AndroidNativeTagLibReader : TagLibReader {
     override fun readProperties(path: String): Map<String, String> =
         try {
             nativeBridge().readPropertiesNative(path).orEmpty()
-        } catch (error: NativeTagLibUnavailableException) {
-            emptyMap()
         } catch (error: UnsatisfiedLinkError) {
             emptyMap()
         } catch (error: Exception) {
@@ -30,12 +28,8 @@ private class AndroidNativeTagLibReader : TagLibReader {
     ): TagReadResult =
         try {
             nativeBridge().call().toTagReadResult()
-        } catch (error: NativeTagLibUnavailableException) {
-            TagReadResult.Unsupported(
-                error.message ?: ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE)
         } catch (error: UnsatisfiedLinkError) {
-            TagReadResult.Unsupported(
-                "$ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE (${error.message ?: "unknown linker error"})")
+            TagReadResult.Unsupported(androidTagLibLinkerDiagnostic(error))
         } catch (error: Exception) {
             TagReadResult.Failed(
                 "Native TagLib reader failed: ${error.message ?: error::class.simpleName}")
@@ -157,19 +151,10 @@ internal object NativeTagLibLibrary {
     fun load() {
         if (loaded) return
 
-        try {
-            System.loadLibrary("rhythhaus_taglib")
-            loaded = true
-        } catch (error: UnsatisfiedLinkError) {
-            throw NativeTagLibUnavailableException(
-                "$ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE (${error.message ?: "unknown linker error"})")
-        }
+        System.loadLibrary("rhythhaus_taglib")
+        loaded = true
     }
 }
 
-internal const val ANDROID_TAGLIB_NOT_PACKAGED_MESSAGE =
-    "Native TagLib Android binding is scaffolded, but no Android TagLib source/prebuilt library is packaged yet; " +
-        "add the Android TagLib build or ABI prebuilts before enabling metadata reads"
-
-internal class NativeTagLibUnavailableException(message: String) :
-    RuntimeException(message)
+internal fun androidTagLibLinkerDiagnostic(error: UnsatisfiedLinkError): String =
+    "Native TagLib Android binding is unavailable (${error.message ?: "unknown linker error"})"

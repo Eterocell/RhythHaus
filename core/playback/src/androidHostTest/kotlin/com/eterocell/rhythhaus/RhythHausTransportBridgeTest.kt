@@ -217,6 +217,9 @@ class RhythHausTransportBridgeTest {
         router.play(internalController = true) { actions += "play" }
         router.stop(internalController = true) { actions += "stop" }
         router.seekTo(250L, internalController = true) { actions += "seek:$it" }
+        router.seekTo(2, 500L, internalController = true) { index, position ->
+            actions += "indexed-seek:$index:$position"
+        }
 
         assertEquals(
             listOf(
@@ -227,7 +230,9 @@ class RhythHausTransportBridgeTest {
                 "explicit",
                 "stop",
                 "explicit",
-                "seek:250"),
+                "seek:250",
+                "explicit",
+                "indexed-seek:2:500"),
             actions,
         )
     }

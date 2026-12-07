@@ -21,13 +21,30 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.koin.core.KoinApplication
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
+import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 
 class PlaylistLifecycleIntegrationJvmTest {
+    @Test
+    fun playlistHarnessDoesNotReplaceAnExistingGlobalKoinApplication() {
+        val global = startKoin {}
+        try {
+            openHarness().use { harness ->
+                assertEquals(emptyList(), harness.playlists.playlists())
+            }
+            assertSame(global.koin, GlobalContext.get())
+        } finally {
+            stopKoin()
+        }
+    }
+
     @Test
     fun sourceRemovalCascadesBeforePlaylistPublicationAndReconcilesResolvedQueue() =
         runBlocking {
@@ -270,6 +287,7 @@ private fun testLibraryMutationPublication(
 
 private class PlaylistLifecycleHarness(
     val database: LibraryDatabase,
+    private val application: KoinApplication,
     val playlists: PlaylistRepository,
     val library: LibraryRepository,
 ) : AutoCloseable {
@@ -328,7 +346,7 @@ private class PlaylistLifecycleHarness(
             controller.release()
         } finally {
             try {
-                stopKoin()
+                application.close()
             } finally {
                 database.driver.close()
             }
@@ -353,32 +371,26 @@ private fun openHarness(): PlaylistLifecycleHarness {
                 deleteOnExit()
             }
     val database = LibraryDatabase(databaseFile)
-    val application =
-        try {
-            startKoin {
-                allowOverride(true)
-                modules(
-                    libraryImplementationModule(),
-                    playlistsImplementationModule(),
-                    // Last definition wins with allowOverride: the temp-file
-                    // database replaces the feature default so repository
-                    // state stays isolated per test.
-                    module { single<LibraryDatabase> { database } },
-                )
-            }
-        } catch (failure: Throwable) {
-            database.driver.close()
-            throw failure
-        }
+    val application = koinApplication()
     return try {
+        application.modules(
+            libraryImplementationModule(),
+            playlistsImplementationModule(),
+            // Replace the feature default with the test's own database.
+            module { single<LibraryDatabase> { database } },
+        )
         PlaylistLifecycleHarness(
             database,
+            application,
             application.koin.get(),
             application.koin.get(),
         )
     } catch (failure: Throwable) {
-        application.close()
-        database.driver.close()
+        try {
+            application.close()
+        } finally {
+            database.driver.close()
+        }
         throw failure
     }
 }

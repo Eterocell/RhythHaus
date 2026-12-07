@@ -131,7 +131,7 @@ class PlaylistBackupServiceTest {
     }
 
     @Test
-    fun exportFailsBeforeBytesForMissingUnknownInvalidOrCodecBoundMetadata() {
+    fun exportFailsBeforeBytesForMissingTrackOrInvalidMetadata() {
         val snapshot =
             snapshot(playlist("p", "P") to listOf(entry("p", "track", 0)))
 
@@ -153,7 +153,7 @@ class PlaylistBackupServiceTest {
                 snapshot, listOf(track("track", durationMillis = -1)), 1),
         )
         assertEquals(
-            PlaylistBackupExportError.CODEC_BOUNDS,
+            PlaylistBackupExportError.INVALID_DATA,
             assertIs<PlaylistBackupExportResult.Failure>(
                     exportPlaylistBackup(
                         snapshot(playlist("p", " ") to emptyList()),
@@ -163,6 +163,26 @@ class PlaylistBackupServiceTest {
                 )
                 .error,
         )
+    }
+
+    @Test
+    fun exportDistinguishesMalformedMetadataFromPlaylistLimit() {
+        val malformed = assertIs<PlaylistBackupExportResult.Failure>(
+            exportPlaylistBackup(
+                snapshot(playlist("p", "\uD800") to emptyList()),
+                emptyList(),
+                1,
+            ),
+        )
+        val tooManyPlaylists = Array(PlaylistBackupLimits.MAX_PLAYLISTS + 1) {
+            playlist("p-$it", "Playlist $it") to emptyList<PlaylistEntry>()
+        }
+        val oversized = assertIs<PlaylistBackupExportResult.Failure>(
+            exportPlaylistBackup(snapshot(*tooManyPlaylists), emptyList(), 1),
+        )
+
+        assertEquals(PlaylistBackupExportError.INVALID_DATA, malformed.error)
+        assertEquals(PlaylistBackupExportError.LIMIT_EXCEEDED, oversized.error)
     }
 
     @Test

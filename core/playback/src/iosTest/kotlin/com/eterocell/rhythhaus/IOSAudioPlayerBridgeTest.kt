@@ -1519,6 +1519,33 @@ class IOSAudioPlayerBridgeTest {
     }
 
     @Test
+    fun releasedEngineCannotMutateReplacementProvider() = runBlocking {
+        val provider = FakeIOSAudioPlayerProvider()
+        val session = loadAndPlay(provider, generation = 93L)
+        val engine = session.engine
+        engine.release()
+        val replacement = FakeIOSAudioPlayerProvider()
+        val next = loadAndPlay(replacement, generation = 94L)
+        try {
+            engine.setPlaybackGain(0.25f)
+            engine.seekTo(500L)
+            engine.pause()
+            engine.stop()
+            engine.clear(95L)
+            engine.release()
+            assertFailsWith<kotlinx.coroutines.CancellationException> {
+                engine.loadPaused(testTrack("stale"), generation = 95L)
+            }
+            assertTrue(replacement.isPlaying())
+            assertEquals(1f, replacement.currentPlaybackGain)
+            assertTrue(replacement.completionHandler != null)
+        } finally {
+            next.engine.release()
+            IOSAudioPlayerBridge.provider = null
+        }
+    }
+
+    @Test
     fun releaseInvalidatesPendingOrdinaryNativeLoadWithoutPublishingFailure() =
         runBlocking {
             val provider = FakeIOSAudioPlayerProvider()

@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -185,8 +186,7 @@ public class SleepTimerPanelSemanticsJvmTest {
     @Test
     public fun focusedFadeToggleUsesTwoToneContrastOnItsPulseFill(): Unit =
         withLocale(Locale.ENGLISH) {
-            runComposeUiTest {
-                val controller = sleepTimerController()
+            runSleepTimerUiTest { controller ->
                 mountSleepTimer(controller)
                 onNodeWithTag(NowPlayingTimerButtonTestTag)
                     .performScrollTo()
@@ -212,7 +212,6 @@ public class SleepTimerPanelSemanticsJvmTest {
                     pixels[3, centerY].toArgb(),
                     "Fade toggle should draw an inner boundary against its pulse fill",
                 )
-                controller.release()
             }
         }
 
@@ -253,8 +252,7 @@ public class SleepTimerPanelSemanticsJvmTest {
     public fun idleTimerControlsArmWithSelectedFadeAndCancelWithoutLeakingActiveState():
         Unit =
         withLocale(Locale.ENGLISH) {
-            runComposeUiTest {
-                val controller = sleepTimerController()
+            runSleepTimerUiTest { controller ->
                 mountSleepTimer(controller)
                 onNodeWithTag(NowPlayingTimerButtonTestTag)
                     .performScrollTo()
@@ -343,7 +341,6 @@ public class SleepTimerPanelSemanticsJvmTest {
                     .assertDoesNotExist()
                 onNodeWithTag(NowPlayingSleepTimerCancelTestTag)
                     .assertDoesNotExist()
-                controller.release()
             }
         }
 
@@ -365,8 +362,7 @@ public class SleepTimerPanelSemanticsJvmTest {
                     ),
                 )
                 .forEach { viewport ->
-                    runComposeUiTest {
-                        val controller = sleepTimerController()
+                    runSleepTimerUiTest { controller ->
                         mountSleepTimer(
                             controller = controller,
                             width = viewport.width,
@@ -456,7 +452,6 @@ public class SleepTimerPanelSemanticsJvmTest {
                                         SleepTimerState()
                                 }
                             }
-                        controller.release()
                     }
                 }
         }
@@ -466,8 +461,7 @@ public class SleepTimerPanelSemanticsJvmTest {
     public fun activeTimerSummaryLocalizesModeRemainingAmountAndFadeSetting():
         Unit {
         withLocale(Locale.ENGLISH) {
-            runComposeUiTest {
-                val controller = sleepTimerController()
+            runSleepTimerUiTest { controller ->
                 mountSleepTimer(
                     controller = controller,
                     timerState =
@@ -488,12 +482,10 @@ public class SleepTimerPanelSemanticsJvmTest {
                         ),
                     )
                     .assertIsDisplayed()
-                controller.release()
             }
         }
         withLocale(Locale.SIMPLIFIED_CHINESE) {
-            runComposeUiTest {
-                val controller = sleepTimerController()
+            runSleepTimerUiTest { controller ->
                 mountSleepTimer(
                     controller = controller,
                     timerState =
@@ -525,14 +517,25 @@ public class SleepTimerPanelSemanticsJvmTest {
                             .assertHasClickAction()
                     }
                 onNode(hasContentDescription("10 秒淡出")).assertHasClickAction()
-                controller.release()
             }
         }
     }
 }
 
 @OptIn(ExperimentalTestApi::class)
-private fun androidx.compose.ui.test.ComposeUiTest.mountSleepTimer(
+private fun runSleepTimerUiTest(
+    block: ComposeUiTest.(PlaybackController) -> Unit,
+): Unit = runComposeUiTest {
+    val controller = sleepTimerController()
+    try {
+        block(controller)
+    } finally {
+        controller.release()
+    }
+}
+
+@OptIn(ExperimentalTestApi::class)
+private fun ComposeUiTest.mountSleepTimer(
     controller: PlaybackController,
     width: Dp = 390.dp,
     height: Dp = 844.dp,

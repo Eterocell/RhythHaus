@@ -3,6 +3,7 @@ package com.eterocell.rhythhaus
 import com.eterocell.rhythhaus.library.uuid4
 import com.eterocell.rhythhaus.session.PlaybackCheckpoint
 import com.eterocell.rhythhaus.session.PlaybackSessionController
+import com.eterocell.rhythhaus.session.PlaybackSessionReleasedException
 import com.eterocell.rhythhaus.session.PlaybackSessionSnapshot
 import com.eterocell.rhythhaus.session.RevisionedPlaybackSessionSnapshot
 import com.eterocell.rhythhaus.session.SessionQueueEntry
@@ -16,6 +17,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -1821,6 +1824,7 @@ internal constructor(
         val previous = _state.value.repeatMode
         if (previous == mode) return
         val published = selectionGate.withLock {
+            if (released) return@withLock null
             publishState { it.copy(repeatMode = mode) }
                 .also {
                     cancelGaplessLocked()
@@ -1828,7 +1832,7 @@ internal constructor(
                     considerCrossfadeLocked()
                     if (crossfadeTransition == null) considerGaplessLocked()
                 }
-        }
+        } ?: return
         emitImmediateCheckpoint(
             published.toSessionSnapshot(), published.checkpointRevision)
         playbackLog.d { "RepeatMode changed: $previous -> $mode" }
@@ -1855,6 +1859,7 @@ internal constructor(
         val previous = _state.value.shuffleMode
         if (previous == mode) return
         val published = selectionGate.withLock {
+            if (released) return@withLock null
             publishState { it.copy(shuffleMode = mode) }
                 .also {
                     cancelGaplessLocked()
@@ -1863,7 +1868,7 @@ internal constructor(
                     considerCrossfadeLocked()
                     if (crossfadeTransition == null) considerGaplessLocked()
                 }
-        }
+        } ?: return
         playbackLog.d { "ShuffleMode changed: $previous -> $mode" }
         playbackLog.d {
             "Shuffle mode applied, effective order: ${effectiveOrder(published)}"
@@ -2024,11 +2029,13 @@ internal constructor(
     /** Restarts the selected occurrence from position zero. */
     public fun restartCurrentTrack() {
         if (!commandsEnabled.value) return
-        cancelCrossfade()
-        val current = _state.value.currentOccurrence ?: return
-        val published = publishState {
-            it.copy(positionMillis = 0L, error = null)
-        }
+        val published = selectionGate.withLock {
+            if (released || _state.value.currentOccurrence == null)
+                return@withLock null
+            cancelCrossfadeLocked(settleDeferredCompletion = false)
+            publishState { it.copy(positionMillis = 0L, error = null) }
+        } ?: return
+        val current = checkNotNull(published.currentOccurrence)
         invalidatePlaybackRun(published.engineGeneration)
         resetProgressCheckpointKey()
         val gainReset =
@@ -2296,7 +2303,10 @@ internal constructor(
                             engineGeneration = nextGeneration(),
                             checkpointRevision = reserveCheckpointRevision(),
                         )
-                    if (!_state.compareAndSet(previous, published)) continue
+                    val committed = selectionGate.withLock {
+                        !released && _state.compareAndSet(previous, published)
+                    }
+                    if (!committed) continue
                     publishRuntimeShuffleOrder(published, successor.id)
                     emitImmediateCheckpoint(
                         published.toSessionSnapshot(),
@@ -2329,7 +2339,10 @@ internal constructor(
                         engineGeneration = cleanupGeneration,
                         checkpointRevision = reserveCheckpointRevision(),
                     )
-                if (!_state.compareAndSet(previous, idle)) continue
+                val committed = selectionGate.withLock {
+                    !released && _state.compareAndSet(previous, idle)
+                }
+                if (!committed) continue
                 if (remaining.isEmpty())
                     cancelTimerForEmptyQueue(cleanupGeneration)
                 else resetSleepAttenuationForStop(cleanupGeneration)
@@ -2366,8 +2379,19 @@ internal constructor(
             if (released) return@withLock false
             released = true
             commandsEnabled.value = false
+            val terminalGeneration = nextGeneration()
+            publishState {
+                it.copy(
+                    engineGeneration = terminalGeneration,
+                    status = PlaybackStatus.Stopped,
+                    error = null,
+                    errorGeneration = null,
+                )
+            }
+            activePlaybackRunGeneration = null
+            activePlaybackRunId = null
             cancelGaplessLocked()
-            cancelCrossfadeLocked()
+            cancelCrossfadeLocked(settleDeferredCompletion = false)
             activeSleepTimer = null
             sleepTimerJob?.cancel()
             sleepTimerJob = null
@@ -2379,14 +2403,17 @@ internal constructor(
             true
         }
         if (!firstRelease) return
-        engine.listener = null
         scope.cancel()
-        engine.stop()
-        engine.setPlaybackGain(1f)
-        engine.release()
-        playbackStartedChannel.close()
-        checkpointChannel.close()
-        _state.value = _state.value.copy(status = PlaybackStatus.Stopped)
+        try {
+            try {
+                engine.listener = null
+            } finally {
+                engine.release()
+            }
+        } finally {
+            playbackStartedChannel.close()
+            checkpointChannel.close()
+        }
     }
 
     /** Enables or disables externally issued playback commands. */
@@ -2434,6 +2461,7 @@ internal constructor(
         snapshot: PlaybackSessionSnapshot,
         tracks: List<PlayableTrack>,
     ): RevisionedPlaybackSessionSnapshot = sessionOperationMutex.withLock {
+        selectionGate.withLock { ensureSessionActiveLocked() }
         cancelSelectionRequest()
         resetProgressCheckpointKey()
         val tracksById = tracks.distinctBy { it.id }.associateBy { it.id }
@@ -2474,27 +2502,29 @@ internal constructor(
                     resetStoppedPlaybackGainWhileEngineLocked(generation)
                 }
             }
-            emitImmediateCheckpoint()
-            return@withLock revisionedSessionSnapshot()
+            return@withLock completeSessionOperation(generation = generation)
         }
         try {
             engineMutex.withLock {
                 cleanupCrossfadeWhileEngineLocked()
                 if (!ownsSelection(generation, restoredCurrent.id))
                     return@withLock
-                val loaded =
-                    engine.loadPaused(
-                        restoredCurrent.track.withLazyArtwork(), generation)
-                check(loaded.generation == generation)
+                val track = restoredCurrent.track.withLazyArtwork()
                 if (!ownsSelection(generation, restoredCurrent.id))
                     return@withLock
+                val loaded = engine.loadPaused(track, generation)
+                if (!ownsSelection(generation, restoredCurrent.id))
+                    return@withLock
+                check(loaded.generation == generation)
                 applyCurrentPlaybackGainBeforePlay(generation)
                 val clamped =
                     loaded.durationMillis?.let {
                         restoredPosition.coerceIn(0L, it)
                     } ?: restoredPosition
+                if (!ownsSelection(generation, restoredCurrent.id))
+                    return@withLock
                 engine.seekTo(clamped)
-                engine.pause()
+                if (ownsSelection(generation, restoredCurrent.id)) engine.pause()
                 mutateIfOwner(generation, advanceRevision = true) { state ->
                     state.copy(
                         status = PlaybackStatus.Paused,
@@ -2506,9 +2536,8 @@ internal constructor(
                     )
                 }
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         } catch (throwable: Throwable) {
+            checkSessionLoadFailure(throwable)
             playbackLog.e { throwable.stackTraceToString() }
             // Claim the empty paused fail-safe only while this restore still
             // owns the session token; a concurrent winner must never be
@@ -2541,13 +2570,14 @@ internal constructor(
                         fallback.engineGeneration)
                 }
             }
-            if (!emitImmediateCheckpointIfOwner(fallback)) {
-                return@withLock revisionedSessionSnapshot()
+            return@withLock selectionGate.withLock {
+                ensureSessionActiveLocked()
+                if (emitImmediateCheckpointIfOwner(fallback))
+                    fallback.toRevisionedSessionSnapshot()
+                else _state.value.toRevisionedSessionSnapshot()
             }
-            return@withLock fallback.toRevisionedSessionSnapshot()
         }
-        emitCheckpointIfOwner(generation)
-        revisionedSessionSnapshot()
+        completeSessionOperation(generation = generation)
     }
 
     /**
@@ -2556,11 +2586,15 @@ internal constructor(
     public override suspend fun reconcileSession(
         tracks: List<PlayableTrack>,
     ): RevisionedPlaybackSessionSnapshot = sessionOperationMutex.withLock {
+        selectionGate.withLock { ensureSessionActiveLocked() }
         cancelSelectionRequest()
         resetProgressCheckpointKey()
         val tracksById = tracks.distinctBy { it.id }.associateBy { it.id }
         while (true) {
-            val previous = _state.value
+            val previous = selectionGate.withLock {
+                ensureSessionActiveLocked()
+                _state.value
+            }
             val reconciledQueue =
                 previous.queue.mapNotNull { occurrence ->
                     tracksById[occurrence.track.id]?.let {
@@ -2584,6 +2618,7 @@ internal constructor(
                         )
                     var gainRequest: PlaybackGainRequest? = null
                     val committed = selectionGate.withLock {
+                        ensureSessionActiveLocked()
                         if (!_state.compareAndSet(previous, published)) false
                         else {
                             publishRuntimeShuffleOrder(published)
@@ -2596,11 +2631,7 @@ internal constructor(
                     }
                     if (!committed) continue
                     gainRequest?.let(::launchPlaybackGain)
-                    emitImmediateCheckpoint(
-                        published.toSessionSnapshot(),
-                        published.checkpointRevision,
-                    )
-                    return@withLock published.toRevisionedSessionSnapshot()
+                    return@withLock completeSessionOperation(published = published)
                 }
                 // Loading and Buffering need a real engine rebind. Claim a
                 // fresh token before loading so non-cancellable callbacks from
@@ -2614,12 +2645,7 @@ internal constructor(
                         replacementQueue = reconciledQueue,
                     ))
                         continue
-                    val published = _state.value
-                    emitImmediateCheckpoint(
-                        published.toSessionSnapshot(),
-                        published.checkpointRevision,
-                    )
-                    return@withLock revisionedSessionSnapshot()
+                    return@withLock completeSessionOperation()
                 }
                 val published =
                     previous.copy(
@@ -2633,6 +2659,7 @@ internal constructor(
                     )
                 var gainRequest: PlaybackGainRequest? = null
                 val committed = selectionGate.withLock {
+                    ensureSessionActiveLocked()
                     if (!_state.compareAndSet(previous, published)) false
                     else {
                         publishRuntimeShuffleOrder(published)
@@ -2646,11 +2673,7 @@ internal constructor(
                 }
                 if (!committed) continue
                 gainRequest?.let(::launchPlaybackGain)
-                emitImmediateCheckpoint(
-                    published.toSessionSnapshot(),
-                    published.checkpointRevision,
-                )
-                return@withLock published.toRevisionedSessionSnapshot()
+                return@withLock completeSessionOperation(published = published)
             }
             val replacement = reconciledQueue.firstOrNull()
             if (replacement == null) {
@@ -2677,8 +2700,7 @@ internal constructor(
                         resetStoppedPlaybackGainWhileEngineLocked(generation)
                     }
                 }
-                emitImmediateCheckpoint()
-                return@withLock revisionedSessionSnapshot()
+                return@withLock completeSessionOperation(generation = generation)
             }
             // A survivor replaces the missing current: claim it paused with a
             // fresh token, then load it; the settle is CAS-gated on that token
@@ -2701,15 +2723,18 @@ internal constructor(
                     cleanupCrossfadeWhileEngineLocked()
                     if (!ownsSelection(generation, replacement.id))
                         return@withLock
-                    val loaded =
-                        engine.loadPaused(
-                            replacement.track.withLazyArtwork(), generation)
-                    check(loaded.generation == generation)
+                    val track = replacement.track.withLazyArtwork()
                     if (!ownsSelection(generation, replacement.id))
                         return@withLock
+                    val loaded = engine.loadPaused(track, generation)
+                    if (!ownsSelection(generation, replacement.id))
+                        return@withLock
+                    check(loaded.generation == generation)
                     applyCurrentPlaybackGainBeforePlay(generation)
+                    if (!ownsSelection(generation, replacement.id))
+                        return@withLock
                     engine.seekTo(0L)
-                    engine.pause()
+                    if (ownsSelection(generation, replacement.id)) engine.pause()
                     mutateIfOwner(generation, advanceRevision = true) { state ->
                         state.copy(
                             status = PlaybackStatus.Paused,
@@ -2721,9 +2746,8 @@ internal constructor(
                         )
                     }
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             } catch (throwable: Throwable) {
+                checkSessionLoadFailure(throwable)
                 playbackLog.e { throwable.stackTraceToString() }
                 // Publish the empty paused fail-safe only while this reconcile
                 // still owns the session token; a concurrent winner must never
@@ -2754,14 +2778,14 @@ internal constructor(
                                 failSafe.engineGeneration)
                         }
                     }
-                    if (!emitImmediateCheckpointIfOwner(failSafe)) {
-                        throw throwable
-                    }
                 }
-                throw throwable
+                selectionGate.withLock {
+                    ensureSessionActiveLocked()
+                    if (failSafe != null) emitImmediateCheckpointIfOwner(failSafe)
+                    throw throwable
+                }
             }
-            emitCheckpointIfOwner(generation)
-            return@withLock revisionedSessionSnapshot()
+            return@withLock completeSessionOperation(generation = generation)
         }
         error("Unreachable reconcile loop")
     }
@@ -3046,6 +3070,7 @@ internal constructor(
         shuffleMode: ShuffleMode,
         generation: Long,
     ): PlaybackState? {
+        ensureSessionActiveLocked()
         val updated =
             base.copy(
                 currentOccurrenceId = current?.id,
@@ -3121,6 +3146,7 @@ internal constructor(
         previous: PlaybackState,
         upcoming: List<QueueOccurrence>,
     ): Boolean = selectionGate.withLock {
+        if (released) return@withLock false
         val currentIndex =
             previous.queue.indexOfFirst {
                 it.id == previous.currentOccurrenceId
@@ -3172,8 +3198,33 @@ internal constructor(
             shuffleMode = shuffleMode,
         )
 
+    private fun ensureSessionActiveLocked() {
+        if (released) throw PlaybackSessionReleasedException()
+    }
+
+    private suspend fun checkSessionLoadFailure(failure: Throwable) {
+        currentCoroutineContext().ensureActive()
+        selectionGate.withLock { ensureSessionActiveLocked() }
+        if (failure is CancellationException) throw failure
+    }
+
     private fun revisionedSessionSnapshot(): RevisionedPlaybackSessionSnapshot =
-        _state.value.toRevisionedSessionSnapshot()
+        selectionGate.withLock {
+            ensureSessionActiveLocked()
+            _state.value.toRevisionedSessionSnapshot()
+        }
+
+    private fun completeSessionOperation(
+        generation: Long? = null,
+        published: PlaybackState? = null,
+    ): RevisionedPlaybackSessionSnapshot = selectionGate.withLock {
+        ensureSessionActiveLocked()
+        val state = published ?: _state.value
+        val result = state.toRevisionedSessionSnapshot()
+        if (generation == null || state.engineGeneration == generation)
+            emitImmediateCheckpoint(result.snapshot, result.revision)
+        result
+    }
 
     private fun PlaybackState.toRevisionedSessionSnapshot():
         RevisionedPlaybackSessionSnapshot =
@@ -3201,25 +3252,16 @@ internal constructor(
         snapshot: PlaybackSessionSnapshot,
         revision: Long? = null
     ) {
-        // Flush any conflated progress sample as a concrete checkpoint before
-        // this structural snapshot. Draining here (rather than clearing) keeps
-        // delivery order exact: every position captured before the snapshot is
-        // emitted ahead of it, and any position captured after it queues a
-        // fresh slot behind it. An already-queued [PositionSlot] later sees a
-        // null pending value and emits nothing, so nothing is duplicated.
-        drainPendingCheckpointPosition()?.let { pending ->
-            checkpointChannel.trySend(CheckpointEnvelope.Checkpoint(pending))
-        }
-        val result =
-            checkpointChannel.trySend(
+        selectionGate.withLock {
+            if (released) return@withLock
+            // A pending position belongs before this structural snapshot.
+            drainPendingCheckpointPosition()?.let { pending ->
+                checkpointChannel.trySend(CheckpointEnvelope.Checkpoint(pending))
+            }
+            check(checkpointChannel.trySend(
                 CheckpointEnvelope.Checkpoint(
                     PlaybackCheckpoint.Immediate(snapshot, revision)),
-            )
-        if (result.isFailure) {
-            // After release a late platform callback no longer owns delivery.
-            // During the controller lifetime, retain the transport failure
-            // rather than silently dropping a persistence checkpoint.
-            check(selectionGate.withLock { released }) {
+            ).isSuccess) {
                 "Playback checkpoint transport is closed"
             }
         }

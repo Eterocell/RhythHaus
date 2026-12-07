@@ -75,6 +75,8 @@
     <string name="playlist_backup_missing_duration_error">已保存播放列表中的曲目缺少时长，无法导出。</string>
     <string name="playlist_backup_invalid_duration_error">已保存播放列表中的曲目时长无效，无法导出。</string>
     <string name="playlist_backup_invalid_data_error">播放列表或曲目包含无效数据，或超出支持的备份限制。</string>
+    <string name="playlist_backup_export_invalid_backup_data_error">播放列表或曲目包含无效数据，无法导出。</string>
+    <string name="playlist_backup_export_limit_exceeded_error">导出内容超出支持的播放列表备份限制。</string>
     <string name="playlist_backup_repository_error">无法导入播放列表。没有播放列表被更改。</string>
     <string name="smart_create">创建智能播放列表</string>
     <string name="smart_rules">智能播放列表</string>

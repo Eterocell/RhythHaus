@@ -25,6 +25,15 @@ upsertSource {
 selectAllSources:
 SELECT * FROM library_source;
 
+selectSourceForRebind:
+SELECT platformKind, createdAtEpochMillis FROM library_source WHERE id = :sourceId;
+
+selectSourceExists:
+SELECT EXISTS(SELECT 1 FROM library_source WHERE id = :sourceId);
+
+selectSourceHandleConflict:
+SELECT EXISTS(SELECT 1 FROM library_source WHERE handle = :handle AND id != :sourceId);
+
 removeSource:
 DELETE FROM library_source WHERE id = ?;
 

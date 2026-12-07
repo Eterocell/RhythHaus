@@ -411,7 +411,7 @@ class PlaylistBackupCodecTest {
                     ),
             )
 
-        assertFailsWith<IllegalArgumentException> {
+        assertFailsWith<PlaylistBackupEncodingException.LimitExceeded> {
             PlaylistBackupCodec.encode(oversized)
         }
     }

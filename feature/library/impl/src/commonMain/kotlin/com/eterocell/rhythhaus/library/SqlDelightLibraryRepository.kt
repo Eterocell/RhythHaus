@@ -168,17 +168,17 @@ internal class SqlDelightLibraryRepository(
     ): SourceRebindResult {
         var result: SourceRebindResult = SourceRebindResult.UnknownSource
         database.transaction {
-            val sources =
-                database.librarySourceQueries.selectAllSources().executeAsList()
-            val current = sources.firstOrNull { it.id == sourceId }
-            if (current == null) return@transaction
+            val queries = database.librarySourceQueries
+            val current =
+                queries.selectSourceForRebind(sourceId).executeAsOneOrNull()
+                    ?: return@transaction
             if (current.platformKind != replacement.platformKind.name) {
                 result = SourceRebindResult.PlatformMismatch
                 return@transaction
             }
-            if (sources.any {
-                it.id != sourceId && it.handle == replacement.handle
-            }) {
+            if (queries
+                .selectSourceHandleConflict(handle = replacement.handle, sourceId = sourceId)
+                .executeAsOne()) {
                 result = SourceRebindResult.HandleConflict
                 return@transaction
             }
@@ -192,7 +192,7 @@ internal class SqlDelightLibraryRepository(
                     lastScanAtEpochMillis = null,
                     accessStatus = LibrarySourceAccessStatus.Available,
                 )
-            database.librarySourceQueries.upsertSource(
+            queries.upsertSource(
                 id = rebound.id,
                 platformKind = rebound.platformKind.name,
                 displayName = rebound.displayName,
@@ -826,10 +826,9 @@ internal class SqlDelightLibraryRepository(
             RemoveMissingTracksResult.Rejected(
                 RemoveMissingTracksRejectionReason.UnknownScan)
         database.transaction {
-            if (database.librarySourceQueries
-                .selectAllSources()
-                .executeAsList()
-                .none { it.id == sourceId }) {
+            if (!database.librarySourceQueries
+                .selectSourceExists(sourceId)
+                .executeAsOne()) {
                 outcome =
                     RemoveMissingTracksResult.Rejected(
                         RemoveMissingTracksRejectionReason.UnknownSource)

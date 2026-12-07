@@ -136,8 +136,19 @@ class LibraryScanner(
                 session = session.cancelled()
             } else {
                 val completedAt = now()
-                val missingTracks = previousTracks.filter {
-                    it.sourceLocalKey !in observedKeys
+                val isMediaStore =
+                    source.platformKind == LibraryPlatformKind.AndroidMediaStoreAudio
+                var missingCount = 0
+                val missingDetails = buildList {
+                    for (track in previousTracks) {
+                        val key = track.sourceLocalKey
+                        if (key !in observedKeys) {
+                            missingCount++
+                            if (size < SUMMARY_DETAIL_LIMIT) {
+                                add(if (isMediaStore) "${track.displayName} ($key)" else key)
+                            }
+                        }
+                    }
                 }
                 session =
                     session.copy(
@@ -148,15 +159,10 @@ class LibraryScanner(
                                 addedCount = addedCount,
                                 modifiedCount = modifiedCount,
                                 unchangedCount = unchangedCount,
-                                missingCount = missingTracks.size,
+                                missingCount = missingCount,
                                 addedDetails = addedDetails,
                                 modifiedDetails = modifiedDetails,
-                                missingDetails =
-                                    missingTracks
-                                        .asSequence()
-                                        .take(SUMMARY_DETAIL_LIMIT)
-                                        .map { it.sourceLocalKey }
-                                        .toList(),
+                                missingDetails = missingDetails,
                             ),
                     )
                 repository.upsertSource(

@@ -28,7 +28,8 @@ enum class PlaybackSessionPhase {
 
 enum class PlaybackSessionReconcileResult {
     Applied,
-    FailedSafeApplied
+    FailedSafeApplied,
+    AbortedByRelease
 }
 
 internal fun interface PlaybackSessionReconciler {
@@ -289,6 +290,8 @@ internal class PlaybackSessionCoordinator(
             val normalized =
                 controller.restoreSession(persisted, command.tracks)
             persistRevisioned(normalized)
+        } catch (_: PlaybackSessionReleasedException) {
+            cancelled = true
         } catch (cancellation: CancellationException) {
             cancelled = true
             command.reply.completeExceptionally(cancellation)
@@ -303,6 +306,7 @@ internal class PlaybackSessionCoordinator(
             if (cancelled) {
                 if (_phase.value == PlaybackSessionPhase.Restoring)
                     _phase.value = PlaybackSessionPhase.NotRestored
+                if (!command.reply.isCompleted) command.reply.complete(Unit)
             } else {
                 startCheckpointCollection()
                 controller.setCommandsEnabled(true)
@@ -327,6 +331,8 @@ internal class PlaybackSessionCoordinator(
                     PlaybackSessionReconcileResult.FailedSafeApplied
                 }
             command.reply.complete(result)
+        } catch (_: PlaybackSessionReleasedException) {
+            command.reply.complete(PlaybackSessionReconcileResult.AbortedByRelease)
         } catch (cancelled: CancellationException) {
             command.reply.completeExceptionally(cancelled)
             throw cancelled
@@ -485,6 +491,8 @@ internal class PlaybackSessionCoordinator(
     private suspend fun applyEmptyPaused(tracks: List<PlayableTrack>) {
         try {
             controller.restoreSession(PlaybackSessionSnapshot(), tracks)
+        } catch (_: PlaybackSessionReleasedException) {
+            // No fail-safe playback state is needed after terminal release.
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {}

@@ -8,29 +8,91 @@
 
 ## Current focus — Phase 1: release closure and first-run usability
 
-Open Code Review remediation (2026-12-03): finding #1405 is fixed by unifying Library selection ownership across the bottom bar and Back handling; focused Shared tests, iOS test compilation, and the full repository harness pass. Finding #282 is fixed: Android asynchronous incoming-promotion precondition failures now reach the listener with the incoming generation; both controlled-executor regressions, shared JVM crossfade-controller tests, and iOS playback test compilation pass. A native macOS JVM test still fails during outgoing `play()` with `The audio file could not be played.` before promotion, so the broader playback-suite result is inconclusive. Remaining confirmed findings and evidence gaps remain tracked in [`review-findings.tsv`](review-findings.tsv) and [`progress.md`](progress.md). Follow-up: #239 and #259 now have focused regressions; #260 is no-change for Media3 1.11.1's application-handler callback path; #272 is no-change for Media3 1.11.1's player replacement contract; Android SAF #513–517 and KSP convention remediations are recorded in `progress.md`. #1842/#1886 remain conditional risks, while #334 and #335 remain unresolved.
+Open Code Review remediation: [`review-findings.tsv`](review-findings.tsv) records 2,050 findings and two medium-priority partials: playback event retention (#335) and native folder picker/drop acceptance (#539). There are no `open` or high-priority partial entries. [`progress.md`](progress.md) records the focused checks, conditional risks, and outstanding acceptance gaps.
 
 Android Baseline Profiles (archived 2026-11-26): app-owned cold startup and Library Songs scroll rules were collected on a disposable API 34 emulator. The ordinary optimized APK was decoded to confirm coverage from both journeys; ordinary APK, split APK and AAB contract checks passed without a device. The authorized Pixel 7 Pro run failed in AndroidX UiAutomation before measurement. The user [waived paired timing for this change](openspec/changes/archive/2026-11-26-add-android-baseline-profiles/tasks.md); no performance improvement is claimed. See the [canonical spec](openspec/specs/android-baseline-profiles/spec.md).
 
-TagLib Android packaging (#1915) now uses generated JNI binaries. The AAR passed a conflicting legacy-file regression, and signed release verification passed for all three ABI splits and the universal APK. See [`progress.md`](progress.md) for the build evidence.
+TagLib Android packaging (#1915/#1919) uses AGP's generated JNI inputs. The AAR passed a conflicting legacy-file regression, and signed release verification passed for all three ABI splits and the universal APK. See [`progress.md`](progress.md) for the build evidence.
 
-Rebound folder sources keep their identity when the original folder is picked again (#539). A regression and focused Shared JVM tests passed, along with Android and iOS simulator compilation. Device picker and native drag-and-drop checks are still pending.
+The macOS TagLib JNI probe verified a clear diagnostic for an incompatible metadata constructor (#17). The minified ARM64 Android release writer returned distinct native statuses and diagnostics for missing and blank paths on the API 37.2 emulator (#1799).
+
+Android TagLib reads and writes preserve the original linker error when the binding is unavailable (#1798). An Android 37.2 emulator probe covered both read entry points and writes.
+
+APK and AAB verification rechecks analyzer output when the implementation behind the launcher changes (#162); both build-cache fixtures passed.
+
+Rebinding preserves the existing source ID; picking the original folder again allocates a different ID (#539). Nine focused JVM tests verified identity, conflict rejection, and duplicate-drop reuse. Android SAF rebind and re-pick and native macOS drag-and-drop checks are still pending.
+
+Folder rebind and removal of missing tracks no longer load every library source (#549). Focused JVM tests confirmed the existing rejection and refresh behavior; Android and iOS simulator compilation passed.
+
+Scan summaries count all missing tracks and retain only the first 100 details (#568). Missing MediaStore entries show the stored filename and source key, so same-name files stay distinguishable after reopening the database. Focused JVM and Android host tests passed.
 
 Directory access failures no longer look like successful empty scans on iOS, and Android SAF sources require both durable read permission and a readable root (#701, #588). Focused simulator, host, and JVM regressions passed. Real Android provider revocation and recovery remain unverified.
 
+iOS app-local scanning indexes adjacent lyrics once per folder without changing which lyric file is selected or the read limit (#700). Six iOS simulator tests passed; the 768-file simulator probe without sidecars measured 394 ms before and 208 ms after. No physical device timing was run.
+
 The Library detail scrollbar tracks scrolling within tall items, preserves position when the thumb is tapped, and leaves the right edge interactive when the list fits (#594-#596). Focused JVM interaction tests and Android/iOS simulator compilation passed. Native touch, trackpad, and screen-reader checks are pending.
 
-The workflow audit improved Library labels and field accessibility, iOS scan metadata paths and sidecar reads, queue reorder and drag behavior, and smart-playlist validation and retry feedback. Focused Compose JVM and iOS simulator tests passed. Queue save/retry settlement and native interaction verification remain open.
+The workflow audit improved Library labels and field accessibility, iOS scan metadata paths and sidecar reads, queue reorder and drag behavior, and smart-playlist validation and retry feedback. Focused Compose JVM and iOS simulator tests passed. The smart-playlist count checks (#813) confirm invalid drafts cannot be saved. JVM tests confirm that both saved-playlist repositories reject blank names and missing IDs on rename (#817), and cover English count wording in the hub and backup result (#2015). Queue save/retry settlement and native interaction verification remain open.
+
+Queue reordering now selects the intended row when the queue is scaled or scrolls before release (#915). Both cases passed in Compose JVM; Android and iOS simulator compilation passed, without native gesture replay.
+
+JVM database tests confirm that blank smart-rule keys cannot replace saved rules and invalid track IDs cannot leave a partially saved playlist (#815/#879).
+
+Queue contents now follow the controller state alone, so a late command result cannot restore a removed row (#914). Compose JVM tests cover that ordering and the rejection message; Android and iOS simulator compilation passed.
+
+Playlist JSON export reports malformed data separately from exceeded limits (#931), without changing the backup format or limits. Focused JVM tests verified both Settings messages; Android and iOS simulator compilation passed.
+
+Releasing playback now prevents a suspended restore or reconcile from reactivating playback or replacing the saved session (#334). Focused JVM, Android host, and iOS simulator regressions passed. Checkpoint retention limits (#335) still require a delivery contract decision.
 
 The next workflow cohort fixed track-menu state across detail destinations and selection mode, unavailable-picker announcements, Android system-bar contrast choice, and desktop drop feedback. Large-page selection avoids repeated linear lookups; desktop playlist document cancellation stays cancellable. Focused JVM tests and Shared Android/iOS simulator compilation passed; device interaction remains unverified.
 
-The follow-up made initial ReplayGain restore cancellable without interrupting committed settings, refreshed CarPlay fallback artwork on new library revisions, and cleaned up failed macOS audio-helper extraction. Focused JVM tests passed; native CarPlay and library loading after extraction were not tested. The possible stuck backup import still needs an end-to-end reproduction.
+Android and desktop folder picker results use the same recovery routing: blank recovery IDs go through the ordinary picker callback, and results reach the latest handlers after recomposition (#1168/#1604). Shared JVM tests passed; the native dialogs were not exercised in this check.
 
-Smart playlist accessibility labels now omit missing metadata without dangling punctuation. The Simplified Chinese scan summary labels skipped files explicitly. Focused JVM interaction tests and Shared Android/iOS simulator compilation passed; native accessibility and the possible backup import stall remain unverified.
+The follow-up made initial ReplayGain restore cancellable without interrupting committed settings and refreshed CarPlay fallback artwork on new library revisions. The macOS audio helper now removes temporary files after extraction or load failure (#412); both load rejection and successful JNI loading were verified on macOS. Native CarPlay still needs verification.
 
-The remove-missing confirmation shows full source names, and the reusable header no longer reopens overflow when actions return. Album and artist selection reuse the same sorted track list. Targeted Shared JVM interaction and state tests passed; native dialog interaction and the possible backup import stall remain unverified.
+The macOS JNI probe confirmed Now Playing publishes Unicode metadata and adds or removes artwork across repeated updates (#1926). Control Center display and memory usage were not measured.
+
+Android 37.2 emulator verification covered optional command tokens and forward-compatible playback event decoding through the production Parcel codec (#224/#227).
+
+With a temporary compile SDK 37.2 override, the current Debug APK passed the authorized Media3 callback check for a missing Seek position and a subsequent valid command (#271). The default Android build still fails at AAR metadata validation. Desktop adapter JVM tests confirmed silent cancellation without writes and distinct document failure outcomes (#1035).
+
+Smart playlist accessibility labels now omit missing metadata without dangling punctuation. The Simplified Chinese scan summary labels skipped files explicitly. Focused JVM interaction tests and Shared Android/iOS simulator compilation passed. Native accessibility still needs verification.
+
+A compact song row keeps a long title visible at 200% text scale in the Compose JVM layout test (#460). Native typography was not exercised.
+
+The remove-missing confirmation shows full source names, and the reusable header no longer reopens overflow when actions return. Album and artist selection reuse the same sorted track list. Targeted Shared JVM interaction and state tests passed. Native dialog interaction still needs verification.
+
+Playlist backup import stays available when overlapping Confirm and Cancel dismiss a preview before import starts (#1283). Android emulator replay passed on the previous dependency catalog; the current catalog has successful results for 23 focused JVM cases and core UI Android/iOS compilation. Current-catalog Android app assembly has not been reverified after the API 37.2 metadata failure. See [`progress.md`](progress.md) for the build details.
+
+Android emulator verification covered same-item audio focus recovery, explicit Seek and Pause during transient loss, and playback release with a connected MediaController (#268/#269/#280). The defensive null-result conversion (#270) was verified by injection into the compiled callback, not by a production Binder request.
+
+Crossfade preference JVM tests now fail on a per-case deadline rather than waiting indefinitely for owner operations (#1702). All five focused tests passed; production playback and preference behavior are unchanged.
+
+Sleep-timer Compose JVM tests release their playback controllers even on assertion failure (#831). All eight cases passed; production playback is unchanged.
+
+Expanded Now Playing shows a generic playback error in English and Simplified Chinese only when there is no specific message (#1994, verified on Compose JVM).
+
+Isolated desktop JVM checks verified the preferences path's missing-home diagnostic and rejection of files blocking preferences or SQLite directories. The supported macOS Application Support layout is unchanged.
+
+Android host tests confirm shared database setup uses the process application context (#136); no device concurrency test was run.
+
+Android host regressions confirmed that Stop and Clear cannot recreate a released service player (#258) and that a delayed native pause callback no longer publishes a second pause status (#261). The pause fix has not been retested on-device.
+
+Denied Android playback commands no longer report an unadmitted load as ready (#225). Host regressions verify that an ordinary load can be retried and an incoming preload denial leaves the current track playing. Device-level command round-trip was not rerun.
+
+API 37.2 emulator verification confirmed that disabling automatic resume prevents playback on audio focus gain and clears a pending resume even if the policy is re-enabled before gain (#273). This verifies the service behavior, not the Settings UI.
+
+Platform follow-up closed three verification entries: iOS lock reentrancy, updated import-error messages in the retained launcher, and regular-file collisions in the shared iOS preference path (#322/#1544/#1565). The latter two do not cover a runtime locale switch or theme UI interaction. Focused tests verified macOS bridge rejection after release (#408) and Android host release-worker termination (#231); the shared release/restore race remains unresolved.
+
+On macOS, unsupported URI schemes no longer replace the loaded audio, and uppercase `FILE:` URIs are accepted (#410). Native-engine regressions also verified that a missing replacement leaves the previous voice playable and that invalid crossfade preparation preserves existing voices (#407/#411). The default output name still resolves through JNI after correcting ownership of the CoreAudio name (#1924).
+
+Swipe-back thresholds passed the 2x-density Compose JVM regression (#418), and JVM playlist and Search tests passed with isolated dependency containers (#1663/#1729). Native touch acceptance remains separate.
+
+Compose JVM probes verified that clearing artwork empties Coil's memory and disk caches off the UI thread, and that changing an artwork description alone reuses the loaded image request (#368/#370). Artwork with identical legacy cache keys now displays the correct cover in the JVM regression (#371). Native Settings interaction was not exercised.
 
 iOS playlist document transfer (#1948) uses bulk byte copies for import and export. Kotlin and Swift simulator tests passed, including a 4 MiB round trip. The Xcode version synchronization task now runs with Gradle configuration cache. See [`progress.md`](progress.md) for verification scope.
+
+iOS playlist export removes control characters from suggested filenames without changing playlist names or export contents (#1586). Simulator tests checked the filename passed to the document provider; the native picker was not opened.
 
 Library and playback repairs (2026-11-18): [all eight implementation items](openspec/changes/repair-library-playback-review/tasks.md) have focused behavioral or CI evidence. Complete queue restore and position-only persistence use the existing SQLDelight database. The whole-history migration verifier remains blocked by a pre-existing `scan_session` column-order mismatch; affected-table migration checks and database JVM tests passed. See [`progress.md`](progress.md) for verification scope and remaining device acceptance.
 
