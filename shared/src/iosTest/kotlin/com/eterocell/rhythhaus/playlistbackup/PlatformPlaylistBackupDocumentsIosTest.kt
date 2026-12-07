@@ -198,7 +198,8 @@ class PlatformPlaylistBackupDocumentsIosTest {
         val launcher = iosPlaylistBackupDocumentLauncher({}, {})
         val bytes = byteArrayOf(1)
 
-        launcher.save("Night\n Mix\u0085.PLS", bytes, PlaylistDocumentFormat.Pls)
+        launcher.save(
+            "Night\n Mix\u0085.PLS", bytes, PlaylistDocumentFormat.Pls)
         assertEquals("Night Mix.PLS", provider.fileName)
 
         launcher.save("\t\u0007", bytes, PlaylistDocumentFormat.Pls)

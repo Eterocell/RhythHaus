@@ -249,8 +249,9 @@ internal class AndroidPlaybackEngine(
                 request.result(
                     if (response.permissionDenied && response.failure == null) {
                         response.copy(
-                            failure = PlaybackError(
-                                "Android playback service denied the operation."))
+                            failure =
+                                PlaybackError(
+                                    "Android playback service denied the operation."))
                     } else {
                         response
                     })

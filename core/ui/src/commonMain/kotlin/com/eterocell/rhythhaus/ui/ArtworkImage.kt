@@ -47,7 +47,10 @@ public fun ArtworkImage(
         return
     }
     val platformContext = LocalPlatformContext.current
-    val cacheKey = remember(artworkBytes, role) { artworkMemoryCacheKey(artworkBytes, role) }
+    val cacheKey =
+        remember(artworkBytes, role) {
+            artworkMemoryCacheKey(artworkBytes, role)
+        }
     val request =
         remember(artworkBytes, cacheKey, platformContext) {
             ImageRequest.Builder(platformContext)

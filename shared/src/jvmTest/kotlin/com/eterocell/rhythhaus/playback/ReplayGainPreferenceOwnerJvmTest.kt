@@ -410,7 +410,8 @@ class ReplayGainPreferenceOwnerJvmTest {
                     work.joinAll()
                 }
             }
-            assertEquals(expected.toList(), synchronized(gains) { gains.toList() })
+            assertEquals(
+                expected.toList(), synchronized(gains) { gains.toList() })
         }
     }
 }

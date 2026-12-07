@@ -37,25 +37,32 @@ class PlaylistBackupInteroperabilitySemanticsJvmTest {
         runComposeUiTest {
             suspend fun exportError(playlists: List<PlaylistSummary>) =
                 assertIs<PlaylistBackupExportPreparation.Failed>(
-                    preparePlaylistBackupExport(
-                        PlaylistSnapshot(playlists = playlists),
-                        emptyList(),
-                        0,
-                        Dispatchers.Unconfined,
-                    ),
-                ).error
-            val (invalid, overLimit) = runBlocking {
-                exportError(listOf(PlaylistSummary("p", "\uD800", 0, 0))) to
-                    exportError(
-                        List(PlaylistBackupLimits.MAX_PLAYLISTS + 1) {
-                            PlaylistSummary("p-$it", "Playlist $it", 0, 0)
-                        },
+                        preparePlaylistBackupExport(
+                            PlaylistSnapshot(playlists = playlists),
+                            emptyList(),
+                            0,
+                            Dispatchers.Unconfined,
+                        ),
                     )
-            }
-            val (invalidMessage, limitMessage) = runBlocking {
-                getString(Res.string.playlist_backup_export_invalid_backup_data_error) to
-                    getString(Res.string.playlist_backup_export_limit_exceeded_error)
-            }
+                    .error
+            val (invalid, overLimit) =
+                runBlocking {
+                    exportError(listOf(PlaylistSummary("p", "\uD800", 0, 0))) to
+                        exportError(
+                            List(PlaylistBackupLimits.MAX_PLAYLISTS + 1) {
+                                PlaylistSummary("p-$it", "Playlist $it", 0, 0)
+                            },
+                        )
+                }
+            val (invalidMessage, limitMessage) =
+                runBlocking {
+                    getString(
+                        Res.string
+                            .playlist_backup_export_invalid_backup_data_error) to
+                        getString(
+                            Res.string
+                                .playlist_backup_export_limit_exceeded_error)
+                }
             val error = mutableStateOf(invalid)
             setContent {
                 PlaylistBackupSettingsSection(
@@ -163,19 +170,23 @@ class PlaylistBackupInteroperabilitySemanticsJvmTest {
             val locale = Locale.getDefault()
             Locale.setDefault(Locale.ENGLISH)
             try {
-                val result = mutableStateOf(
-                    PlaylistBackupImportResult(
-                        playlistsToCreate = 1,
-                        playlistsSkipped = 1,
-                        entries = PlaylistBackupCounts(1, 1, 1),
-                    ))
+                val result =
+                    mutableStateOf(
+                        PlaylistBackupImportResult(
+                            playlistsToCreate = 1,
+                            playlistsSkipped = 1,
+                            entries = PlaylistBackupCounts(1, 1, 1),
+                        ))
                 setContent {
                     PlaylistBackupResultDialog(
                         result = result.value,
-                        destination = PlaylistFeatureDestination("backup-result"),
-                        appearance = PlaylistDismissalAppearance("backup-result"),
+                        destination =
+                            PlaylistFeatureDestination("backup-result"),
+                        appearance =
+                            PlaylistDismissalAppearance("backup-result"),
                         dismissalPublisher = noDismissalPublisher,
-                        labels = PlaylistBackupSettingsLabels("Cancel", "Close"),
+                        labels =
+                            PlaylistBackupSettingsLabels("Cancel", "Close"),
                         onDismiss = {},
                     )
                 }
@@ -187,11 +198,12 @@ class PlaylistBackupInteroperabilitySemanticsJvmTest {
                 onNodeWithText("1 ambiguous").assertIsDisplayed()
 
                 runOnIdle {
-                    result.value = PlaylistBackupImportResult(
-                        playlistsToCreate = 2,
-                        playlistsSkipped = 0,
-                        entries = PlaylistBackupCounts(3, 4, 5),
-                    )
+                    result.value =
+                        PlaylistBackupImportResult(
+                            playlistsToCreate = 2,
+                            playlistsSkipped = 0,
+                            entries = PlaylistBackupCounts(3, 4, 5),
+                        )
                 }
 
                 onNodeWithText("2 playlists created").assertIsDisplayed()
@@ -323,7 +335,9 @@ class PlaylistBackupInteroperabilitySemanticsJvmTest {
         object : PlaylistFeatureDismissalPublisher {
             override fun publish(
                 dismissal: PlaylistFeatureDismissal?,
-                dispatch: (PlaylistFeatureDismissal) -> PlaylistFeatureDismissalDispatch,
+                dispatch:
+                    (
+                        PlaylistFeatureDismissal) -> PlaylistFeatureDismissalDispatch,
             ): () -> Unit = {}
         }
 

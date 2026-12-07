@@ -442,7 +442,8 @@ public fun PlaybackQueueContent(
                                         onReorderUpcoming(
                                             row.occurrence.id,
                                             index + offset,
-                                        ) is QueueMutationResult.Rejected
+                                        ) is
+                                            QueueMutationResult.Rejected
                                 }
                             },
                             onDragTarget = { targetIndex ->
@@ -451,7 +452,8 @@ public fun PlaybackQueueContent(
                                         onReorderUpcoming(
                                             row.occurrence.id,
                                             targetIndex,
-                                        ) is QueueMutationResult.Rejected
+                                        ) is
+                                            QueueMutationResult.Rejected
                                 }
                             },
                             onRemove = {
@@ -709,12 +711,14 @@ private fun PlaybackQueueOccurrenceRow(
                         if (upcomingIndex >= 0) {
                             Modifier.onGloballyPositioned { coordinates ->
                                 rowCenters[row.occurrence.id] =
-                                    coordinates.localToRoot(
-                                        Offset(
-                                            coordinates.size.width / 2f,
-                                            coordinates.size.height / 2f,
-                                        ),
-                                    ).y
+                                    coordinates
+                                        .localToRoot(
+                                            Offset(
+                                                coordinates.size.width / 2f,
+                                                coordinates.size.height / 2f,
+                                            ),
+                                        )
+                                        .y
                             }
                         } else Modifier,
                     )
@@ -801,7 +805,9 @@ private fun PlaybackQueueDragHandle(
     onDragTarget: (Int) -> Unit,
 ) {
     val occurrenceId = row.occurrence.id
-    var handleCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var handleCoordinates by remember {
+        mutableStateOf<LayoutCoordinates?>(null)
+    }
     Text(
         "≡",
         modifier =
@@ -816,23 +822,33 @@ private fun PlaybackQueueDragHandle(
                             val coordinates = handleCoordinates
                             val rowCenterY = rowCenters[occurrenceId]
                             grabOffsetY =
-                                if (coordinates?.isAttached == true && rowCenterY != null) {
-                                    rowCenterY - coordinates.localToRoot(start).y
+                                if (coordinates?.isAttached == true &&
+                                    rowCenterY != null) {
+                                    rowCenterY -
+                                        coordinates.localToRoot(start).y
                                 } else null
                         },
                         onDragEnd = {
                             dropY?.let { y ->
                                 val targetIndex =
-                                    queueDragTargetIndex(y, rowCenters, upcomingIds, occurrenceId)
-                                if (targetIndex != upcomingIndex) onDragTarget(targetIndex)
+                                    queueDragTargetIndex(
+                                        y,
+                                        rowCenters,
+                                        upcomingIds,
+                                        occurrenceId)
+                                if (targetIndex != upcomingIndex)
+                                    onDragTarget(targetIndex)
                             }
                         },
                         onDrag = { change, _ ->
                             change.consume()
                             val coordinates = handleCoordinates
                             val offset = grabOffsetY
-                            if (coordinates?.isAttached == true && offset != null) {
-                                dropY = coordinates.localToRoot(change.position).y + offset
+                            if (coordinates?.isAttached == true &&
+                                offset != null) {
+                                dropY =
+                                    coordinates.localToRoot(change.position).y +
+                                        offset
                             }
                         },
                     )

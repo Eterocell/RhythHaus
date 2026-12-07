@@ -110,7 +110,8 @@ private fun scanIosFolder(
                         metadataAudioSource = AudioSource.FilePath(path),
                         sizeBytes = facts.sizeBytes,
                         modifiedAtEpochMillis = facts.modifiedAtEpochMillis,
-                        sidecarLyrics = sidecar?.let { readLrc("$folderPath/$it") },
+                        sidecarLyrics =
+                            sidecar?.let { readLrc("$folderPath/$it") },
                     ),
                 )
             }
@@ -130,7 +131,8 @@ private fun listIosDirectory(path: String, displayPath: String): List<*> =
             )
     }
 
-private fun String.isLrcFileName(): Boolean = endsWith(".lrc", ignoreCase = true)
+private fun String.isLrcFileName(): Boolean =
+    endsWith(".lrc", ignoreCase = true)
 
 private fun String.lrcStemKey(): String {
     val end = lastIndexOf('.').let { if (it < 0) length else it }

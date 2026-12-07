@@ -1823,16 +1823,17 @@ internal constructor(
         if (!commandsEnabled.value) return
         val previous = _state.value.repeatMode
         if (previous == mode) return
-        val published = selectionGate.withLock {
-            if (released) return@withLock null
-            publishState { it.copy(repeatMode = mode) }
-                .also {
-                    cancelGaplessLocked()
-                    revalidateCrossfadeLocked()
-                    considerCrossfadeLocked()
-                    if (crossfadeTransition == null) considerGaplessLocked()
-                }
-        } ?: return
+        val published =
+            selectionGate.withLock {
+                if (released) return@withLock null
+                publishState { it.copy(repeatMode = mode) }
+                    .also {
+                        cancelGaplessLocked()
+                        revalidateCrossfadeLocked()
+                        considerCrossfadeLocked()
+                        if (crossfadeTransition == null) considerGaplessLocked()
+                    }
+            } ?: return
         emitImmediateCheckpoint(
             published.toSessionSnapshot(), published.checkpointRevision)
         playbackLog.d { "RepeatMode changed: $previous -> $mode" }
@@ -1858,17 +1859,18 @@ internal constructor(
         if (!commandsEnabled.value) return
         val previous = _state.value.shuffleMode
         if (previous == mode) return
-        val published = selectionGate.withLock {
-            if (released) return@withLock null
-            publishState { it.copy(shuffleMode = mode) }
-                .also {
-                    cancelGaplessLocked()
-                    publishRuntimeShuffleOrder(it)
-                    revalidateCrossfadeLocked()
-                    considerCrossfadeLocked()
-                    if (crossfadeTransition == null) considerGaplessLocked()
-                }
-        } ?: return
+        val published =
+            selectionGate.withLock {
+                if (released) return@withLock null
+                publishState { it.copy(shuffleMode = mode) }
+                    .also {
+                        cancelGaplessLocked()
+                        publishRuntimeShuffleOrder(it)
+                        revalidateCrossfadeLocked()
+                        considerCrossfadeLocked()
+                        if (crossfadeTransition == null) considerGaplessLocked()
+                    }
+            } ?: return
         playbackLog.d { "ShuffleMode changed: $previous -> $mode" }
         playbackLog.d {
             "Shuffle mode applied, effective order: ${effectiveOrder(published)}"
@@ -2029,12 +2031,13 @@ internal constructor(
     /** Restarts the selected occurrence from position zero. */
     public fun restartCurrentTrack() {
         if (!commandsEnabled.value) return
-        val published = selectionGate.withLock {
-            if (released || _state.value.currentOccurrence == null)
-                return@withLock null
-            cancelCrossfadeLocked(settleDeferredCompletion = false)
-            publishState { it.copy(positionMillis = 0L, error = null) }
-        } ?: return
+        val published =
+            selectionGate.withLock {
+                if (released || _state.value.currentOccurrence == null)
+                    return@withLock null
+                cancelCrossfadeLocked(settleDeferredCompletion = false)
+                publishState { it.copy(positionMillis = 0L, error = null) }
+            } ?: return
         val current = checkNotNull(published.currentOccurrence)
         invalidatePlaybackRun(published.engineGeneration)
         resetProgressCheckpointKey()
@@ -2524,7 +2527,8 @@ internal constructor(
                 if (!ownsSelection(generation, restoredCurrent.id))
                     return@withLock
                 engine.seekTo(clamped)
-                if (ownsSelection(generation, restoredCurrent.id)) engine.pause()
+                if (ownsSelection(generation, restoredCurrent.id))
+                    engine.pause()
                 mutateIfOwner(generation, advanceRevision = true) { state ->
                     state.copy(
                         status = PlaybackStatus.Paused,
@@ -2631,7 +2635,8 @@ internal constructor(
                     }
                     if (!committed) continue
                     gainRequest?.let(::launchPlaybackGain)
-                    return@withLock completeSessionOperation(published = published)
+                    return@withLock completeSessionOperation(
+                        published = published)
                 }
                 // Loading and Buffering need a real engine rebind. Claim a
                 // fresh token before loading so non-cancellable callbacks from
@@ -2700,7 +2705,8 @@ internal constructor(
                         resetStoppedPlaybackGainWhileEngineLocked(generation)
                     }
                 }
-                return@withLock completeSessionOperation(generation = generation)
+                return@withLock completeSessionOperation(
+                    generation = generation)
             }
             // A survivor replaces the missing current: claim it paused with a
             // fresh token, then load it; the settle is CAS-gated on that token
@@ -2734,7 +2740,8 @@ internal constructor(
                     if (!ownsSelection(generation, replacement.id))
                         return@withLock
                     engine.seekTo(0L)
-                    if (ownsSelection(generation, replacement.id)) engine.pause()
+                    if (ownsSelection(generation, replacement.id))
+                        engine.pause()
                     mutateIfOwner(generation, advanceRevision = true) { state ->
                         state.copy(
                             status = PlaybackStatus.Paused,
@@ -2781,7 +2788,8 @@ internal constructor(
                 }
                 selectionGate.withLock {
                     ensureSessionActiveLocked()
-                    if (failSafe != null) emitImmediateCheckpointIfOwner(failSafe)
+                    if (failSafe != null)
+                        emitImmediateCheckpointIfOwner(failSafe)
                     throw throwable
                 }
             }
@@ -3256,14 +3264,18 @@ internal constructor(
             if (released) return@withLock
             // A pending position belongs before this structural snapshot.
             drainPendingCheckpointPosition()?.let { pending ->
-                checkpointChannel.trySend(CheckpointEnvelope.Checkpoint(pending))
+                checkpointChannel.trySend(
+                    CheckpointEnvelope.Checkpoint(pending))
             }
-            check(checkpointChannel.trySend(
-                CheckpointEnvelope.Checkpoint(
-                    PlaybackCheckpoint.Immediate(snapshot, revision)),
-            ).isSuccess) {
-                "Playback checkpoint transport is closed"
-            }
+            check(
+                checkpointChannel
+                    .trySend(
+                        CheckpointEnvelope.Checkpoint(
+                            PlaybackCheckpoint.Immediate(snapshot, revision)),
+                    )
+                    .isSuccess) {
+                    "Playback checkpoint transport is closed"
+                }
         }
     }
 

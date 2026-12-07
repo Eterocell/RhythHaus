@@ -106,7 +106,8 @@ internal class MacOSNativePlaybackEngine(
                 // A missing source must not displace a working player.
                 if (track.source.isManagedLocalFile && !sourceFile.exists()) {
                     throw PlaybackFailureException(
-                        macosLoadFailureError(sourceFile, managedFileMissing = true))
+                        macosLoadFailureError(
+                            sourceFile, managedFileMissing = true))
                 }
                 stopProgressUpdatesLocked()
                 activeGeneration = generation
@@ -350,7 +351,8 @@ internal class MacOSNativePlaybackEngine(
         generation: Long,
     ): Boolean =
         synchronized(playbackStateLock) {
-            if (released || generation != activeGeneration) return@synchronized false
+            if (released || generation != activeGeneration)
+                return@synchronized false
             currentTrack = track
             bridge.updateNowPlayingInfo(
                 track.title,
@@ -505,7 +507,8 @@ internal class MacOSNativePlaybackEngine(
     }
 
     private fun ensureActiveLocked() {
-        if (released) throw CancellationException("macOS playback engine released")
+        if (released)
+            throw CancellationException("macOS playback engine released")
     }
 
     private fun startProgressUpdatesLocked(generation: Long, version: Long) {
@@ -1276,13 +1279,12 @@ internal fun loadMacAudioNativeLibrary(
 ) {
     var extractedPath: Path? = null
     try {
-        val libraryPath =
-            resource.use { input ->
-                val path = createTempFile()
-                extractedPath = path
-                Files.copy(input, path, StandardCopyOption.REPLACE_EXISTING)
-                path
-            }
+        val libraryPath = resource.use { input ->
+            val path = createTempFile()
+            extractedPath = path
+            Files.copy(input, path, StandardCopyOption.REPLACE_EXISTING)
+            path
+        }
         System.load(libraryPath.toAbsolutePath().toString())
         libraryPath.toFile().deleteOnExit()
     } catch (failure: Throwable) {
@@ -1308,7 +1310,8 @@ private fun AudioSource.jvmFile(): File =
         is AudioSource.Uri ->
             when {
                 hasFileScheme -> File(java.net.URI(value))
-                value.contains("://") || uriSchemePrefix.containsMatchIn(value) ->
+                value.contains("://") ||
+                    uriSchemePrefix.containsMatchIn(value) ->
                     error("Unsupported audio URI scheme for playback: $value")
                 else -> File(value)
             }
@@ -1324,7 +1327,8 @@ private fun AudioSource.jvmFile(): File =
  */
 private val AudioSource.isManagedLocalFile: Boolean
     get() =
-        this is AudioSource.FilePath || (this is AudioSource.Uri && hasFileScheme)
+        this is AudioSource.FilePath ||
+            (this is AudioSource.Uri && hasFileScheme)
 
 /**
  * Builds the structured failure for a native macOS load that did not produce a

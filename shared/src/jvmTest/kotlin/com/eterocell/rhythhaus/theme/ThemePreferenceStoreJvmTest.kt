@@ -102,8 +102,7 @@ class ThemePreferenceStoreJvmTest {
         var scope = newPreferenceScope()
         try {
             val firstStore =
-                DataStoreThemePreferenceStore(
-                    newDataStore(tempFile, scope))
+                DataStoreThemePreferenceStore(newDataStore(tempFile, scope))
             firstStore.setMode(RhythHausThemeMode.Dark)
             firstStore.setPaletteId(HausPaletteId.Clay)
             firstStore.setDynamicColorEnabled(true)

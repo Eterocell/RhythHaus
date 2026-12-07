@@ -799,7 +799,9 @@ class LibraryBrowseControlsJvmTest {
         val strings =
             DocumentBuilderFactory.newInstance()
                 .apply {
-                    setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                    setFeature(
+                        "http://apache.org/xml/features/disallow-doctype-decl",
+                        true)
                 }
                 .newDocumentBuilder()
                 .parse(file)
@@ -807,7 +809,9 @@ class LibraryBrowseControlsJvmTest {
         return buildMap {
             for (index in 0 until strings.length) {
                 val element = strings.item(index)
-                put(element.attributes.getNamedItem("name").nodeValue, element.textContent)
+                put(
+                    element.attributes.getNamedItem("name").nodeValue,
+                    element.textContent)
             }
         }
     }

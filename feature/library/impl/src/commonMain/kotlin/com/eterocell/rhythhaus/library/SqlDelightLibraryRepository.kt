@@ -177,7 +177,8 @@ internal class SqlDelightLibraryRepository(
                 return@transaction
             }
             if (queries
-                .selectSourceHandleConflict(handle = replacement.handle, sourceId = sourceId)
+                .selectSourceHandleConflict(
+                    handle = replacement.handle, sourceId = sourceId)
                 .executeAsOne()) {
                 result = SourceRebindResult.HandleConflict
                 return@transaction

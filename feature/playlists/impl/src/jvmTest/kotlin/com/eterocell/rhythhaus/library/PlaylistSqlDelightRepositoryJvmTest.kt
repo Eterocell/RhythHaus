@@ -91,7 +91,8 @@ class PlaylistSqlDelightRepositoryJvmTest {
     fun blankSmartRuleKeysCannotCreateOrReplacePersistedRules() {
         openRepositories().use { open ->
             val saved =
-                open.playlists.createSmartPlaylist("Saved", SmartPlaylistRule.Favorites)
+                open.playlists.createSmartPlaylist(
+                    "Saved", SmartPlaylistRule.Favorites)
             val invalidRules =
                 listOf(
                     SmartPlaylistRule.Artist(" "),
@@ -105,7 +106,8 @@ class PlaylistSqlDelightRepositoryJvmTest {
                     open.playlists.createSmartPlaylist("Invalid", rule)
                 }
                 assertFailsWith<IllegalArgumentException>(rule.toString()) {
-                    open.playlists.updateSmartPlaylist(saved.id, "Renamed", rule)
+                    open.playlists.updateSmartPlaylist(
+                        saved.id, "Renamed", rule)
                 }
                 assertEquals(listOf(saved), open.playlists.smartPlaylists())
             }
@@ -303,7 +305,8 @@ class PlaylistSqlDelightRepositoryJvmTest {
     fun blankTrackIdCannotPartiallyCreateOrAppendPlaylistEntries() {
         openRepositories().use { open ->
             open.seedTrack("track-a", "scan-1")
-            val playlist = open.playlists.createWithEntries("Saved", listOf("track-a"))
+            val playlist =
+                open.playlists.createWithEntries("Saved", listOf("track-a"))
             val entries = open.playlists.entries(playlist.id)
             val invalidTracks = listOf("track-a", " ")
 

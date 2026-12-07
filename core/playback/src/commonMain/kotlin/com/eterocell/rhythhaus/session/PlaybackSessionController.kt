@@ -12,7 +12,10 @@ public interface PlaybackSessionController {
     /** Returns the current session state without persisting it. */
     public fun sessionSnapshot(): PlaybackSessionSnapshot
 
-    /** Restores [snapshot] using [tracks], or throws [PlaybackSessionReleasedException]. */
+    /**
+     * Restores [snapshot] using [tracks], or throws
+     * [PlaybackSessionReleasedException].
+     */
     public suspend fun restoreSession(
         snapshot: PlaybackSessionSnapshot,
         tracks: List<PlayableTrack>,

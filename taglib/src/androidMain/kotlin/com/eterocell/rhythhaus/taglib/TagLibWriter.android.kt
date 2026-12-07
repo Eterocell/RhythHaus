@@ -10,11 +10,12 @@ private class AndroidNativeTagLibWriter : TagLibWriter {
             when (status) {
                 STATUS_SUCCESS -> WriteResult.Success
                 STATUS_UNSUPPORTED ->
-                    WriteResult.Unsupported(bridge.lastError ?: "Native write unsupported")
+                    WriteResult.Unsupported(
+                        bridge.lastError ?: "Native write unsupported")
                 STATUS_FAILED ->
-                    WriteResult.Failed(bridge.lastError ?: "Native write failed")
-                else ->
-                    WriteResult.Failed("Unknown write status: $status")
+                    WriteResult.Failed(
+                        bridge.lastError ?: "Native write failed")
+                else -> WriteResult.Failed("Unknown write status: $status")
             }
         } catch (error: UnsatisfiedLinkError) {
             WriteResult.Unsupported(androidTagLibLinkerDiagnostic(error))

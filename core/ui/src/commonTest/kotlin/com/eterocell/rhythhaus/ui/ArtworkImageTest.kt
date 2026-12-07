@@ -14,7 +14,9 @@ class ArtworkImageTest {
         val heroKey = artworkMemoryCacheKey(bytes, ArtworkImageRole.Hero)
 
         assertNotEquals(thumbnailKey, heroKey)
-        assertEquals(thumbnailKey, artworkMemoryCacheKey(bytes.copyOf(), ArtworkImageRole.Thumbnail))
+        assertEquals(
+            thumbnailKey,
+            artworkMemoryCacheKey(bytes.copyOf(), ArtworkImageRole.Thumbnail))
     }
 
     @Test

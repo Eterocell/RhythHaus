@@ -735,7 +735,9 @@ public class IOSPlaybackEngine(
         track: PlayableTrack,
         generation: Long,
     ): Boolean = withIOSPlaybackMainThread {
-        if (released || generation != activeGeneration || loadedTrack?.id != track.id)
+        if (released ||
+            generation != activeGeneration ||
+            loadedTrack?.id != track.id)
             return@withIOSPlaybackMainThread false
         loadedTrack = track
         true
@@ -977,7 +979,8 @@ public class IOSPlaybackEngine(
         !released && generation == activeGeneration && version == sourceVersion
 
     private fun ensureActiveOnMain() {
-        if (released) throw CancellationException("iOS playback engine released")
+        if (released)
+            throw CancellationException("iOS playback engine released")
     }
 
     private inline fun whileActiveOnMain(crossinline action: () -> Unit) {

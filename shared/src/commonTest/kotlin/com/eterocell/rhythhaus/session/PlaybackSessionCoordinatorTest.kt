@@ -3,8 +3,8 @@ package com.eterocell.rhythhaus.session
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.FakePlaybackEngine
 import com.eterocell.rhythhaus.LoadedPlayback
-import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.PlatformPlaybackEngine
+import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.PlaybackController
 import com.eterocell.rhythhaus.PlaybackStatus
 import com.eterocell.rhythhaus.QueueMutationResult
@@ -43,17 +43,21 @@ class PlaybackSessionCoordinatorTest {
             val engine = GatedSessionLoadEngine()
             val controller = PlaybackController(engine)
             val scope = detachedScope(coroutineContext)
-            val coordinator = PlaybackSessionCoordinator(controller, store, scope)
+            val coordinator =
+                PlaybackSessionCoordinator(controller, store, scope)
             try {
                 engine.blockLoad = true
-                val restore = async { coordinator.restoreOnce(playableTracks("one")) }
+                val restore = async {
+                    coordinator.restoreOnce(playableTracks("one"))
+                }
                 engine.loadEntered.await()
                 controller.release()
                 engine.allowLoad.complete(Unit)
                 restore.await()
                 assertEquals(0, store.saveAttempts)
                 assertEquals(initial, store.durableSnapshot)
-                assertEquals(PlaybackSessionPhase.NotRestored, coordinator.phase.value)
+                assertEquals(
+                    PlaybackSessionPhase.NotRestored, coordinator.phase.value)
             } finally {
                 engine.allowLoad.complete(Unit)
                 controller.release()
@@ -66,27 +70,36 @@ class PlaybackSessionCoordinatorTest {
     fun releaseAbortsReconcileWithoutPersistingReplacementOrEnteringFailedSafe() =
         runBlocking {
             withTimeout(5_000) {
-                val store = RecordingStore(initial = PlaybackSessionSnapshot(
-                    queueIds = listOf("one", "two"), currentTrackId = "one"))
+                val store =
+                    RecordingStore(
+                        initial =
+                            PlaybackSessionSnapshot(
+                                queueIds = listOf("one", "two"),
+                                currentTrackId = "one"))
                 val engine = GatedSessionLoadEngine()
                 val controller = PlaybackController(engine)
                 val scope = detachedScope(coroutineContext)
-                val coordinator = PlaybackSessionCoordinator(controller, store, scope)
+                val coordinator =
+                    PlaybackSessionCoordinator(controller, store, scope)
                 try {
                     coordinator.restoreOnce(playableTracks("one", "two"))
                     coordinator.flush()
                     val durable = store.durableSnapshot
                     val saveAttempts = store.saveAttempts
                     engine.blockLoad = true
-                    val reconcile = async { coordinator.reconcile(libraryTracks("two")) }
+                    val reconcile = async {
+                        coordinator.reconcile(libraryTracks("two"))
+                    }
                     engine.loadEntered.await()
                     controller.release()
                     engine.allowLoad.complete(Unit)
                     val result = reconcile.await()
                     assertEquals(saveAttempts, store.saveAttempts)
                     assertEquals(durable, store.durableSnapshot)
-                    assertEquals(PlaybackSessionReconcileResult.AbortedByRelease, result)
-                    assertEquals(PlaybackSessionPhase.Ready, coordinator.phase.value)
+                    assertEquals(
+                        PlaybackSessionReconcileResult.AbortedByRelease, result)
+                    assertEquals(
+                        PlaybackSessionPhase.Ready, coordinator.phase.value)
                 } finally {
                     engine.allowLoad.complete(Unit)
                     controller.release()
@@ -1370,7 +1383,10 @@ private class GatedSessionLoadEngine(
     val loadEntered = CompletableDeferred<Unit>()
     val allowLoad = CompletableDeferred<Unit>()
 
-    override suspend fun loadPaused(track: PlayableTrack, generation: Long): LoadedPlayback {
+    override suspend fun loadPaused(
+        track: PlayableTrack,
+        generation: Long
+    ): LoadedPlayback {
         if (!blockLoad) return delegate.loadPaused(track, generation)
         loadEntered.complete(Unit)
         allowLoad.await()

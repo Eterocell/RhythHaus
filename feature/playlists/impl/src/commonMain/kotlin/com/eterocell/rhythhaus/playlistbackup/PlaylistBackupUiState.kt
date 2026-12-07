@@ -753,7 +753,8 @@ internal constructor(
     ): PlaylistBackupImportConfirmation {
         if (state.preview == null &&
             state.operation != PlaylistBackupOperation.Importing) {
-            return PlaylistBackupImportConfirmation(state, lastConfirmedSnapshot)
+            return PlaylistBackupImportConfirmation(
+                state, lastConfirmedSnapshot)
         }
         // An import must own the same document-operation gate that export/open
         // use. Without it, a confirm suspended in the revision guard lets
@@ -777,7 +778,8 @@ internal constructor(
             val preview =
                 state.preview
                     ?: return PlaylistBackupImportConfirmation(
-                        reduce(state, PlaylistBackupUiAction.OperationCancelled),
+                        reduce(
+                            state, PlaylistBackupUiAction.OperationCancelled),
                         null,
                     )
             val plan = previewPlan?.takeIf { it.first === preview }?.second

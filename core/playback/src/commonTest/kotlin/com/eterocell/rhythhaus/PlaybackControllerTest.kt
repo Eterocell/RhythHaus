@@ -3197,7 +3197,8 @@ class PlaybackControllerTest {
     fun releaseFencesAnInFlightSessionRestore() = runBlocking {
         assertReleaseFencesSessionLoad(reconcile = false, failure = null)
         assertReleaseFencesSessionLoad(
-            reconcile = false, failure = CancellationException("load invalidated"))
+            reconcile = false,
+            failure = CancellationException("load invalidated"))
         assertReleaseFencesSessionLoad(
             reconcile = false, failure = IllegalStateException("load failed"))
     }
@@ -3206,7 +3207,8 @@ class PlaybackControllerTest {
     fun releaseFencesAnInFlightSessionReconcile() = runBlocking {
         assertReleaseFencesSessionLoad(reconcile = true, failure = null)
         assertReleaseFencesSessionLoad(
-            reconcile = true, failure = CancellationException("load invalidated"))
+            reconcile = true,
+            failure = CancellationException("load invalidated"))
         assertReleaseFencesSessionLoad(
             reconcile = true, failure = IllegalStateException("load failed"))
     }
@@ -3214,54 +3216,61 @@ class PlaybackControllerTest {
     private suspend fun assertReleaseFencesSessionLoad(
         reconcile: Boolean,
         failure: Throwable?,
-    ): Unit = kotlinx.coroutines.coroutineScope {
-        withTimeout(5_000) {
-            val hold = CompletableDeferred<Unit>()
-            val engine = RecordingPlaybackEngine()
-            val controller = PlaybackController(engine)
-            val tracks = testTracks(2)
-            val snapshot = PlaybackSessionSnapshot(
-                queueIds = tracks.map { it.id },
-                currentTrackId = tracks.first().id,
-                positionMillis = 500L,
-            )
-            if (reconcile) {
-                controller.restoreSession(snapshot, tracks)
-            }
-            engine.blockNextLoad(hold)
-            val checkpoints = async(start = CoroutineStart.UNDISPATCHED) {
-                buildList { controller.checkpoints.collect { add(it) } }
-            }
-            val operation = async(start = CoroutineStart.UNDISPATCHED) {
-                runCatching {
-                    if (reconcile) controller.reconcileSession(tracks.drop(1))
-                    else controller.restoreSession(snapshot, tracks)
+    ): Unit =
+        kotlinx.coroutines.coroutineScope {
+            withTimeout(5_000) {
+                val hold = CompletableDeferred<Unit>()
+                val engine = RecordingPlaybackEngine()
+                val controller = PlaybackController(engine)
+                val tracks = testTracks(2)
+                val snapshot =
+                    PlaybackSessionSnapshot(
+                        queueIds = tracks.map { it.id },
+                        currentTrackId = tracks.first().id,
+                        positionMillis = 500L,
+                    )
+                if (reconcile) {
+                    controller.restoreSession(snapshot, tracks)
                 }
-            }
-            try {
-                engine.awaitHoldEntered()
-                engine.nextLoadFailure = failure
-                controller.release()
-                val terminal = controller.state.value
-                engine.clearEvents()
-                controller.release()
-                engine.releaseHold()
-                val result = operation.await()
-                assertEquals(PlaybackStatus.Stopped, terminal.status)
-                assertEquals(terminal to emptyList(),
-                    controller.state.value to engine.eventSnapshot())
-                val emitted = checkpoints.await()
-                assertEquals(if (reconcile) 1 else 0, emitted.size)
-                assertTrue(emitted.all { it is PlaybackCheckpoint.Immediate })
-                assertFailsWith<PlaybackSessionReleasedException> {
-                    result.getOrThrow()
+                engine.blockNextLoad(hold)
+                val checkpoints =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        buildList { controller.checkpoints.collect { add(it) } }
+                    }
+                val operation =
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        runCatching {
+                            if (reconcile)
+                                controller.reconcileSession(tracks.drop(1))
+                            else controller.restoreSession(snapshot, tracks)
+                        }
+                    }
+                try {
+                    engine.awaitHoldEntered()
+                    engine.nextLoadFailure = failure
+                    controller.release()
+                    val terminal = controller.state.value
+                    engine.clearEvents()
+                    controller.release()
+                    engine.releaseHold()
+                    val result = operation.await()
+                    assertEquals(PlaybackStatus.Stopped, terminal.status)
+                    assertEquals(
+                        terminal to emptyList(),
+                        controller.state.value to engine.eventSnapshot())
+                    val emitted = checkpoints.await()
+                    assertEquals(if (reconcile) 1 else 0, emitted.size)
+                    assertTrue(
+                        emitted.all { it is PlaybackCheckpoint.Immediate })
+                    assertFailsWith<PlaybackSessionReleasedException> {
+                        result.getOrThrow()
+                    }
+                } finally {
+                    engine.releaseHold()
+                    controller.release()
                 }
-            } finally {
-                engine.releaseHold()
-                controller.release()
             }
         }
-    }
 
     /**
      * A failed restore publishes its empty paused fail-safe checkpoint so the

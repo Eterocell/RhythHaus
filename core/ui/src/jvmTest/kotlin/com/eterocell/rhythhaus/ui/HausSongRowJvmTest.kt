@@ -201,7 +201,8 @@ class HausSongRowJvmTest {
     @Test
     fun rowGrowsToKeepLongTitleReadableAt200PercentTextScale() =
         runComposeUiTest {
-            val title = "A long title that needs multiple lines to remain readable"
+            val title =
+                "A long title that needs multiple lines to remain readable"
             setContent {
                 val density = LocalDensity.current
                 CompositionLocalProvider(
@@ -230,19 +231,23 @@ class HausSongRowJvmTest {
 
             val titleNode = onNodeWithText(title, useUnmergedTree = true)
             val layouts = mutableListOf<TextLayoutResult>()
-            titleNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
-                it(layouts)
-            }
+            titleNode.performSemanticsAction(
+                SemanticsActions.GetTextLayoutResult) {
+                    it(layouts)
+                }
             val layout = layouts.single()
             val titleBounds = titleNode.fetchSemanticsNode().boundsInRoot
             val rowBounds =
                 onNodeWithTag("haus-song-row").fetchSemanticsNode().boundsInRoot
 
             assertTrue(layout.lineCount > 1, "Scaled title must wrap")
-            assertFalse(layout.hasVisualOverflow, "Scaled title must not be clipped")
+            assertFalse(
+                layout.hasVisualOverflow, "Scaled title must not be clipped")
             assertTrue(
-                layout.getLineBottom(layout.lineCount - 1) <= titleBounds.height + 1f &&
-                    titleBounds.top >= rowBounds.top && titleBounds.bottom <= rowBounds.bottom,
+                layout.getLineBottom(layout.lineCount - 1) <=
+                    titleBounds.height + 1f &&
+                    titleBounds.top >= rowBounds.top &&
+                    titleBounds.bottom <= rowBounds.bottom,
                 "The entire wrapped title must fit inside the row",
             )
         }

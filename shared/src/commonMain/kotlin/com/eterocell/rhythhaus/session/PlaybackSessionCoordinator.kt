@@ -332,7 +332,8 @@ internal class PlaybackSessionCoordinator(
                 }
             command.reply.complete(result)
         } catch (_: PlaybackSessionReleasedException) {
-            command.reply.complete(PlaybackSessionReconcileResult.AbortedByRelease)
+            command.reply.complete(
+                PlaybackSessionReconcileResult.AbortedByRelease)
         } catch (cancelled: CancellationException) {
             command.reply.completeExceptionally(cancelled)
             throw cancelled

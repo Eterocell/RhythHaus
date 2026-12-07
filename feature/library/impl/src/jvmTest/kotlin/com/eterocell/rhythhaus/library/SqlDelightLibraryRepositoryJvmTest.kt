@@ -84,10 +84,11 @@ class SqlDelightLibraryRepositoryJvmTest {
                 val repository = opened.repository
                 val original = testSource().copy(handle = "/original")
                 val other =
-                    testSource(id = "source-2").copy(
-                        handle = "/other",
-                        platformKind = LibraryPlatformKind.AndroidSafTree,
-                    )
+                    testSource(id = "source-2")
+                        .copy(
+                            handle = "/other",
+                            platformKind = LibraryPlatformKind.AndroidSafTree,
+                        )
                 repository.upsertSource(original)
                 repository.upsertSource(other)
 
@@ -101,16 +102,19 @@ class SqlDelightLibraryRepositoryJvmTest {
                 )
                 assertEquals(
                     SourceRebindResult.HandleConflict,
-                    repository.rebindSource(original.id, original.copy(handle = other.handle)),
+                    repository.rebindSource(
+                        original.id, original.copy(handle = other.handle)),
                 )
-                assertEquals(setOf(original, other), repository.sources().toSet())
+                assertEquals(
+                    setOf(original, other), repository.sources().toSet())
 
                 val renamed = original.copy(displayName = "Renamed")
                 assertEquals(
                     SourceRebindResult.Rebound(renamed),
                     repository.rebindSource(original.id, renamed),
                 )
-                assertEquals(setOf(renamed, other), repository.sources().toSet())
+                assertEquals(
+                    setOf(renamed, other), repository.sources().toSet())
             }
         } finally {
             Files.deleteIfExists(databaseFile.toPath())
@@ -371,9 +375,11 @@ class SqlDelightLibraryRepositoryJvmTest {
     fun missingMediaStoreDetailsRetainNamesAndDistinguishDuplicateFilesAfterReopen() {
         val databaseFile =
             Files.createTempFile("rhythhaus-missing-media", ".db").toFile()
-        val source = testSource().copy(
-            platformKind = LibraryPlatformKind.AndroidMediaStoreAudio,
-        )
+        val source =
+            testSource()
+                .copy(
+                    platformKind = LibraryPlatformKind.AndroidMediaStoreAudio,
+                )
         val fileName = "Live | 音楽.mp3"
         val rowIds = listOf(7, 8)
         val expected = rowIds.map { "$fileName (mediastore:$it)" }.toSet()
@@ -390,22 +396,25 @@ class SqlDelightLibraryRepositoryJvmTest {
                                 artist = "Artist",
                             )
                             .copy(
-                                audioSource = AudioSource.Uri(
-                                    "content://media/external/audio/media/$rowId",
-                                ),
+                                audioSource =
+                                    AudioSource.Uri(
+                                        "content://media/external/audio/media/$rowId",
+                                    ),
                                 displayName = fileName,
                             ),
                     )
                 }
-                val session = LibraryScanner(
-                    open.repository,
-                    object : PlatformAudioScanner {
-                        override fun scan(source: LibrarySource) =
-                            emptySequence<PlatformScanEvent>()
-                    },
-                    now = { 100L },
-                    idFactory = { "$it-current" },
-                ).scan(source)
+                val session =
+                    LibraryScanner(
+                            open.repository,
+                            object : PlatformAudioScanner {
+                                override fun scan(source: LibrarySource) =
+                                    emptySequence<PlatformScanEvent>()
+                            },
+                            now = { 100L },
+                            idFactory = { "$it-current" },
+                        )
+                        .scan(source)
                 assertEquals(ScanStatus.Completed, session.status)
                 val summary = assertNotNull(session.changeSummary)
                 assertEquals(2, summary.missingCount)
@@ -417,9 +426,12 @@ class SqlDelightLibraryRepositoryJvmTest {
             }
 
             openRepository(databaseFile).use { reopened ->
-                val summary = assertNotNull(
-                    reopened.repository.latestCompletedScanSession()?.changeSummary,
-                )
+                val summary =
+                    assertNotNull(
+                        reopened.repository
+                            .latestCompletedScanSession()
+                            ?.changeSummary,
+                    )
                 assertEquals(2, summary.missingCount)
                 assertEquals(expected, summary.missingDetails.toSet())
             }

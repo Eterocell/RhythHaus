@@ -172,7 +172,8 @@ internal object PlaylistBackupCodec {
             if (playlist.name.isBlank())
                 throw PlaylistBackupEncodingException.InvalidData()
             validateString(playlist.name)
-            if (playlist.entries.size > PlaylistBackupLimits.MAX_ENTRIES_PER_PLAYLIST)
+            if (playlist.entries.size >
+                PlaylistBackupLimits.MAX_ENTRIES_PER_PLAYLIST)
                 throw PlaylistBackupEncodingException.LimitExceeded()
             totalEntries += playlist.entries.size
             if (totalEntries > PlaylistBackupLimits.MAX_TOTAL_ENTRIES)
@@ -181,7 +182,8 @@ internal object PlaylistBackupCodec {
                 validateString(entry.title)
                 validateString(entry.artist)
                 validateString(entry.album)
-                if (entry.durationSeconds !in 0..PlaylistBackupLimits.MAX_DURATION_SECONDS)
+                if (entry.durationSeconds !in
+                    0..PlaylistBackupLimits.MAX_DURATION_SECONDS)
                     throw PlaylistBackupEncodingException.InvalidData()
             }
         }

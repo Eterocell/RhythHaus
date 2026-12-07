@@ -123,7 +123,8 @@ internal fun exportPlaylistBackup(
                 PlaylistBackupPayload(exportedAtEpochMillis, playlists)),
         )
     } catch (_: PlaylistBackupEncodingException.InvalidData) {
-        PlaylistBackupExportResult.Failure(PlaylistBackupExportError.INVALID_DATA)
+        PlaylistBackupExportResult.Failure(
+            PlaylistBackupExportError.INVALID_DATA)
     } catch (_: PlaylistBackupEncodingException.LimitExceeded) {
         PlaylistBackupExportResult.Failure(
             PlaylistBackupExportError.LIMIT_EXCEEDED)

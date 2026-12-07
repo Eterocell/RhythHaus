@@ -1743,10 +1743,13 @@ class AndroidPlaybackMediaSessionTest {
             val executor = RecordingAndroidControllerExecutor()
             val fixture = ServicePlaybackFixture()
             val commands = mutableListOf<AndroidServiceEngineCommand>()
-            val engine = fixture.engine(executor = executor, sender = { command ->
-                commands += command
-                fixture.command(command)
-            })
+            val engine =
+                fixture.engine(
+                    executor = executor,
+                    sender = { command ->
+                        commands += command
+                        fixture.command(command)
+                    })
             engine.setPlaybackGain(0.27f)
             val load =
                 async(start = CoroutineStart.UNDISPATCHED) {
@@ -1765,7 +1768,8 @@ class AndroidPlaybackMediaSessionTest {
             engine.pause()
             executor.runAll()
             assertEquals(
-                listOf<AndroidServiceEngineCommand>(AndroidServiceEngineCommand.Release),
+                listOf<AndroidServiceEngineCommand>(
+                    AndroidServiceEngineCommand.Release),
                 commands,
             )
             assertEquals(1f, servicePlayer.volume)
@@ -1778,13 +1782,15 @@ class AndroidPlaybackMediaSessionTest {
         val fixture = ServicePlaybackFixture()
         var denyLoad = true
         val engine =
-            fixture.engine(sender = { command ->
-                if (denyLoad && command is AndroidServiceEngineCommand.LoadPaused) {
-                    fixture.router.dispatch(42, false, command)
-                } else {
-                    fixture.command(command)
-                }
-            })
+            fixture.engine(
+                sender = { command ->
+                    if (denyLoad &&
+                        command is AndroidServiceEngineCommand.LoadPaused) {
+                        fixture.router.dispatch(42, false, command)
+                    } else {
+                        fixture.command(command)
+                    }
+                })
         val listener = RecordingAndroidPlaybackListener()
         engine.listener = listener
         try {
@@ -1795,9 +1801,10 @@ class AndroidPlaybackMediaSessionTest {
             assertTrue(fixture.players.isEmpty())
 
             denyLoad = false
-            val replacement = async(start = CoroutineStart.UNDISPATCHED) {
-                engine.loadPaused(serviceTrack("Replacement"), 31L)
-            }
+            val replacement =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    engine.loadPaused(serviceTrack("Replacement"), 31L)
+                }
             fixture.players.single().ready(2_000L)
             assertEquals(
                 LoadedPlayback(31L, 2_000L),
@@ -1809,36 +1816,38 @@ class AndroidPlaybackMediaSessionTest {
     }
 
     @Test
-    fun deniedIncomingPreparationLeavesOutgoingVoicePlaying() =
-        runBlocking {
-            val fixture = ServicePlaybackFixture()
-            val engine =
-                fixture.engine(sender = { command ->
-                    if (command is AndroidServiceEngineCommand.PrepareIncoming) {
+    fun deniedIncomingPreparationLeavesOutgoingVoicePlaying() = runBlocking {
+        val fixture = ServicePlaybackFixture()
+        val engine =
+            fixture.engine(
+                sender = { command ->
+                    if (command
+                        is AndroidServiceEngineCommand.PrepareIncoming) {
                         fixture.router.dispatch(42, false, command)
                     } else {
                         fixture.command(command)
                     }
                 })
-            try {
-                val loaded = async(start = CoroutineStart.UNDISPATCHED) {
+        try {
+            val loaded =
+                async(start = CoroutineStart.UNDISPATCHED) {
                     engine.loadPaused(serviceTrack("Outgoing"), 40L)
                 }
-                val outgoing = fixture.players.single()
-                outgoing.ready(12_000L)
-                withTimeout(1_000) { loaded.await() }
-                engine.play(401L)
+            val outgoing = fixture.players.single()
+            outgoing.ready(12_000L)
+            withTimeout(1_000) { loaded.await() }
+            engine.play(401L)
 
-                assertFailsWith<PlaybackFailureException> {
-                    engine.prepareIncoming(serviceTrack("Denied"), 41L)
-                }
-                assertEquals(outgoing, fixture.players.single())
-                assertTrue(outgoing.playWhenReady)
-                assertFalse(outgoing.released)
-            } finally {
-                engine.release()
+            assertFailsWith<PlaybackFailureException> {
+                engine.prepareIncoming(serviceTrack("Denied"), 41L)
             }
+            assertEquals(outgoing, fixture.players.single())
+            assertTrue(outgoing.playWhenReady)
+            assertFalse(outgoing.released)
+        } finally {
+            engine.release()
         }
+    }
 
     @Test
     fun connectionFailureSettlesActiveLoadAndAllowsReplacement() = runBlocking {

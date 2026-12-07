@@ -477,11 +477,14 @@ public class NowPlayingContentSemanticsJvmTest {
                                 mountedRecoveryNowPlaying(
                                     track = displayTrack(),
                                     playbackState =
-                                        PlaybackState(status = PlaybackStatus.Error),
+                                        PlaybackState(
+                                            status = PlaybackStatus.Error),
                                     controller = controller,
                                 )
                             }
-                            onNode(hasTestTag(NowPlayingStatusTestTag) and hasText(expected))
+                            onNode(
+                                    hasTestTag(NowPlayingStatusTestTag) and
+                                        hasText(expected))
                                 .assertIsDisplayed()
                         } finally {
                             controller.release()

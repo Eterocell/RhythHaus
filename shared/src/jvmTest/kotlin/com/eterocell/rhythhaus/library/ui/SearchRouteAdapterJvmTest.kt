@@ -336,7 +336,8 @@ class SearchRouteAdapterJvmTest {
         try {
             openArtworkRouteHarness().use { harness ->
                 harness.seedTrack("independent", "Independent", null)
-                assertEquals("independent", harness.repository.tracks().single().id)
+                assertEquals(
+                    "independent", harness.repository.tracks().single().id)
             }
             assertSame(global.koin, GlobalContext.get())
         } finally {

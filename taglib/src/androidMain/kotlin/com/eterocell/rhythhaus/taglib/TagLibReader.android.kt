@@ -156,5 +156,7 @@ internal object NativeTagLibLibrary {
     }
 }
 
-internal fun androidTagLibLinkerDiagnostic(error: UnsatisfiedLinkError): String =
+internal fun androidTagLibLinkerDiagnostic(
+    error: UnsatisfiedLinkError
+): String =
     "Native TagLib Android binding is unavailable (${error.message ?: "unknown linker error"})"

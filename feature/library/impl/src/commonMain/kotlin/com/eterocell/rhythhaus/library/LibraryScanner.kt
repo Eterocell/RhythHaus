@@ -137,7 +137,8 @@ class LibraryScanner(
             } else {
                 val completedAt = now()
                 val isMediaStore =
-                    source.platformKind == LibraryPlatformKind.AndroidMediaStoreAudio
+                    source.platformKind ==
+                        LibraryPlatformKind.AndroidMediaStoreAudio
                 var missingCount = 0
                 val missingDetails = buildList {
                     for (track in previousTracks) {
@@ -145,7 +146,10 @@ class LibraryScanner(
                         if (key !in observedKeys) {
                             missingCount++
                             if (size < SUMMARY_DETAIL_LIMIT) {
-                                add(if (isMediaStore) "${track.displayName} ($key)" else key)
+                                add(
+                                    if (isMediaStore)
+                                        "${track.displayName} ($key)"
+                                    else key)
                             }
                         }
                     }

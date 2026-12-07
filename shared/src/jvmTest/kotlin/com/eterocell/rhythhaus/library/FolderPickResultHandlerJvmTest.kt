@@ -15,23 +15,30 @@ class FolderPickResultHandlerJvmTest {
         val recovery = mutableListOf<Pair<String, LibrarySource>>()
         lateinit var dispatch: (PlatformFolderPickResult) -> Unit
         setContent {
-            val handler = rememberFolderPickResultHandler(
-                onResult = { ordinary += it },
-                onRecoveryResult = { id, source -> recovery += id to source },
-            )
+            val handler =
+                rememberFolderPickResultHandler(
+                    onResult = { ordinary += it },
+                    onRecoveryResult = { id, source ->
+                        recovery += id to source
+                    },
+                )
             SideEffect { dispatch = handler }
         }
-        val ordinaryPicks = listOf(
-            PlatformFolderPickResult.Success(folder),
-            PlatformFolderPickResult.Success(folder, recoverySourceId = ""),
-            PlatformFolderPickResult.Success(folder, recoverySourceId = " \t"),
-            PlatformFolderPickResult.Cancelled,
-            PlatformFolderPickResult.Failure("Folder unavailable"),
-        )
+        val ordinaryPicks =
+            listOf(
+                PlatformFolderPickResult.Success(folder),
+                PlatformFolderPickResult.Success(folder, recoverySourceId = ""),
+                PlatformFolderPickResult.Success(
+                    folder, recoverySourceId = " \t"),
+                PlatformFolderPickResult.Cancelled,
+                PlatformFolderPickResult.Failure("Folder unavailable"),
+            )
 
         runOnIdle {
             ordinaryPicks.forEach(dispatch)
-            dispatch(PlatformFolderPickResult.Success(folder, recoverySourceId = "old-source"))
+            dispatch(
+                PlatformFolderPickResult.Success(
+                    folder, recoverySourceId = "old-source"))
 
             assertEquals(ordinaryPicks, ordinary)
             assertEquals(listOf("old-source" to folder), recovery)
@@ -46,12 +53,13 @@ class FolderPickResultHandlerJvmTest {
         lateinit var dispatch: (PlatformFolderPickResult) -> Unit
         setContent {
             val callbackVersion = version.value
-            val handler = rememberFolderPickResultHandler(
-                onResult = { ordinary += callbackVersion to it },
-                onRecoveryResult = { id, source ->
-                    recovery += Triple(callbackVersion, id, source)
-                },
-            )
+            val handler =
+                rememberFolderPickResultHandler(
+                    onResult = { ordinary += callbackVersion to it },
+                    onRecoveryResult = { id, source ->
+                        recovery += Triple(callbackVersion, id, source)
+                    },
+                )
             SideEffect { dispatch = handler }
         }
         val retained = runOnIdle { dispatch }
@@ -59,21 +67,25 @@ class FolderPickResultHandlerJvmTest {
 
         runOnIdle {
             retained(PlatformFolderPickResult.Cancelled)
-            retained(PlatformFolderPickResult.Success(folder, recoverySourceId = "old-source"))
+            retained(
+                PlatformFolderPickResult.Success(
+                    folder, recoverySourceId = "old-source"))
 
             assertEquals(
-                listOf<Pair<Int, PlatformFolderPickResult>>(2 to PlatformFolderPickResult.Cancelled),
+                listOf<Pair<Int, PlatformFolderPickResult>>(
+                    2 to PlatformFolderPickResult.Cancelled),
                 ordinary,
             )
             assertEquals(listOf(Triple(2, "old-source", folder)), recovery)
         }
     }
 
-    private val folder = LibrarySource(
-        id = "picked-source",
-        platformKind = LibraryPlatformKind.JvmFolder,
-        displayName = "Music",
-        handle = "/music",
-        createdAtEpochMillis = 0,
-    )
+    private val folder =
+        LibrarySource(
+            id = "picked-source",
+            platformKind = LibraryPlatformKind.JvmFolder,
+            displayName = "Music",
+            handle = "/music",
+            createdAtEpochMillis = 0,
+        )
 }
