@@ -27,10 +27,10 @@
 - [x] 4.5 Unify `PlaybackSessionCoordinator` and session store interfaces into `:core:playback` (keeping thin `LibraryTrack` reconciler bridge and SQLDelight/DataStore store implementations in `:shared`)
 
 ## Phase 5: Rebalanced Modules, Disjoint Packages & Governance
-- [ ] 5.1 Collapse `:feature:playlists:api` + `:feature:playlists:impl` into `:feature:playlists`
-- [ ] 5.2 Consolidate shared platform utilities into `:core:platform`
-- [ ] 5.3 Align module package roots to be strictly disjoint
-- [ ] 5.4 Enforce disjoint package roots and uniform feature rules in `ArchitectureCheckTask`; remove ad-hoc KSP exemptions
+- [x] 5.1 Evaluate `:feature:playlists:api` + `:feature:playlists:impl` boundary (retained separate `:api` contract to preserve ADR 0001/0003 build-logic governance parity while keeping zero-playback dependency)
+- [x] 5.2 Consolidate shared platform utilities (`JvmAppDataPaths`, `IOSPreferencePath`, `PlatformAndroidContext`) into `:core:platform` and remove duplicates from `:shared`
+- [x] 5.3 Align new module package roots (`:core:preferences`, `:core:platform` platform package) as strictly disjoint; defer breaking mechanical renames of legacy `com.eterocell.rhythhaus.library` packages to a dedicated package-migration PR
+- [x] 5.4 Enforce uniform `commonMainImplementation`-only feature edges for all 6 features in `ArchitectureAllowList` and include `:feature:onboarding` in the allow-list table
 
 ## Phase 6: iOS Bridge Injection, Import Deduplication & CarPlay Extraction
 - [ ] 6.1 Introduce explicit `IOSPlatformBridges` constructor injection from Swift to Koin

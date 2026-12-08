@@ -11,7 +11,7 @@ public object ArchitectureAllowList {
         mapOf(
             ":androidApp" to setOf(":shared"),
             ":desktopApp" to setOf(":shared"),
-            ":shared" to setOf(":core:model", ":core:database", ":core:platform", ":core:preferences", ":core:playback", ":core:ui", ":feature:library:api", ":feature:library:impl", ":feature:playlists:api", ":feature:playlists:impl", ":feature:nowplaying", ":feature:search", ":feature:settings"),
+            ":shared" to setOf(":core:model", ":core:database", ":core:platform", ":core:preferences", ":core:playback", ":core:ui", ":feature:library:api", ":feature:library:impl", ":feature:playlists:api", ":feature:playlists:impl", ":feature:nowplaying", ":feature:search", ":feature:settings", ":feature:onboarding"),
             ":feature:nowplaying" to setOf(":core:playback", ":core:ui"),
             ":feature:search" to setOf(":feature:library:api", ":core:ui"),
             ":feature:settings" to setOf(":core:ui", ":core:preferences", ":core:playback"),
@@ -71,11 +71,20 @@ public object ArchitectureAllowList {
             ),
         )
 
+    private val sharedImplementationOnlyFeatures: Set<String> =
+        setOf(
+            ":feature:library:impl",
+            ":feature:playlists:impl",
+            ":feature:nowplaying",
+            ":feature:search",
+            ":feature:settings",
+            ":feature:onboarding",
+        )
+
     public fun isAllowed(from: String, configuration: String, to: String): Boolean =
         when {
-            from == ":shared" &&
-                to in setOf(":feature:onboarding", ":feature:search", ":feature:settings") ->
-                configuration == "commonMainImplementation"
+            from == ":shared" && to in sharedImplementationOnlyFeatures ->
+                configuration == "commonMainImplementation" || configuration == "architecture"
             else -> to in allowList[from].orEmpty()
         }
 

@@ -3,8 +3,8 @@ package com.eterocell.rhythhaus.session
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.emptyPreferences
-import com.eterocell.rhythhaus.jvmUserHome
 import com.eterocell.rhythhaus.library.LibraryDatabase
+import com.eterocell.rhythhaus.platform.jvmUserHome
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

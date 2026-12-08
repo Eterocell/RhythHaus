@@ -1,6 +1,7 @@
 package com.eterocell.rhythhaus
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.eterocell.rhythhaus.platform.iosPreferenceFilePath
 import com.eterocell.rhythhaus.preferences.DataStoreGaplessPreferenceStore
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -13,7 +14,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import okio.FileSystem
-import okio.IOException
 import okio.Path
 import okio.Path.Companion.toPath
 import platform.Foundation.NSTemporaryDirectory
@@ -23,12 +23,16 @@ class IOSPreferencePathTest {
     @Test
     fun existingApplicationSupportPathRemainsStable() {
         withApplicationSupport { root ->
-            val first = iosPreferencePath("gapless.preferences_pb", root)
+            val first =
+                iosPreferenceFilePath("gapless.preferences_pb", root.toString())
+                    .toPath()
             assertEquals(root / "RhythHaus" / "gapless.preferences_pb", first)
             assertTrue(
                 FileSystem.SYSTEM.metadata(root / "RhythHaus").isDirectory)
             assertEquals(
-                first, iosPreferencePath("gapless.preferences_pb", root))
+                first,
+                iosPreferenceFilePath("gapless.preferences_pb", root.toString())
+                    .toPath())
         }
     }
 
@@ -44,15 +48,17 @@ class IOSPreferencePathTest {
                         PreferenceDataStoreFactory.createWithPath(
                             scope = CoroutineScope(Dispatchers.Default + job),
                             produceFile = {
-                                iosPreferencePath(
-                                    "gapless.preferences_pb", root)
+                                iosPreferenceFilePath(
+                                        "gapless.preferences_pb",
+                                        root.toString())
+                                    .toPath()
                             },
                         ),
                     )
                 try {
                     assertEquals(GaplessPlaybackMode.Off, store.readMode())
                     val failure =
-                        assertFailsWith<IOException> {
+                        assertFailsWith<IllegalStateException> {
                             store.setMode(GaplessPlaybackMode.On)
                         }
                     assertContains(failure.message.orEmpty(), folder.toString())
