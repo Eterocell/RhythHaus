@@ -20,11 +20,11 @@
 - [x] 3.5 Decompose `PlaylistScreens.kt`, `LibraryRows.kt`, `SqlDelightLibraryRepository.kt`, and `NowPlayingContent.kt`
 
 ## Phase 4: Modular `:core:playback` & Unified Session Ownership
-- [ ] 4.1 Extract `PlaybackModels.kt` and `PlatformPlaybackEngine.kt`
-- [ ] 4.2 Extract pure `PlaybackQueueEngine.kt` and `PlaybackGainCalculator.kt`
-- [ ] 4.3 Extract `PlaybackSleepTimer.kt`, `PlaybackTransitions.kt`, and `PlaybackCheckpointTransport.kt`
-- [ ] 4.4 Slim `PlaybackController.kt` while preserving all contracts and concurrency invariants
-- [ ] 4.5 Unify `PlaybackSessionCoordinator` and session stores out of `:shared`
+- [x] 4.1 Extract `PlaybackModels.kt` and `PlatformPlaybackEngine.kt`
+- [x] 4.2 Extract pure `PlaybackQueueEngine.kt` and `PlaybackGainCalculator.kt`
+- [x] 4.3 Extract `PlaybackSleepTimer.kt`, `PlaybackTransitions.kt`, and `PlaybackCheckpointTransport.kt`
+- [x] 4.4 Slim `PlaybackController.kt` while preserving all contracts and concurrency invariants
+- [x] 4.5 Unify `PlaybackSessionCoordinator` and session store interfaces into `:core:playback` (keeping thin `LibraryTrack` reconciler bridge and SQLDelight/DataStore store implementations in `:shared`)
 
 ## Phase 5: Rebalanced Modules, Disjoint Packages & Governance
 - [ ] 5.1 Collapse `:feature:playlists:api` + `:feature:playlists:impl` into `:feature:playlists`

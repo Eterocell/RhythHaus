@@ -9,7 +9,6 @@ import com.eterocell.rhythhaus.session.RevisionedPlaybackSessionSnapshot
 import com.eterocell.rhythhaus.session.SessionQueueEntry
 import kotlin.math.max
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -23,7 +22,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -31,414 +29,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Represents the current lifecycle state of a playback request. */
-public enum class PlaybackStatus {
-    /** No media is selected for playback. */
-    Idle,
-    /** The selected media is being prepared by the engine. */
-    Loading,
-    /** The engine is waiting for playable media data. */
-    Buffering,
-    /** Media is advancing at the current playback position. */
-    Playing,
-    /** Media is loaded but not advancing. */
-    Paused,
-    /** Playback was stopped and its position reset. */
-    Stopped,
-    /** The most recent engine operation failed. */
-    Error,
-}
-
-/** Selects how playback advances when a track completes. */
-public enum class RepeatMode {
-    /** Restarts the selected occurrence after it completes. */
-    RepeatOne,
-    /** Continues from the first occurrence after the queue ends. */
-    RepeatPlaylist,
-    /** Stops when the selected occurrence completes. */
-    StopAfterCurrent,
-    /** Continues through upcoming occurrences, then stops. */
-    StopAfterQueue,
-}
-
-/** Selects whether queue traversal preserves insertion order. */
-public enum class ShuffleMode {
-    /** Traverses occurrences in their queue order. */
-    Off,
-    /** Traverses occurrences using the generated shuffled order. */
-    On,
-}
-
-/** Classifies a playback failure so callers can offer recovery actions. */
-public enum class PlaybackFailureKind {
-    /** The underlying media file can no longer be located. */
-    MissingFile,
-    /** Access to the media file was lost after it was located. */
-    AccessLost,
-    /** The media format is not supported by the active engine. */
-    UnsupportedFormat,
-    /** The decoder failed while preparing or decoding the media. */
-    DecoderFailure,
-    /** The failure does not map to a specific recoverable category. */
-    Unknown,
-}
-
-/** Describes an error reported while loading or playing audio. */
-public data class PlaybackError(
-    /** User-visible summary of the playback failure. */
-    public val message: String,
-    /** Optional underlying failure detail. */
-    public val cause: String? = null,
-    /** Failure category that gates recovery actions. */
-    public val kind: PlaybackFailureKind = PlaybackFailureKind.Unknown,
-)
-
-/**
- * Thrown by engines to carry a structured [PlaybackError] to the controller.
- */
-public class PlaybackFailureException(
-    /** Structured failure transported across the engine boundary. */
-    public val error: PlaybackError,
-) : IllegalStateException(error.message)
-
-/** Result of a queue mutation. */
-public sealed interface QueueMutationResult {
-    /** Indicates that the mutation was applied. */
-    public data object Applied : QueueMutationResult
-
-    /** Indicates that the mutation was rejected. */
-    public data class Rejected(
-        /** Rejection reason. */
-        public val reason: QueueMutationRejection,
-    ) : QueueMutationResult
-}
-
-/** Explains why a requested queue mutation could not be applied. */
-public enum class QueueMutationRejection {
-    /** The selected occurrence cannot be moved or removed. */
-    CurrentOccurrence,
-    /** The requested occurrence is no longer in the upcoming queue. */
-    StaleOccurrence,
-    /** The requested destination is outside the upcoming queue. */
-    InvalidTargetIndex,
-    /** Session coordination has temporarily disabled mutations. */
-    CommandsDisabled,
-}
-
-/** Immutable state published by [PlaybackController]. */
-public data class PlaybackState(
-    /** Identifier of the selected queue occurrence, when any. */
-    public val currentOccurrenceId: String? = null,
-    /** Ordered queue including duplicate track occurrences. */
-    public val queue: List<QueueOccurrence> = emptyList(),
-    /** Lifecycle state reported by the platform engine. */
-    public val status: PlaybackStatus = PlaybackStatus.Idle,
-    /** Current playback position in milliseconds. */
-    public val positionMillis: Long = 0L,
-    /** Known media duration in milliseconds, when available. */
-    public val durationMillis: Long? = null,
-    /** Completion behavior selected for the active queue. */
-    public val repeatMode: RepeatMode = RepeatMode.StopAfterQueue,
-    /** Queue traversal behavior selected for the active queue. */
-    public val shuffleMode: ShuffleMode = ShuffleMode.Off,
-    /** Most recent playback error, cleared after a successful state change. */
-    public val error: PlaybackError? = null,
-    internal val checkpointRevision: Long = 0L,
-    /**
-     * Generation that produced the current [error], recorded atomically with
-     * its publication so queue-only recovery can bind engine cleanup to the
-     * exact failed load instead of a concurrently advanced active generation.
-     */
-    internal val errorGeneration: Long? = null,
-    /** Generation token owned by the current engine selection. */
-    internal val engineGeneration: Long = 0L,
-) {
-    /**
-     * Identity of the current engine selection; stable across progress updates.
-     */
-    public val selectionGeneration: Long
-        get() = engineGeneration
-
-    /** Selected queue occurrence, when its identifier resolves in [queue]. */
-    public val currentOccurrence: QueueOccurrence?
-        get() = queue.firstOrNull { it.id == currentOccurrenceId }
-
-    /** Track for [currentOccurrence], when one is selected. */
-    public val currentTrack: PlayableTrack?
-        get() = currentOccurrence?.track
-
-    /** Whether the selected state can accept a play request. */
-    public val canPlay: Boolean =
-        currentTrack != null &&
-            status != PlaybackStatus.Loading &&
-            status != PlaybackStatus.Buffering
-    /** Whether the engine has reported active playback. */
-    public val isPlaying: Boolean = status == PlaybackStatus.Playing
-    /** Normalized progress from zero to one when a duration is known. */
-    public val progressFraction: Float
-        get() {
-            val duration = durationMillis ?: return 0f
-            if (duration <= 0L) return 0f
-            return (positionMillis.coerceIn(0L, duration).toFloat() /
-                    duration.toFloat())
-                .coerceIn(0f, 1f)
-        }
-}
-
-/** Records an occurrence whose generation reached actual playback. */
-public data class PlaybackStarted(
-    /** Generation that owns the playing occurrence. */
-    public val generation: Long,
-    /** Queue occurrence that reached actual playback. */
-    public val occurrenceId: String,
-    /** Track assigned to [occurrenceId]. */
-    public val trackId: String,
-)
-
-private data class RevisionedShuffleOrder(
-    internal val revision: Long = 0L,
-    internal val sourceQueueIds: List<String> = emptyList(),
-    internal val shuffleMode: ShuffleMode = ShuffleMode.Off,
-    internal val occurrenceIds: List<String> = emptyList(),
-)
-
-private data class SelectionRequest(
-    val generation: Long,
-    val occurrenceId: String,
-    val playWhenLoaded: MutableStateFlow<Boolean>,
-    val job: Job,
-)
-
-private data class PlaybackStartedKey(
-    val generation: Long,
-    val occurrenceId: String,
-)
-
-/** Identifies one progress checkpoint within an active playback generation. */
-private data class ProgressCheckpointKey(
-    val generation: Long,
-    val currentOccurrenceId: String,
-    val secondBucket: Long,
-)
-
-private data class SleepTimerCompletionKey(
-    val token: Long,
-    val generation: Long,
-    val occurrenceId: String,
-    val playbackRunId: Long,
-)
-
-private data class ArmedSleepTimer(
-    val token: Long,
-    val mode: SleepTimerMode,
-    val deadlineMillis: Long? = null,
-    var remainingTracks: Int? = null,
-    val fadeEnabled: Boolean,
-    var lastPublishedRemainingMillis: Long? = null,
-    var consumedCompletionKey: SleepTimerCompletionKey? = null,
-)
-
-private data class TimerStopClaim(
-    val token: Long,
-    val generation: Long,
-)
-
-private data class PlaybackGainRequest(
-    val version: Long,
-    val generation: Long?,
-    val gain: Float,
-    val crossfadeToken: Long? = null,
-    val outgoingGain: Float? = null,
-)
-
-private data class CrossfadeAttemptKey(
-    val generation: Long,
-    val playbackRunId: Long,
-    val successorId: String,
-)
-
-private class CrossfadeTransition(
-    val outgoing: QueueOccurrence,
-    val outgoingGeneration: Long,
-    var outgoingRunId: Long,
-    val incoming: QueueOccurrence,
-    val incomingGeneration: Long,
-    val outgoingDurationMillis: Long,
-    var outgoingPositionMillis: Long,
-    var outgoingPositionUpdatedAtMillis: Long,
-) {
-    var incomingDurationMillis: Long? = null
-    var incomingRunId: Long = 0L
-    var incomingPositionMillis: Long = 0L
-    var incomingPositionUpdatedAtMillis: Long = 0L
-    var outgoingAdvancing: Boolean = true
-    var incomingAdvancing: Boolean = false
-    var prepared: Boolean = false
-    var started: Boolean = false
-    var promoted: Boolean = false
-    var outgoingCompleted: Boolean = false
-    var outgoingCompletionTimerToken: Long? = null
-    var windowMillis: Long = 0L
-    var preparationJob: Job? = null
-    var tickJob: Job? = null
-}
-
-private class GaplessTransition(
-    val outgoing: QueueOccurrence,
-    val outgoingGeneration: Long,
-    val outgoingRunId: Long,
-    val incoming: QueueOccurrence,
-    val incomingGeneration: Long,
-) {
-    var incomingDurationMillis: Long? = null
-    var preparationError: PlaybackError? = null
-    var prepared: Boolean = false
-    var preparationJob: Job? = null
-    var started: Boolean = false
-    var promoted: Boolean = false
-    var incomingRunId: Long = 0L
-    var outgoingCompleted: Boolean = false
-}
-
-private const val gaplessLeadWindowMillis: Long = 2_000L
-
-private data class TimerStopRequest(
-    val token: Long,
-    val generation: Long,
-    val positionAtTrackEnd: Boolean,
-)
-
-private data class TimedTimerWakeup(
-    val delayMillis: Long,
-    val gainRequest: PlaybackGainRequest?,
-    val stopRequest: TimerStopRequest?,
-)
-
-/**
- * Blocking mutual-exclusion lock for the selection-request ownership
- * transaction. Common controller code runs request replacement, generation
- * allocation, state claims and callback/settlement mutation inside [withLock];
- * each platform supplies a real blocking mutex (JVM monitor, Foundation
- * [platform.Foundation.NSLock]) because the common stdlib offers no portable
- * `synchronized` on every target.
- */
-internal expect class OwnershipLock() {
-    fun <T> withLock(block: () -> T): T
-}
-
-/**
- * Receives lifecycle and transport callbacks from a platform playback engine.
- */
-public interface PlaybackEngineListener {
-    /** Reports a lifecycle [status] for the specified load [generation]. */
-    public fun onPlaybackStatus(generation: Long, status: PlaybackStatus)
-
-    /**
-     * Reports position and optional duration for the specified load
-     * [generation].
-     */
-    public fun onPlaybackProgress(
-        generation: Long,
-        positionMillis: Long,
-        durationMillis: Long?
-    )
-
-    /** Reports natural completion of the media and playback run. */
-    public fun onPlaybackCompleted(generation: Long, playbackRunId: Long)
-
-    /** Reports a playback [error] associated with [generation]. */
-    public fun onPlaybackError(generation: Long, error: PlaybackError)
-
-    /** Requests navigation to the next occurrence for [generation]. */
-    public fun onSkipToNext(generation: Long)
-
-    /** Requests navigation to the previous occurrence for [generation]. */
-    public fun onSkipToPrevious(generation: Long)
-
-    /**
-     * Requests a controller-owned playback run for an external Play command.
-     */
-    public fun onPlayRequested(generation: Long)
-
-    /** Requests controller-owned Pause for an external transport. */
-    public fun onPauseRequested(generation: Long)
-
-    /** Requests controller-owned Stop for an external transport. */
-    public fun onStopRequested(generation: Long)
-
-    /** Requests controller-owned seeking for an external transport. */
-    public fun onSeekRequested(generation: Long, positionMillis: Long)
-}
-
-/** Captures the generation and duration produced by a paused load. */
-public data class LoadedPlayback(
-    /** Generation that owns the loaded media. */
-    public val generation: Long,
-    /** Duration reported by the engine, when known. */
-    public val durationMillis: Long?,
-)
-
-/** Platform-specific engine controlled by [PlaybackController]. */
-public interface PlatformPlaybackEngine {
-    /** Listener that receives engine lifecycle and transport callbacks. */
-    public var listener: PlaybackEngineListener?
-
-    /**
-     * Loads [track] without starting it and associates it with [generation].
-     */
-    public suspend fun loadPaused(
-        track: PlayableTrack,
-        generation: Long
-    ): LoadedPlayback
-
-    /** Clears media and invalidates callbacks from [generation]. */
-    public fun clear(generation: Long)
-
-    /** Enables or disables user-initiated transport controls. */
-    public fun setUserTransportEnabled(enabled: Boolean)
-
-    /**
-     * Applies app playback gain without changing device or system volume.
-     *
-     * Implementations MUST reject a non-finite value or a value outside the
-     * inclusive range from `0f` through `1f`.
-     */
-    public fun setPlaybackGain(gain: Float)
-
-    /** Starts the currently loaded media for [playbackRunId]. */
-    public fun play(playbackRunId: Long)
-
-    /**
-     * Refreshes an existing media label without changing its audio or position.
-     */
-    public fun refreshLoadedMetadata(
-        track: PlayableTrack,
-        generation: Long
-    ): Boolean = false
-
-    /** Pauses the currently loaded media. */
-    public fun pause()
-
-    /** Stops the currently loaded media. */
-    public fun stop()
-
-    /** Moves the current media position to [positionMillis]. */
-    public fun seekTo(positionMillis: Long)
-
-    /** Releases engine resources and stops future callbacks. */
-    public fun release()
-}
-
-internal expect val playbackEngineDispatcher: CoroutineDispatcher
-internal expect val artworkIoDispatcher: CoroutineDispatcher
-
 /** Coordinates queue state with one explicitly supplied playback engine. */
 public class PlaybackController
 internal constructor(
-    private val engine: PlatformPlaybackEngine,
+    internal val engine: PlatformPlaybackEngine,
     private val shuffleOrderFactory: (List<String>, String?) -> List<String>,
     private val artworkLoader: (String) -> ByteArray?,
-    private val sleepTimerRuntime: SleepTimerRuntime,
+    internal val sleepTimerRuntime: SleepTimerRuntime,
     private val artworkLoaderDispatcher: CoroutineDispatcher =
         artworkIoDispatcher,
 ) : PlaybackEngineListener, PlaybackSessionController {
@@ -446,7 +43,7 @@ internal constructor(
     public constructor(
         engine: PlatformPlaybackEngine,
         shuffleOrderFactory: (List<String>, String?) -> List<String> =
-            ::defaultShuffleOrder,
+            PlaybackQueueEngine::defaultShuffleOrder,
         artworkLoader: (String) -> ByteArray? = { null },
     ) : this(
         engine,
@@ -455,9 +52,9 @@ internal constructor(
         MonotonicSleepTimerRuntime,
     )
 
-    private val scope =
+    internal val scope =
         CoroutineScope(SupervisorJob() + playbackEngineDispatcher)
-    private val engineMutex = Mutex()
+    internal val engineMutex = Mutex()
     private val sessionOperationMutex = Mutex()
     // Serializes the selection-request ownership transaction: request-slot
     // installation, generation allocation, the state Loading claim, and the
@@ -466,12 +63,12 @@ internal constructor(
     // overwrite a winner. Leaf lock: never acquired while engineMutex or
     // sessionOperationMutex is held, and engine calls always happen outside
     // this critical section.
-    private val selectionGate = OwnershipLock()
+    internal val selectionGate = OwnershipLock()
     // These fields are mutated from the controller dispatcher, the session
     // coordinator actor, and platform engine callback threads. StateFlow
     // provides both atomic updates and cross-thread visibility; a plain field
     // would let a stale engine callback pass the active-generation guard.
-    private val selectionRequest = MutableStateFlow<SelectionRequest?>(null)
+    internal val selectionRequest = MutableStateFlow<SelectionRequest?>(null)
     private val activeGeneration = MutableStateFlow(0L)
     private val shuffledOrder = MutableStateFlow(RevisionedShuffleOrder())
     private val commandsEnabled = MutableStateFlow(true)
@@ -480,42 +77,42 @@ internal constructor(
         MutableStateFlow<ProgressCheckpointKey?>(null)
     private val occurrenceNamespace: String = uuid4()
     private val nextOccurrenceNumber = MutableStateFlow(0L)
-    private val _state = MutableStateFlow(PlaybackState())
+    internal val _state = MutableStateFlow(PlaybackState())
     /** Publishes immutable playback state to observers. */
     public val state: StateFlow<PlaybackState> = _state.asStateFlow()
-    private val _sleepTimerState = MutableStateFlow(SleepTimerState())
+    internal val _sleepTimerState = MutableStateFlow(SleepTimerState())
     /** Publishes the process-local authoritative sleep timer projection. */
     public val sleepTimerState: StateFlow<SleepTimerState> =
         _sleepTimerState.asStateFlow()
 
     // Timer ownership lives under selectionGate with generation claims. The
     // timer itself never holds that gate while invoking a platform engine.
-    private var nextSleepTimerToken: Long = 0L
-    private var activeSleepTimer: ArmedSleepTimer? = null
-    private var sleepTimerJob: Job? = null
-    private var timerStopClaim: TimerStopClaim? = null
-    private var replayGainMode: ReplayGainMode = ReplayGainMode.Off
-    private var sleepAttenuation: Float = 1f
-    private var desiredPlaybackGain: Float = 1f
-    private var desiredOutgoingCrossfadeGain: Float? = null
-    private var desiredCrossfadeToken: Long? = null
-    private var desiredPlaybackGainGeneration: Long? = null
-    private var playbackGainVersion: Long = 0L
-    private var playbackGainMayBeAttenuated: Boolean = false
-    private var released: Boolean = false
-    private var nextPlaybackRunId = 0L
-    private var activePlaybackRunId: Long? = null
-    private var activePlaybackRunGeneration: Long? = null
-    private val crossfadeEngine = engine as? CrossfadePlaybackEngine
-    private val crossfadeRuntime = CrossfadeRuntime(sleepTimerRuntime)
-    private var crossfadeDuration: CrossfadeDuration = CrossfadeDuration.Off
-    private var gaplessEnabled: Boolean = false
-    private var gaplessTransition: GaplessTransition? = null
-    private var nativeGaplessTransition: GaplessTransition? = null
+    internal var nextSleepTimerToken: Long = 0L
+    internal var activeSleepTimer: ArmedSleepTimer? = null
+    internal var sleepTimerJob: Job? = null
+    internal var timerStopClaim: TimerStopClaim? = null
+    internal var replayGainMode: ReplayGainMode = ReplayGainMode.Off
+    internal var sleepAttenuation: Float = 1f
+    internal var desiredPlaybackGain: Float = 1f
+    internal var desiredOutgoingCrossfadeGain: Float? = null
+    internal var desiredCrossfadeToken: Long? = null
+    internal var desiredPlaybackGainGeneration: Long? = null
+    internal var playbackGainVersion: Long = 0L
+    internal var playbackGainMayBeAttenuated: Boolean = false
+    internal var released: Boolean = false
+    internal var nextPlaybackRunId = 0L
+    internal var activePlaybackRunId: Long? = null
+    internal var activePlaybackRunGeneration: Long? = null
+    internal val crossfadeEngine = engine as? CrossfadePlaybackEngine
+    internal val crossfadeRuntime = CrossfadeRuntime(sleepTimerRuntime)
+    internal var crossfadeDuration: CrossfadeDuration = CrossfadeDuration.Off
+    internal var gaplessEnabled: Boolean = false
+    internal var gaplessTransition: GaplessTransition? = null
+    internal var nativeGaplessTransition: GaplessTransition? = null
     // Transaction fields are gate-owned; the native slot is engine-mutex-owned.
-    private var crossfadeTransition: CrossfadeTransition? = null
-    private var nativeCrossfadeTransition: CrossfadeTransition? = null
-    private var lastCrossfadeAttempt: CrossfadeAttemptKey? = null
+    internal var crossfadeTransition: CrossfadeTransition? = null
+    internal var nativeCrossfadeTransition: CrossfadeTransition? = null
+    internal var lastCrossfadeAttempt: CrossfadeAttemptKey? = null
     private var lastDeferredCompletionGeneration: Long? = null
     private var lastDeferredCompletionRunId: Long? = null
 
@@ -531,56 +128,11 @@ internal constructor(
     public val playbackStarted: Flow<PlaybackStarted> =
         playbackStartedChannel.receiveAsFlow()
 
-    // One process-owned persistence coordinator is the sole consumer. Unlimited
-    // buffering keeps
-    // synchronous controller methods and platform callbacks non-blocking
-    // without dropping order.
-    private val checkpointChannel =
-        Channel<CheckpointEnvelope>(Channel.UNLIMITED)
-    private val checkpointTransportMutex = Mutex()
-    private var checkpointCollectorActive = false
-    private var checkpointTransportFailure: Throwable? = null
-    // Newest progress position still waiting for the consumer. Progress can run
-    // far ahead of a slow or not-yet-started consumer, but each position is a
-    // complete, monotonic absolute sample that carries no queue snapshot, so
-    // only the newest pending one must survive. A queued [PositionSlot]
-    // envelope always precedes any later Fence or structural Immediate, so
-    // conflation never reorders a progress sample across a barrier.
-    private val pendingCheckpointPosition =
-        MutableStateFlow<PlaybackCheckpoint.Position?>(null)
+    private val checkpointTransport = PlaybackCheckpointTransport()
+
     /** Emits ordered persistence checkpoints to the session owner. */
-    public override val checkpoints: Flow<PlaybackCheckpoint> = flow {
-        checkpointTransportMutex.withLock {
-            check(!checkpointCollectorActive)
-            checkpointTransportFailure?.let { throw it }
-            checkpointCollectorActive = true
-        }
-        try {
-            for (envelope in checkpointChannel) {
-                when (envelope) {
-                    is CheckpointEnvelope.Checkpoint -> emit(envelope.value)
-                    is CheckpointEnvelope.Fence -> envelope.reply.complete(Unit)
-                    CheckpointEnvelope.PositionSlot ->
-                        drainPendingCheckpointPosition()?.let { emit(it) }
-                }
-            }
-        } finally {
-            val failure =
-                CancellationException("Playback checkpoint collector stopped")
-            checkpointTransportMutex.withLock {
-                checkpointCollectorActive = false
-                checkpointTransportFailure = failure
-                checkpointChannel.close(failure)
-                pendingCheckpointPosition.value = null
-                while (true) {
-                    val queued =
-                        checkpointChannel.tryReceive().getOrNull() ?: break
-                    if (queued is CheckpointEnvelope.Fence)
-                        queued.reply.completeExceptionally(failure)
-                }
-            }
-        }
-    }
+    public override val checkpoints: Flow<PlaybackCheckpoint> =
+        checkpointTransport.checkpoints
 
     init {
         engine.listener = this
@@ -694,508 +246,7 @@ internal constructor(
         }
     }
 
-    private fun gaplessPolicyEligibleLocked(state: PlaybackState): Boolean =
-        !released &&
-            gaplessEnabled &&
-            crossfadeEngine != null &&
-            crossfadeDuration == CrossfadeDuration.Off &&
-            activeSleepTimer?.mode != SleepTimerMode.Timed &&
-            timerStopClaim == null &&
-            state.status == PlaybackStatus.Playing &&
-            state.repeatMode != RepeatMode.RepeatOne &&
-            state.repeatMode != RepeatMode.StopAfterCurrent
-
-    private fun ownsGaplessLocked(transition: GaplessTransition): Boolean {
-        if (gaplessTransition !== transition) return false
-        val state = _state.value
-        if (!gaplessPolicyEligibleLocked(state) ||
-            state.engineGeneration != transition.outgoingGeneration ||
-            state.currentOccurrenceId != transition.outgoing.id)
-            return false
-        return nextTrackFrom(
-                state,
-                wrap = state.repeatMode == RepeatMode.RepeatPlaylist,
-                currentId = transition.outgoing.id,
-            )
-            ?.id == transition.incoming.id
-    }
-
-    private fun cancelGaplessLocked() {
-        val transition = gaplessTransition ?: return
-        gaplessTransition = null
-        transition.preparationJob?.cancel()
-        launchNonFatalEngineAction {
-            val native = nativeGaplessTransition
-            if (native === transition) {
-                nativeGaplessTransition = null
-                if (!transition.promoted)
-                    crossfadeEngine?.cancelPreparedIncoming()
-            }
-        }
-    }
-
-    private fun considerGaplessLocked() {
-        val state = _state.value
-        if (state.status != PlaybackStatus.Playing) return
-        if (state.durationMillis == null) return
-        val remaining = state.durationMillis - state.positionMillis
-        if (remaining > gaplessLeadWindowMillis || remaining <= 0L) return
-        if (crossfadeDuration != CrossfadeDuration.Off) return
-        val active = gaplessTransition
-        if (active != null) {
-            if (!ownsGaplessLocked(active)) cancelGaplessLocked()
-            return
-        }
-        if (!gaplessPolicyEligibleLocked(state)) return
-        val current = state.currentOccurrence ?: return
-        val successor =
-            nextTrackFrom(
-                state,
-                wrap = state.repeatMode == RepeatMode.RepeatPlaylist,
-            ) ?: return
-        if (successor.id == current.id) return
-        val run =
-            activePlaybackRunId?.takeIf {
-                activePlaybackRunGeneration == state.engineGeneration
-            } ?: return
-        val transition =
-            GaplessTransition(
-                current,
-                state.engineGeneration,
-                run,
-                successor,
-                nextGeneration())
-        gaplessTransition = transition
-        transition.preparationJob =
-            scope
-                .launch(start = CoroutineStart.LAZY) {
-                    prepareGapless(transition)
-                }
-                .also { it.start() }
-    }
-
-    private suspend fun prepareGapless(transition: GaplessTransition) {
-        val capable = crossfadeEngine ?: return
-        try {
-            engineMutex.withLock {
-                if (!selectionGate.withLock { ownsGaplessLocked(transition) })
-                    return@withLock
-                nativeGaplessTransition = transition
-                val loaded =
-                    capable.prepareIncoming(
-                        transition.incoming.track.withLazyArtwork(),
-                        transition.incomingGeneration,
-                    )
-                check(loaded.generation == transition.incomingGeneration)
-                selectionGate.withLock {
-                    if (ownsGaplessLocked(transition)) {
-                        val duration =
-                            loaded.durationMillis
-                                ?: transition.incoming.track.durationMillis
-                        if (duration == null) cancelGaplessLocked()
-                        else {
-                            transition.incomingDurationMillis = duration
-                            transition.prepared = true
-                        }
-                    }
-                }
-            }
-        } catch (failure: Throwable) {
-            if (failure is CancellationException) throw failure
-            selectionGate.withLock {
-                if (ownsGaplessLocked(transition)) {
-                    transition.preparationError =
-                        (failure as? PlaybackFailureException)?.error
-                            ?: PlaybackError(
-                                "Playback failed",
-                                failure.message ?: failure::class.simpleName)
-                    transition.prepared = false
-                }
-            }
-        }
-    }
-
-    private fun crossfadePolicyEligibleLocked(state: PlaybackState): Boolean =
-        !released &&
-            crossfadeEngine != null &&
-            crossfadeDuration != CrossfadeDuration.Off &&
-            activeSleepTimer == null &&
-            timerStopClaim == null &&
-            state.repeatMode != RepeatMode.RepeatOne &&
-            state.repeatMode != RepeatMode.StopAfterCurrent &&
-            state.queue.size > 1
-
-    private fun ownsCrossfadeLocked(transition: CrossfadeTransition): Boolean {
-        if (crossfadeTransition !== transition) return false
-        val state = _state.value
-        if (!crossfadePolicyEligibleLocked(state)) return false
-        val expectedGeneration =
-            if (transition.promoted) transition.incomingGeneration
-            else transition.outgoingGeneration
-        val expectedOccurrence =
-            if (transition.promoted) transition.incoming.id
-            else transition.outgoing.id
-        if (!ownsSelection(state, expectedGeneration, expectedOccurrence))
-            return false
-        val outgoing =
-            state.queue.firstOrNull { it.id == transition.outgoing.id }
-                ?: return false
-        val incoming =
-            state.queue.firstOrNull { it.id == transition.incoming.id }
-                ?: return false
-        if (outgoing.track.source != transition.outgoing.track.source ||
-            incoming.track.source != transition.incoming.track.source)
-            return false
-        return nextTrackFrom(
-                state,
-                wrap = state.repeatMode == RepeatMode.RepeatPlaylist,
-                currentId = transition.outgoing.id,
-            )
-            ?.id == incoming.id
-    }
-
-    private fun cancelCrossfadeLocked(
-        settleDeferredCompletion: Boolean = true
-    ) {
-        val transition = crossfadeTransition ?: return
-        crossfadeTransition = null
-        transition.preparationJob?.cancel()
-        transition.tickJob?.cancel()
-        desiredCrossfadeToken = null
-        desiredOutgoingCrossfadeGain = null
-        playbackGainVersion++
-        // Cleanup is bound to the native transaction slot, not today's engine
-        // generation. A queued cleanup can therefore never retire a winner.
-        launchNonFatalEngineAction {
-            cleanupCrossfadeWhileEngineLocked()
-            if (settleDeferredCompletion &&
-                !transition.promoted &&
-                transition.outgoingCompleted) {
-                settlePlaybackCompletion(
-                    transition.outgoingGeneration,
-                    transition.outgoingRunId,
-                    transition.outgoingCompletionTimerToken,
-                    deferredOutgoingOccurrenceId = transition.outgoing.id,
-                )
-            }
-        }
-    }
-
-    private fun cancelCrossfade() {
-        selectionGate.withLock {
-            // Explicit transport supersedes natural traversal; it must not
-            // replay a completion after seek, restart, or manual selection.
-            cancelCrossfadeLocked(settleDeferredCompletion = false)
-        }
-    }
-
-    private fun revalidateCrossfadeLocked() {
-        val transition = crossfadeTransition ?: return
-        if (!ownsCrossfadeLocked(transition)) cancelCrossfadeLocked()
-    }
-
-    private fun considerCrossfadeLocked() {
-        revalidateCrossfadeLocked()
-        val state = _state.value
-        val active = crossfadeTransition
-        if (active != null) {
-            if (state.status == PlaybackStatus.Playing &&
-                (active.prepared || active.promoted)) {
-                // Progress can jump straight to the start boundary while the
-                // monotonic wakeup is pending (including deterministic tests).
-                if (!active.started) {
-                    active.tickJob?.cancel()
-                    active.tickJob = null
-                }
-                startCrossfadeTicksLocked(active)
-            } else if (state.status != PlaybackStatus.Playing) {
-                active.tickJob?.cancel()
-                active.tickJob = null
-            }
-            return
-        }
-        if (!crossfadePolicyEligibleLocked(state) ||
-            state.status != PlaybackStatus.Playing)
-            return
-        val current = state.currentOccurrence ?: return
-        val duration = state.durationMillis?.takeIf { it > 0L } ?: return
-        val remaining = duration - state.positionMillis
-        if (remaining < 250L || remaining > crossfadeDuration.millis + 2_000L)
-            return
-        val successor =
-            nextTrackFrom(
-                state, wrap = state.repeatMode == RepeatMode.RepeatPlaylist)
-                ?: return
-        if (successor.id == current.id) return
-        val incomingDuration = successor.track.durationMillis ?: return
-        if (effectiveCrossfadeWindowMillis(
-            crossfadeDuration.millis, duration, incomingDuration, remaining) ==
-            null)
-            return
-        val run =
-            activePlaybackRunId?.takeIf {
-                activePlaybackRunGeneration == state.engineGeneration
-            } ?: return
-        val key = CrossfadeAttemptKey(state.engineGeneration, run, successor.id)
-        if (lastCrossfadeAttempt == key) return
-        lastCrossfadeAttempt = key
-        val transition =
-            CrossfadeTransition(
-                current,
-                state.engineGeneration,
-                run,
-                successor,
-                nextGeneration(),
-                duration,
-                state.positionMillis,
-                crossfadeRuntime.nowMillis(),
-            )
-        crossfadeTransition = transition
-        transition.preparationJob =
-            scope
-                .launch(start = CoroutineStart.LAZY) {
-                    prepareCrossfade(transition)
-                }
-                .also { it.start() }
-    }
-
-    private fun cleanupCrossfadeWhileEngineLocked() {
-        val native = nativeCrossfadeTransition ?: return
-        val retained = selectionGate.withLock {
-            !released && ownsCrossfadeLocked(native)
-        }
-        if (retained) return
-        nativeCrossfadeTransition = null
-        val isReleased = selectionGate.withLock { released }
-        if (isReleased) return // release already disposed both native voices.
-        if (native.promoted) crossfadeEngine?.finishCrossfade()
-        else crossfadeEngine?.cancelPreparedIncoming()
-        val generation =
-            if (native.promoted) native.incomingGeneration
-            else native.outgoingGeneration
-        val gain = selectionGate.withLock {
-            recomputeDesiredPlaybackGainLocked(generation, force = true)
-        }
-        gain?.let(::applyPlaybackGainWhileEngineLocked)
-    }
-
-    private suspend fun prepareCrossfade(transition: CrossfadeTransition) {
-        val capable = crossfadeEngine ?: return
-        try {
-            engineMutex.withLock {
-                cleanupCrossfadeWhileEngineLocked()
-                if (!selectionGate.withLock { ownsCrossfadeLocked(transition) })
-                    return@withLock
-                nativeCrossfadeTransition = transition
-                try {
-                    val loaded =
-                        capable.prepareIncoming(
-                            transition.incoming.track.withLazyArtwork(),
-                            transition.incomingGeneration,
-                        )
-                    check(loaded.generation == transition.incomingGeneration)
-                    val ready = selectionGate.withLock {
-                        if (!ownsCrossfadeLocked(transition))
-                            return@withLock false
-                        transition.incomingDurationMillis =
-                            loaded.durationMillis
-                                ?: transition.incoming.track.durationMillis
-                        transition.prepared = true
-                        if (crossfadeWindowLocked(transition) == null) {
-                            cancelCrossfadeLocked()
-                            return@withLock false
-                        }
-                        true
-                    }
-                    if (ready) {
-                        startPreparedCrossfadeWhileEngineLocked(transition)
-                        selectionGate.withLock {
-                            if (ownsCrossfadeLocked(transition) &&
-                                _state.value.status == PlaybackStatus.Playing)
-                                startCrossfadeTicksLocked(transition)
-                        }
-                    }
-                } finally {
-                    // Includes non-cancellable late preparation and cancelled
-                    // cooperative preparation, before another load gets the
-                    // mutex.
-                    cleanupCrossfadeWhileEngineLocked()
-                }
-            }
-        } catch (failure: Throwable) {
-            if (failure is CancellationException) {
-                selectionGate.withLock {
-                    if (crossfadeTransition === transition)
-                        cancelCrossfadeLocked()
-                }
-                throw failure
-            }
-            playbackLog.e { failure.stackTraceToString() }
-            onPlaybackError(
-                transition.incomingGeneration,
-                (failure as? PlaybackFailureException)?.error
-                    ?: PlaybackError("Playback failed", failure.message),
-            )
-            launchNonFatalEngineAction { cleanupCrossfadeWhileEngineLocked() }
-        }
-    }
-
-    private fun outgoingRemainingLocked(transition: CrossfadeTransition): Long {
-        val elapsed =
-            if (transition.outgoingAdvancing)
-                (crossfadeRuntime.nowMillis() -
-                        transition.outgoingPositionUpdatedAtMillis)
-                    .coerceAtLeast(0L)
-            else 0L
-        return transition.outgoingDurationMillis -
-            transition.outgoingPositionMillis -
-            elapsed
-    }
-
-    private fun crossfadeWindowLocked(transition: CrossfadeTransition): Long? {
-        val incomingDuration = transition.incomingDurationMillis ?: return null
-        return effectiveCrossfadeWindowMillis(
-            crossfadeDuration.millis,
-            transition.outgoingDurationMillis,
-            incomingDuration,
-            outgoingRemainingLocked(transition),
-        )
-    }
-
-    private fun incomingPositionLocked(transition: CrossfadeTransition): Long {
-        val elapsed =
-            if (transition.incomingAdvancing)
-                (crossfadeRuntime.nowMillis() -
-                        transition.incomingPositionUpdatedAtMillis)
-                    .coerceAtLeast(0L)
-            else 0L
-        return transition.incomingPositionMillis + elapsed
-    }
-
-    private fun startPreparedCrossfadeWhileEngineLocked(
-        transition: CrossfadeTransition
-    ) {
-        val admitted = selectionGate.withLock {
-            if (!ownsCrossfadeLocked(transition) ||
-                !transition.prepared ||
-                transition.started ||
-                _state.value.status != PlaybackStatus.Playing)
-                return@withLock false
-            val incomingDuration =
-                transition.incomingDurationMillis ?: return@withLock false
-            val fullWindow =
-                effectiveCrossfadeWindowMillis(
-                    crossfadeDuration.millis,
-                    transition.outgoingDurationMillis,
-                    incomingDuration,
-                    transition.outgoingDurationMillis,
-                ) ?: return@withLock false
-            val remaining = outgoingRemainingLocked(transition)
-            if (remaining > fullWindow) return@withLock false
-            val window = crossfadeWindowLocked(transition)
-            if (window == null) {
-                cancelCrossfadeLocked()
-                return@withLock false
-            }
-            transition.windowMillis = window
-            transition.incomingRunId = ++nextPlaybackRunId
-            transition.started = true
-            true
-        }
-        if (!admitted) return
-        val outgoingGain = selectionGate.withLock {
-            replayGainFactor(
-                _state.value.queue
-                    .firstOrNull { it.id == transition.outgoing.id }
-                    ?.track,
-                replayGainMode,
-            )
-        }
-        // Both values are written before native play, even when normalization
-        // is Off; a staged voice must never start at unity.
-        crossfadeEngine?.setCrossfadeGains(outgoingGain, 0f)
-        crossfadeEngine?.startIncoming(
-            transition.incomingRunId,
-            transition.incomingGeneration,
-        )
-    }
-
-    private fun startCrossfadeTicksLocked(transition: CrossfadeTransition) {
-        if (transition.tickJob?.isActive == true) return
-        transition.tickJob =
-            scope
-                .launch(start = CoroutineStart.LAZY) {
-                    runCrossfadeTicks(transition)
-                }
-                .also { it.start() }
-    }
-
-    private suspend fun runCrossfadeTicks(transition: CrossfadeTransition) {
-        try {
-            while (true) {
-                engineMutex.withLock {
-                    cleanupCrossfadeWhileEngineLocked()
-                    val active = selectionGate.withLock {
-                        ownsCrossfadeLocked(transition) &&
-                            _state.value.status == PlaybackStatus.Playing
-                    }
-                    if (!active) return
-                    startPreparedCrossfadeWhileEngineLocked(transition)
-                    val gain = selectionGate.withLock {
-                        if (!ownsCrossfadeLocked(transition) ||
-                            !transition.promoted)
-                            return@withLock null
-                        if (incomingPositionLocked(transition) >=
-                            transition.windowMillis) {
-                            cancelCrossfadeLocked()
-                            null
-                        } else
-                            recomputeDesiredPlaybackGainLocked(
-                                transition.incomingGeneration)
-                    }
-                    cleanupCrossfadeWhileEngineLocked()
-                    gain?.let(::applyPlaybackGainWhileEngineLocked)
-                }
-                crossfadeRuntime.delay(50L)
-            }
-        } catch (failure: Throwable) {
-            if (failure is CancellationException) throw failure
-            onPlaybackError(
-                transition.incomingGeneration,
-                (failure as? PlaybackFailureException)?.error
-                    ?: PlaybackError("Playback failed", failure.message),
-            )
-            launchNonFatalEngineAction { cleanupCrossfadeWhileEngineLocked() }
-            playbackLog.e { failure.stackTraceToString() }
-        }
-    }
-
-    private fun nextSleepTimerTokenLocked(): Long = ++nextSleepTimerToken
-
-    private fun saturatedDeadline(now: Long, duration: Long): Long =
-        if (Long.MAX_VALUE - now < duration) Long.MAX_VALUE else now + duration
-
-    private fun ArmedSleepTimer.toState(
-        remaining: Long? = null
-    ): SleepTimerState =
-        SleepTimerState(
-            mode = mode,
-            remainingMillis = remaining,
-            remainingTracks = remainingTracks,
-            fadeEnabled = fadeEnabled,
-        )
-
-    private fun setSleepAttenuationLocked(
-        gain: Float,
-        generation: Long,
-        force: Boolean = false,
-    ): PlaybackGainRequest? {
-        if (released || _state.value.engineGeneration != generation) return null
-        sleepAttenuation = gain
-        return recomputeDesiredPlaybackGainLocked(generation, force)
-    }
-
-    private fun recomputeDesiredPlaybackGainLocked(
+    internal fun recomputeDesiredPlaybackGainLocked(
         generation: Long,
         force: Boolean = false,
     ): PlaybackGainRequest? {
@@ -1204,33 +255,38 @@ internal constructor(
         val transition = crossfadeTransition?.takeIf {
             it.started && ownsCrossfadeLocked(it)
         }
-        var outgoingGain: Float? = null
-        val gain =
+        val crossfadeFraction =
             if (transition == null) {
-                replayGainFactor(state.currentTrack, replayGainMode) *
-                    sleepAttenuation
+                null
+            } else if (transition.promoted) {
+                (incomingPositionLocked(transition).toDouble() /
+                        transition.windowMillis)
+                    .toFloat()
+                    .coerceIn(0f, 1f)
             } else {
-                val fraction =
-                    if (transition.promoted)
-                        (incomingPositionLocked(transition).toDouble() /
-                                transition.windowMillis)
-                            .toFloat()
-                            .coerceIn(0f, 1f)
-                    else 0f
-                outgoingGain =
-                    replayGainFactor(
-                        state.queue
-                            .firstOrNull { it.id == transition.outgoing.id }
-                            ?.track,
-                        replayGainMode,
-                    ) * (1f - fraction)
-                replayGainFactor(
-                    state.queue
-                        .firstOrNull { it.id == transition.incoming.id }
-                        ?.track,
-                    replayGainMode,
-                ) * fraction
+                0f
             }
+        val computedGain =
+            PlaybackGainCalculator.compute(
+                state = state,
+                replayGainMode = replayGainMode,
+                sleepAttenuation = sleepAttenuation,
+                outgoingTrack =
+                    transition?.let {
+                        state.queue
+                            .firstOrNull { occ -> occ.id == it.outgoing.id }
+                            ?.track
+                    },
+                incomingTrack =
+                    transition?.let {
+                        state.queue
+                            .firstOrNull { occ -> occ.id == it.incoming.id }
+                            ?.track
+                    },
+                crossfadeFraction = crossfadeFraction,
+            )
+        val gain = computedGain.primaryGain
+        val outgoingGain = computedGain.outgoingCrossfadeGain
         val crossfadeToken = transition?.incomingGeneration
         if (!force &&
             desiredPlaybackGain == gain &&
@@ -1254,7 +310,7 @@ internal constructor(
             version, generation, gain, crossfadeToken, outgoingGain)
     }
 
-    private fun applyPlaybackGainWhileEngineLocked(
+    internal fun applyPlaybackGainWhileEngineLocked(
         request: PlaybackGainRequest
     ) {
         val current = selectionGate.withLock {
@@ -1279,7 +335,7 @@ internal constructor(
         }
     }
 
-    private fun launchPlaybackGain(request: PlaybackGainRequest) {
+    internal fun launchPlaybackGain(request: PlaybackGainRequest) {
         launchEngineAction(
             request.generation ?: _state.value.engineGeneration) {
                 applyPlaybackGainWhileEngineLocked(request)
@@ -1313,7 +369,7 @@ internal constructor(
         request?.let(::applyPlaybackGainWhileEngineLocked)
     }
 
-    private fun beginPlaybackRun(generation: Long): Long? =
+    internal fun beginPlaybackRun(generation: Long): Long? =
         selectionGate.withLock {
             if (_state.value.engineGeneration != generation ||
                 _state.value.status == PlaybackStatus.Stopped &&
@@ -1342,253 +398,6 @@ internal constructor(
             if (activePlaybackRunGeneration == generation)
                 activePlaybackRunId = null
         }
-    }
-
-    private fun resetSleepAttenuationForStop(generation: Long) =
-        selectionGate.withLock {
-            resetSleepAttenuationForStopLocked(generation)
-        }
-
-    private fun resetSleepAttenuationForStopLocked(generation: Long) {
-        if (_state.value.engineGeneration != generation) return
-        sleepAttenuation = 1f
-        desiredPlaybackGain =
-            replayGainFactor(_state.value.currentTrack, replayGainMode)
-        desiredPlaybackGainGeneration = generation
-        // Invalidate queued fade writes, retaining policy for the next resume.
-        playbackGainVersion++
-    }
-
-    /** Called only after the native engine has stopped or cleared its media. */
-    private fun resetStoppedPlaybackGainWhileEngineLocked(
-        generation: Long,
-        force: Boolean = false,
-    ) {
-        val version =
-            selectionGate.withLock {
-                playbackGainVersion.takeIf {
-                    !released &&
-                        _state.value.engineGeneration == generation &&
-                        (force || playbackGainMayBeAttenuated)
-                }
-            } ?: return
-        engine.setPlaybackGain(1f)
-        selectionGate.withLock {
-            if (_state.value.engineGeneration == generation &&
-                playbackGainVersion == version)
-                playbackGainMayBeAttenuated = false
-        }
-    }
-
-    private fun cancelSleepTimerAndRestoreGain() {
-        val reset = selectionGate.withLock {
-            if (activeSleepTimer == null && sleepAttenuation == 1f)
-                return@withLock null
-            activeSleepTimer = null
-            sleepTimerJob?.cancel()
-            sleepTimerJob = null
-            _sleepTimerState.value = SleepTimerState()
-            setSleepAttenuationLocked(
-                1f, _state.value.engineGeneration, force = true)
-        }
-        reset?.let(::launchPlaybackGain)
-    }
-
-    private fun runTimerStop(request: TimerStopRequest) {
-        launchEngineAction(request.generation) {
-            finishClaimedTimerStopWhileEngineLocked(
-                request.generation, request.token)
-        }
-    }
-
-    private fun finishClaimedTimerStopWhileEngineLocked(
-        generation: Long,
-        token: Long? = null,
-    ) {
-        val claim =
-            selectionGate.withLock {
-                timerStopClaim?.takeIf {
-                    it.generation == generation &&
-                        (token == null || it.token == token) &&
-                        _state.value.engineGeneration == generation &&
-                        _state.value.status == PlaybackStatus.Stopped
-                }
-            } ?: return
-        try {
-            engine.stop()
-            resetStoppedPlaybackGainWhileEngineLocked(generation, force = true)
-        } finally {
-            // Clear the claim even when the native stop throws; otherwise
-            // beginPlaybackRun keeps rejecting every play attempt while
-            // status == Stopped, wedging playback with no recovery path.
-            selectionGate.withLock {
-                if (timerStopClaim == claim) {
-                    timerStopClaim = null
-                }
-            }
-        }
-    }
-
-    private fun cancelTimerForEmptyQueue(generation: Long) {
-        selectionGate.withLock {
-            val current = _state.value
-            if (current.engineGeneration != generation ||
-                current.queue.isNotEmpty())
-                return@withLock null
-            if (activeSleepTimer == null &&
-                desiredPlaybackGain == 1f &&
-                !playbackGainMayBeAttenuated)
-                return@withLock null
-            activeSleepTimer = null
-            sleepTimerJob?.cancel()
-            sleepTimerJob = null
-            timerStopClaim = null
-            _sleepTimerState.value = SleepTimerState()
-            sleepAttenuation = 1f
-            desiredPlaybackGain = 1f
-            desiredPlaybackGainGeneration = generation
-            playbackGainVersion++
-        }
-    }
-
-    private fun selectionSleepAttenuationLocked(): Float {
-        val remaining =
-            activeSleepTimer
-                ?.takeIf { it.mode == SleepTimerMode.Timed && it.fadeEnabled }
-                ?.deadlineMillis
-                ?.minus(sleepTimerRuntime.nowMillis())
-        return if (remaining != null &&
-            remaining in 1 until sleepTimerFadeWindowMillis)
-            remaining.toFloat() / sleepTimerFadeWindowMillis
-        else 1f
-    }
-
-    /**
-     * Claims the stop and its checkpoint before a delayed native load can
-     * autoplay.
-     */
-    private fun claimTimerStopLocked(
-        timer: ArmedSleepTimer,
-        state: PlaybackState,
-        atTrackEnd: Boolean,
-    ): TimerStopRequest {
-        activeSleepTimer = null
-        sleepTimerJob = null
-        _sleepTimerState.value = SleepTimerState()
-        selectionRequest.value?.playWhenLoaded?.value = false
-        val generation = state.engineGeneration
-        val stopped =
-            state.copy(
-                status = PlaybackStatus.Stopped,
-                positionMillis =
-                    if (atTrackEnd)
-                        state.durationMillis ?: max(0L, state.positionMillis)
-                    else 0L,
-                error = null,
-                checkpointRevision = reserveCheckpointRevision(),
-            )
-        _state.value = stopped
-        timerStopClaim = TimerStopClaim(timer.token, generation)
-        resetProgressCheckpointKey()
-        emitImmediateCheckpoint(
-            stopped.toSessionSnapshot(), stopped.checkpointRevision)
-        sleepAttenuation = 1f
-        desiredPlaybackGain =
-            replayGainFactor(stopped.currentTrack, replayGainMode)
-        desiredPlaybackGainGeneration = generation
-        playbackGainVersion++
-        return TimerStopRequest(timer.token, generation, atTrackEnd)
-    }
-
-    private suspend fun runTimedSleepTimer(token: Long) {
-        while (true) {
-            val wake =
-                selectionGate.withLock {
-                    val timer =
-                        activeSleepTimer?.takeIf {
-                            it.token == token && it.mode == SleepTimerMode.Timed
-                        } ?: return@withLock null
-                    val remaining =
-                        (checkNotNull(timer.deadlineMillis) -
-                                sleepTimerRuntime.nowMillis())
-                            .coerceAtLeast(0L)
-                    if (remaining == 0L) {
-                        TimedTimerWakeup(
-                            0L,
-                            null,
-                            claimTimerStopLocked(
-                                timer, _state.value, atTrackEnd = false))
-                    } else {
-                        if (timer.lastPublishedRemainingMillis != remaining) {
-                            timer.lastPublishedRemainingMillis = remaining
-                            _sleepTimerState.value = timer.toState(remaining)
-                        }
-                        val state = _state.value
-                        val targetGain =
-                            if (timer.fadeEnabled &&
-                                state.status == PlaybackStatus.Playing &&
-                                remaining < sleepTimerFadeWindowMillis)
-                                remaining.toFloat() / sleepTimerFadeWindowMillis
-                            else 1f
-                        val gain =
-                            setSleepAttenuationLocked(
-                                targetGain, state.engineGeneration)
-                        val interval =
-                            if (timer.fadeEnabled &&
-                                remaining <= sleepTimerFadeWindowMillis)
-                                sleepTimerFadeUpdateMillis
-                            else sleepTimerStateUpdateMillis
-                        TimedTimerWakeup(minOf(remaining, interval), gain, null)
-                    }
-                } ?: return
-            wake.gainRequest?.let(::launchPlaybackGain)
-            wake.stopRequest?.let {
-                runTimerStop(it)
-                return
-            }
-            sleepTimerRuntime.delay(wake.delayMillis)
-        }
-    }
-
-    private fun updateCompletionFadeLocked(
-        state: PlaybackState,
-        allowPausedSeek: Boolean = false,
-    ): PlaybackGainRequest? {
-        if (state.status == PlaybackStatus.Paused && !allowPausedSeek)
-            return null
-        val timer =
-            activeSleepTimer?.takeIf {
-                it.mode == SleepTimerMode.TrackCount &&
-                    it.remainingTracks == 1 &&
-                    it.fadeEnabled
-            } ?: return null
-        val duration = state.durationMillis ?: return null
-        val remaining = (duration - state.positionMillis).coerceAtLeast(0L)
-        val gain =
-            if ((state.status == PlaybackStatus.Playing ||
-                state.status == PlaybackStatus.Paused) &&
-                remaining < sleepTimerFadeWindowMillis)
-                remaining.toFloat() / sleepTimerFadeWindowMillis
-            else 1f
-        return setSleepAttenuationLocked(gain, state.engineGeneration)
-    }
-
-    private fun refreshCompletionFadeForProgress(generation: Long) {
-        val request = selectionGate.withLock {
-            _state.value
-                .takeIf { it.engineGeneration == generation }
-                ?.let { updateCompletionFadeLocked(it, allowPausedSeek = true) }
-        }
-        request?.let(::launchPlaybackGain)
-    }
-
-    private fun resetPlaybackGainForTrackRestart(
-        generation: Long,
-    ): PlaybackGainRequest? = selectionGate.withLock {
-        if (activeSleepTimer?.mode != SleepTimerMode.TrackCount ||
-            sleepAttenuation == 1f)
-            null
-        else setSleepAttenuationLocked(1f, generation, force = true)
     }
 
     /** Replaces the queue and selects the first matching [selectedTrackId]. */
@@ -2407,7 +1216,7 @@ internal constructor(
             }
         } finally {
             playbackStartedChannel.close()
-            checkpointChannel.close()
+            checkpointTransport.close()
         }
     }
 
@@ -2428,25 +1237,7 @@ internal constructor(
 
     /** Waits until all previously emitted checkpoints are observed. */
     public override suspend fun awaitCheckpointFence() {
-        val reply = CompletableDeferred<Unit>()
-        checkpointTransportMutex.withLock {
-            checkpointTransportFailure?.let { throw it }
-            check(checkpointCollectorActive) {
-                "Playback checkpoint collector is not active"
-            }
-            // Emit any progress sample still conflated behind the consumer
-            // before the fence so the barrier observes every prior sample,
-            // even though intermediate samples were coalesced away.
-            drainPendingCheckpointPosition()?.let { pending ->
-                checkpointChannel.trySend(
-                    CheckpointEnvelope.Checkpoint(pending))
-            }
-            check(
-                checkpointChannel
-                    .trySend(CheckpointEnvelope.Fence(reply))
-                    .isSuccess)
-        }
-        reply.await()
+        checkpointTransport.awaitFence()
     }
 
     /**
@@ -3034,12 +1825,12 @@ internal constructor(
         error("Unreachable ownership mutation")
     }
 
-    private fun ownsSelection(
+    internal fun ownsSelection(
         generation: Long,
         occurrenceId: String,
     ): Boolean = ownsSelection(_state.value, generation, occurrenceId)
 
-    private fun ownsSelection(
+    internal fun ownsSelection(
         state: PlaybackState,
         generation: Long,
         occurrenceId: String,
@@ -3047,7 +1838,7 @@ internal constructor(
         state.engineGeneration == generation &&
             state.currentOccurrenceId == occurrenceId
 
-    private fun nextGeneration(): Long {
+    internal fun nextGeneration(): Long {
         while (true) {
             val previous = activeGeneration.value
             val next = previous + 1L
@@ -3107,28 +1898,12 @@ internal constructor(
         state: PlaybackState,
         currentId: String? = state.currentOccurrenceId
     ) {
-        val sourceQueueIds = state.queue.map { it.id }
-        val previousOrder = shuffledOrder.value
-        val occurrenceIds =
-            if (previousOrder.sourceQueueIds == sourceQueueIds &&
-                previousOrder.shuffleMode == state.shuffleMode) {
-                previousOrder.occurrenceIds
-            } else if (state.shuffleMode == ShuffleMode.On) {
-                val generated =
-                    shuffleOrderFactory(state.queue.map { it.id }, currentId)
-                        .filter { id -> state.queue.any { it.id == id } }
-                        .distinct()
-                generated +
-                    state.queue.map { it.id }.filterNot { it in generated }
-            } else {
-                emptyList()
-            }
         val candidate =
-            RevisionedShuffleOrder(
-                revision = state.checkpointRevision,
-                sourceQueueIds = sourceQueueIds,
-                shuffleMode = state.shuffleMode,
-                occurrenceIds = occurrenceIds,
+            PlaybackQueueEngine.computeShuffleOrder(
+                state = state,
+                previousOrder = shuffledOrder.value,
+                currentId = currentId,
+                shuffleOrderFactory = shuffleOrderFactory,
             )
         while (true) {
             val previous = shuffledOrder.value
@@ -3137,26 +1912,19 @@ internal constructor(
         }
     }
 
-    private fun PlaybackState.upcomingOccurrences(): List<QueueOccurrence> {
-        val currentIndex = queue.indexOfFirst { it.id == currentOccurrenceId }
-        return if (currentIndex < 0) queue else queue.drop(currentIndex + 1)
-    }
+    private fun PlaybackState.upcomingOccurrences(): List<QueueOccurrence> =
+        PlaybackQueueEngine.upcomingOccurrences(this)
 
     private fun applyUpcomingQueueMutation(
         previous: PlaybackState,
         upcoming: List<QueueOccurrence>,
     ): Boolean = selectionGate.withLock {
         if (released) return@withLock false
-        val currentIndex =
-            previous.queue.indexOfFirst {
-                it.id == previous.currentOccurrenceId
-            }
-        val preserved =
-            if (currentIndex < 0) emptyList()
-            else previous.queue.take(currentIndex + 1)
         val updated =
             previous.copy(
-                queue = preserved + upcoming,
+                queue =
+                    PlaybackQueueEngine.withReplacedUpcoming(
+                        previous, upcoming),
                 checkpointRevision = reserveCheckpointRevision(),
             )
         if (!_state.compareAndSet(previous, updated)) return@withLock false
@@ -3180,7 +1948,7 @@ internal constructor(
         }
     }
 
-    private fun reserveCheckpointRevision(): Long {
+    internal fun reserveCheckpointRevision(): Long {
         while (true) {
             val previous = nextCheckpointRevision.value
             val next = previous + 1L
@@ -3189,7 +1957,7 @@ internal constructor(
         }
     }
 
-    private fun PlaybackState.toSessionSnapshot(): PlaybackSessionSnapshot =
+    internal fun PlaybackState.toSessionSnapshot(): PlaybackSessionSnapshot =
         PlaybackSessionSnapshot(
             queue = queue.map { SessionQueueEntry(it.id, it.track.id) },
             currentOccurrenceId = currentOccurrenceId,
@@ -3231,7 +1999,7 @@ internal constructor(
         RevisionedPlaybackSessionSnapshot(
             toSessionSnapshot(), checkpointRevision)
 
-    private fun emitImmediateCheckpoint(revision: Long? = null) {
+    internal fun emitImmediateCheckpoint(revision: Long? = null) {
         val current = _state.value
         emitImmediateCheckpoint(
             current.toSessionSnapshot(), revision ?: current.checkpointRevision)
@@ -3248,63 +2016,21 @@ internal constructor(
             true
         }
 
-    private fun emitImmediateCheckpoint(
+    internal fun emitImmediateCheckpoint(
         snapshot: PlaybackSessionSnapshot,
         revision: Long? = null
     ) {
         selectionGate.withLock {
             if (released) return@withLock
-            // A pending position belongs before this structural snapshot.
-            drainPendingCheckpointPosition()?.let { pending ->
-                checkpointChannel.trySend(
-                    CheckpointEnvelope.Checkpoint(pending))
-            }
-            check(
-                checkpointChannel
-                    .trySend(
-                        CheckpointEnvelope.Checkpoint(
-                            PlaybackCheckpoint.Immediate(snapshot, revision)),
-                    )
-                    .isSuccess) {
-                    "Playback checkpoint transport is closed"
-                }
+            checkpointTransport.emitImmediate(snapshot, revision)
         }
     }
 
-    /**
-     * Replaces the newest pending progress sample with [position] and ensures a
-     * single [CheckpointEnvelope.PositionSlot] is queued behind any earlier
-     * barriers. Consecutive positions collapse here instead of occupying the
-     * unbounded channel, but the slot keeps FIFO order with the immediately
-     * preceding structural or barrier envelopes so a fence still observes the
-     * latest sample.
-     */
     private fun emitPositionCheckpoint(position: PlaybackCheckpoint.Position) {
-        while (true) {
-            val previous = pendingCheckpointPosition.value
-            if (!pendingCheckpointPosition.compareAndSet(previous, position)) {
-                continue
-            }
-            // Only the first sample of a run needs a slot; later samples
-            // replace this value in place and are drained by the same slot.
-            if (previous == null) {
-                checkpointChannel.trySend(CheckpointEnvelope.PositionSlot)
-            }
-            return
-        }
+        checkpointTransport.emitPosition(position)
     }
 
-    /** Returns and clears the newest pending progress sample, if any. */
-    private fun drainPendingCheckpointPosition(): PlaybackCheckpoint.Position? {
-        while (true) {
-            val previous = pendingCheckpointPosition.value ?: return null
-            if (pendingCheckpointPosition.compareAndSet(previous, null)) {
-                return previous
-            }
-        }
-    }
-
-    private fun resetProgressCheckpointKey() {
+    internal fun resetProgressCheckpointKey() {
         lastProgressCheckpointKey.value = null
     }
 
@@ -3351,7 +2077,7 @@ internal constructor(
         return owned
     }
 
-    private suspend fun PlayableTrack.withLazyArtwork(): PlayableTrack {
+    internal suspend fun PlayableTrack.withLazyArtwork(): PlayableTrack {
         if (artworkBytes != null) return this
         val loadedArtwork =
             withContext(artworkLoaderDispatcher) { artworkLoader(id) }
@@ -3359,7 +2085,7 @@ internal constructor(
         return copy(artworkBytes = loadedArtwork)
     }
 
-    private fun launchEngineAction(
+    internal fun launchEngineAction(
         errorGeneration: Long,
         action: suspend () -> Unit,
     ) {
@@ -3368,7 +2094,7 @@ internal constructor(
         }
     }
 
-    private fun launchNonFatalEngineAction(action: suspend () -> Unit) {
+    internal fun launchNonFatalEngineAction(action: suspend () -> Unit) {
         scope.launch {
             try {
                 engineMutex.withLock {
@@ -3415,23 +2141,7 @@ internal constructor(
     private fun effectiveOrder(
         state: PlaybackState = _state.value
     ): List<String> =
-        when (state.shuffleMode) {
-            ShuffleMode.Off -> state.queue.map { it.id }
-
-            ShuffleMode.On ->
-                shuffledOrder.value
-                    .takeIf {
-                        it.revision <= state.checkpointRevision &&
-                            it.sourceQueueIds ==
-                                state.queue.map { occurrence ->
-                                    occurrence.id
-                                } &&
-                            it.shuffleMode == state.shuffleMode
-                    }
-                    ?.occurrenceIds
-                    ?.ifEmpty { state.queue.map { it.id } }
-                    ?: state.queue.map { it.id }
-        }
+        PlaybackQueueEngine.effectiveOrder(state, shuffledOrder.value)
 
     private fun occurrenceById(occurrenceId: String?): QueueOccurrence? =
         _state.value.queue.firstOrNull { it.id == occurrenceId }
@@ -3440,47 +2150,25 @@ internal constructor(
         order: List<String> = effectiveOrder()
     ): Int = order.indexOf(_state.value.currentOccurrenceId)
 
-    private fun nextTrack(wrap: Boolean): QueueOccurrence? {
-        val order = effectiveOrder()
-        if (order.isEmpty()) return null
-        val currentIndex = currentEffectiveIndex(order)
-        if (currentIndex < 0) return null
-        val nextId =
-            order.getOrNull(currentIndex + 1)
-                ?: if (wrap) order.firstOrNull() else null
-        return occurrenceById(nextId)
-    }
+    private fun nextTrack(wrap: Boolean): QueueOccurrence? =
+        PlaybackQueueEngine.nextOccurrence(
+            _state.value, shuffledOrder.value, wrap)
 
     /** Successor of the current occurrence within [state]'s effective order. */
-    private fun nextTrackFrom(
+    internal fun nextTrackFrom(
         state: PlaybackState,
         wrap: Boolean,
         currentId: String? = state.currentOccurrenceId,
-    ): QueueOccurrence? {
-        val order = effectiveOrder(state)
-        if (order.isEmpty()) return null
-        val currentIndex = order.indexOf(currentId)
-        if (currentIndex < 0) return null
-        val nextId =
-            order.getOrNull(currentIndex + 1)
-                ?: if (wrap) order.firstOrNull() else null
-        return state.queue.firstOrNull { it.id == nextId }
-    }
+    ): QueueOccurrence? =
+        PlaybackQueueEngine.nextOccurrence(
+            state, shuffledOrder.value, wrap, currentId)
 
     /** Predecessor of the current occurrence within [state]'s order. */
     private fun previousTrackFrom(
         state: PlaybackState,
         wrap: Boolean,
-    ): QueueOccurrence? {
-        val order = effectiveOrder(state)
-        if (order.isEmpty()) return null
-        val currentIndex = order.indexOf(state.currentOccurrenceId)
-        if (currentIndex < 0) return null
-        val previousId =
-            order.getOrNull(currentIndex - 1)
-                ?: if (wrap) order.lastOrNull() else null
-        return state.queue.firstOrNull { it.id == previousId }
-    }
+    ): QueueOccurrence? =
+        PlaybackQueueEngine.previousOccurrence(state, shuffledOrder.value, wrap)
 
     /**
      * Returns the current occurrence only while recovery commands are enabled
@@ -4043,7 +2731,7 @@ internal constructor(
             generation, playbackRunId, completionTimerToken)
     }
 
-    private fun settlePlaybackCompletion(
+    internal fun settlePlaybackCompletion(
         generation: Long,
         playbackRunId: Long,
         completionTimerToken: Long?,
@@ -4344,125 +3032,5 @@ internal constructor(
                 return "queue-$occurrenceNamespace-$next"
             }
         }
-    }
-}
-
-private sealed interface CheckpointEnvelope {
-    data class Checkpoint(val value: PlaybackCheckpoint) : CheckpointEnvelope
-
-    data class Fence(val reply: CompletableDeferred<Unit>) : CheckpointEnvelope
-
-    /**
-     * Signals that a conflated progress sample is pending in
-     * `pendingCheckpointPosition`. The newest sample is emitted when the
-     * collector reaches this marker, so contiguous progress does not occupy one
-     * channel slot per sample while fences and structural checkpoints stay
-     * strictly ordered around it.
-     */
-    data object PositionSlot : CheckpointEnvelope
-}
-
-private fun defaultShuffleOrder(
-    ids: List<String>,
-    currentId: String?
-): List<String> {
-    if (ids.size <= 1) return ids
-    val shuffled = ids.shuffled()
-    if (currentId == null || currentId !in shuffled) return shuffled
-    return listOf(currentId) + shuffled.filterNot { it == currentId }
-}
-
-/** In-memory engine for tests and compatibility callers. */
-public class FakePlaybackEngine : PlatformPlaybackEngine {
-    /** Listener notified by this in-memory engine. */
-    public override var listener: PlaybackEngineListener? = null
-    private var loaded: PlayableTrack? = null
-    private var positionMillis: Long = 0L
-    private var durationMillis: Long? = null
-    private var generation: Long = 0L
-    /** App-local gain applied to this fake player. */
-    public var playbackGain: Float = 1f
-        private set
-
-    /** Whether [release] has been invoked. */
-    public var released: Boolean = false
-        private set
-
-    private var playbackRunId: Long = 0L
-
-    /** Records a paused load and reports its initial engine state. */
-    public override suspend fun loadPaused(
-        track: PlayableTrack,
-        generation: Long
-    ): LoadedPlayback {
-        this.generation = generation
-        loaded = track
-        positionMillis = 0L
-        durationMillis = track.durationMillis
-        listener?.onPlaybackProgress(generation, positionMillis, durationMillis)
-        listener?.onPlaybackStatus(generation, PlaybackStatus.Paused)
-        return LoadedPlayback(generation, durationMillis)
-    }
-
-    /** Clears the loaded track for [generation]. */
-    public override fun clear(generation: Long) {
-        this.generation = generation
-        loaded = null
-        positionMillis = 0L
-        durationMillis = null
-    }
-
-    /** Ignores user-transport availability in the in-memory engine. */
-    public override fun setUserTransportEnabled(enabled: Boolean): Unit = Unit
-
-    /** Applies gain to the in-memory player without changing system volume. */
-    public override fun setPlaybackGain(gain: Float) {
-        require(gain.isFinite() && gain in 0f..1f)
-        playbackGain = gain
-    }
-
-    /** Reports that the loaded media is playing. */
-    public override fun play(playbackRunId: Long) {
-        requireNotNull(loaded) { "No track loaded" }
-        this.playbackRunId = playbackRunId
-        listener?.onPlaybackStatus(generation, PlaybackStatus.Playing)
-    }
-
-    /** Reports that the loaded media is paused. */
-    public override fun pause() {
-        listener?.onPlaybackStatus(generation, PlaybackStatus.Paused)
-    }
-
-    /** Resets position and reports that the loaded media stopped. */
-    public override fun stop() {
-        positionMillis = 0L
-        listener?.onPlaybackProgress(generation, positionMillis, durationMillis)
-        listener?.onPlaybackStatus(generation, PlaybackStatus.Stopped)
-    }
-
-    /** Updates position and reports it to the listener. */
-    public override fun seekTo(positionMillis: Long) {
-        this.positionMillis = positionMillis
-        listener?.onPlaybackProgress(generation, positionMillis, durationMillis)
-    }
-
-    /** Reports a synthetic playback failure to the listener. */
-    public fun fail(message: String) {
-        listener?.onPlaybackError(generation, PlaybackError(message))
-    }
-
-    /** Reports synthetic completion to the listener. */
-    public fun complete() {
-        listener?.onPlaybackCompleted(generation, playbackRunId)
-    }
-
-    /** Returns the generation currently owned by this fake engine. */
-    public fun activeGenerationForTest(): Long = generation
-
-    /** Marks this engine released and clears its loaded media. */
-    public override fun release() {
-        released = true
-        loaded = null
-        playbackGain = 1f
     }
 }

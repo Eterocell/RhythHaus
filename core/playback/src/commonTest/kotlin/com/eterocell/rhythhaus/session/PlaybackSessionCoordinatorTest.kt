@@ -11,7 +11,6 @@ import com.eterocell.rhythhaus.QueueMutationResult
 import com.eterocell.rhythhaus.QueueOccurrence
 import com.eterocell.rhythhaus.RepeatMode
 import com.eterocell.rhythhaus.ShuffleMode
-import com.eterocell.rhythhaus.library.LibraryTrack
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -88,7 +87,7 @@ class PlaybackSessionCoordinatorTest {
                     val saveAttempts = store.saveAttempts
                     engine.blockLoad = true
                     val reconcile = async {
-                        coordinator.reconcile(libraryTracks("two"))
+                        coordinator.reconcile(playableTracks("two"))
                     }
                     engine.loadEntered.await()
                     controller.release()
@@ -146,7 +145,7 @@ class PlaybackSessionCoordinatorTest {
 
             assertEquals(
                 PlaybackSessionReconcileResult.Applied,
-                coordinator.reconcile(libraryTracks("current-track")))
+                coordinator.reconcile(playableTracks("current-track")))
             assertEquals(
                 listOf(SessionQueueEntry("current-a", "current-track")),
                 store.saved.last().queue)
@@ -729,7 +728,7 @@ class PlaybackSessionCoordinatorTest {
 
             assertEquals(
                 PlaybackSessionReconcileResult.FailedSafeApplied,
-                coordinator.reconcile(libraryTracks("pre-restore")),
+                coordinator.reconcile(playableTracks("pre-restore")),
             )
             assertEquals(
                 PlaybackSessionPhase.FailedSafe, coordinator.phase.value)
@@ -833,7 +832,7 @@ class PlaybackSessionCoordinatorTest {
             }
             controller.restoreStarted.await()
             val reconcile = async {
-                runCatching { coordinator.reconcile(libraryTracks("queued")) }
+                runCatching { coordinator.reconcile(playableTracks("queued")) }
             }
             val flush = async { runCatching { coordinator.flush() } }
 
@@ -909,7 +908,7 @@ class PlaybackSessionCoordinatorTest {
             assertEquals(
                 PlaybackSessionReconcileResult.FailedSafeApplied,
                 withTimeout(5_000) {
-                    coordinator.reconcile(libraryTracks("future"))
+                    coordinator.reconcile(playableTracks("future"))
                 },
             )
             withTimeout(5_000) { coordinator.flush() }
@@ -970,7 +969,7 @@ class PlaybackSessionCoordinatorTest {
             controller.restoreStarted.await()
 
             val reconcile = async {
-                coordinator.reconcile(libraryTracks("one"))
+                coordinator.reconcile(playableTracks("one"))
             }
             assertFalse(reconcile.isCompleted)
             controller.allowRestore.complete(Unit)
@@ -1127,7 +1126,7 @@ class PlaybackSessionCoordinatorTest {
             PlaybackCheckpoint.Immediate(snapshot("before-reconcile")))
         assertEquals(
             PlaybackSessionReconcileResult.Applied,
-            coordinator.reconcile(libraryTracks("reconciled")))
+            coordinator.reconcile(playableTracks("reconciled")))
         coordinator.accept(
             PlaybackCheckpoint.Immediate(snapshot("after-reconcile")))
         coordinator.flush()
@@ -1180,7 +1179,7 @@ class PlaybackSessionCoordinatorTest {
                 PlaybackSessionPhase.FailedSafe, coordinator.phase.value)
             assertEquals(
                 PlaybackSessionReconcileResult.FailedSafeApplied,
-                coordinator.reconcile(libraryTracks("future")))
+                coordinator.reconcile(playableTracks("future")))
             coordinator.restoreOnce(playableTracks("future"))
             coordinator.flush()
             assertEquals(2, store.saveAttempts)
@@ -1209,12 +1208,12 @@ class PlaybackSessionCoordinatorTest {
 
             assertEquals(
                 PlaybackSessionReconcileResult.FailedSafeApplied,
-                coordinator.reconcile(libraryTracks("survivor")),
+                coordinator.reconcile(playableTracks("survivor")),
             )
             coordinator.flush()
             assertEquals(
                 PlaybackSessionReconcileResult.FailedSafeApplied,
-                coordinator.reconcile(libraryTracks("future")))
+                coordinator.reconcile(playableTracks("future")))
             coordinator.flush()
 
             assertEquals(
@@ -1288,7 +1287,7 @@ class PlaybackSessionCoordinatorTest {
                 coordinator.flush()
                 assertEquals(
                     PlaybackSessionReconcileResult.FailedSafeApplied,
-                    coordinator.reconcile(libraryTracks("memory-$index")),
+                    coordinator.reconcile(playableTracks("memory-$index")),
                 )
             }
 
@@ -1666,26 +1665,6 @@ private fun playableTracks(vararg ids: String): List<PlayableTrack> =
             album = "Album",
             durationMillis = 1_000L,
             source = AudioSource.FilePath("/$id.mp3"),
-        )
-    }
-
-private fun libraryTracks(vararg ids: String): List<LibraryTrack> =
-    ids.map { id ->
-        LibraryTrack(
-            id = id,
-            sourceId = "source",
-            sourceLocalKey = "$id.mp3",
-            audioSource = AudioSource.FilePath("/$id.mp3"),
-            displayName = "$id.mp3",
-            title = id,
-            artist = "Artist",
-            album = "Album",
-            durationMillis = 1_000L,
-            sizeBytes = null,
-            modifiedAtEpochMillis = null,
-            lastSeenScanId = null,
-            createdAtEpochMillis = 1L,
-            updatedAtEpochMillis = 1L,
         )
     }
 

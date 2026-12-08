@@ -249,8 +249,9 @@ class RhythHausDiTest {
             assertSame(
                 koin.get<PlaybackSessionCoordinator>(),
                 koin.get<PlaybackSessionCoordinator>())
+            assertNotNull(koin.get<PlaybackSessionReconciler>())
             assertSame(
-                koin.get<PlaybackSessionCoordinator>(),
+                koin.get<PlaybackSessionReconciler>(),
                 koin.get<PlaybackSessionReconciler>())
             assertSame(
                 koin.get<PlaybackProcessLifecycle>(),

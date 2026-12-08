@@ -20,6 +20,7 @@ import com.eterocell.rhythhaus.session.PlaybackSessionCoordinator
 import com.eterocell.rhythhaus.session.PlaybackSessionPhase
 import com.eterocell.rhythhaus.session.PlaybackSessionReconciler
 import com.eterocell.rhythhaus.session.PlaybackSessionStore
+import com.eterocell.rhythhaus.session.asLibraryReconciler
 import com.eterocell.rhythhaus.session.createPlaybackSessionStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -89,7 +90,9 @@ fun rhythHausModule(): Module = module {
             processScope = get(),
         )
     }
-    single<PlaybackSessionReconciler> { get<PlaybackSessionCoordinator>() }
+    single<PlaybackSessionReconciler> {
+        get<PlaybackSessionCoordinator>().asLibraryReconciler()
+    }
     single {
         val coordinator = get<PlaybackSessionCoordinator>()
         val normalization =
