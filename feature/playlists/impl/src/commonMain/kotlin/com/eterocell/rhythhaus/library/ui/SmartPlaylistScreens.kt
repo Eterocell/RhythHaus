@@ -31,6 +31,7 @@ import com.eterocell.rhythhaus.library.SmartPlaylistRule
 import com.eterocell.rhythhaus.library.SmartPlaylistSummary
 import com.eterocell.rhythhaus.theme.HausColors
 import com.eterocell.rhythhaus.theme.HausTypography
+import com.eterocell.rhythhaus.ui.FeatureDismissal
 import com.eterocell.rhythhaus.ui.HausButton as Button
 import com.eterocell.rhythhaus.ui.HausDialog
 import org.jetbrains.compose.resources.stringResource
@@ -372,8 +373,7 @@ public fun SmartPlaylistDetailScreen(
     PublishFeatureDismissal(
         destination,
         dismissalPublisher,
-        appearance?.let { PlaylistFeatureDismissal.Modal(destination, it) }) {
-            target ->
+        appearance?.let { FeatureDismissal.Modal(destination, it) }) { target ->
             if (draft?.appearance == target.appearance) draft = null
             if (deleting == target.appearance) deleting = null
         }

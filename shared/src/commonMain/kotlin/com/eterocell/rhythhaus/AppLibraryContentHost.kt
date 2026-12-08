@@ -31,7 +31,6 @@ import com.eterocell.rhythhaus.onboarding.OnboardingPreferenceStore
 import com.eterocell.rhythhaus.session.PlaybackSessionReconciler
 import com.eterocell.rhythhaus.settings.SettingsAppearanceState
 import com.eterocell.rhythhaus.settings.deviceAudioSourceDisplayName
-import com.eterocell.rhythhaus.taglib.TagLibReader
 import com.eterocell.rhythhaus.theme.HausPaletteId
 import com.eterocell.rhythhaus.theme.RhythHausThemeMode
 import com.eterocell.rhythhaus.theme.ThemePreferenceOwner
@@ -68,7 +67,6 @@ internal data class AppLibraryServices(
     val playlistRepository: PlaylistRepository,
     val platformAccess: PlatformSourceAccess,
     val scanner: LibraryScanner,
-    val tagLibReader: TagLibReader,
     val processState: AppProcessState,
     val playbackReconciler: PlaybackSessionReconciler,
     val playlistStateOwner: PlaylistStateOwner,
@@ -112,7 +110,6 @@ internal fun AppLibraryContentHost(
     val playlistRepository = library.playlistRepository
     val platformAccess = library.platformAccess
     val scanner = library.scanner
-    val tagLibReader = library.tagLibReader
     val processState = library.processState
     val playbackReconciler = library.playbackReconciler
     val playlistStateOwner = library.playlistStateOwner
@@ -466,7 +463,6 @@ internal fun AppLibraryContentHost(
                 LibraryHomeScreen(
                     snapshot = snapshot,
                     libraryTracks = libraryContent.tracks,
-                    tagLibReader = tagLibReader,
                     playbackController = controller,
                     playlistRepository = playlistRepository,
                     playlistState = playlistState,

@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -60,6 +59,8 @@ import com.eterocell.rhythhaus.library.PlaylistSummary
 import com.eterocell.rhythhaus.library.SmartPlaylistRule
 import com.eterocell.rhythhaus.theme.HausColors
 import com.eterocell.rhythhaus.ui.ArtworkImageRole
+import com.eterocell.rhythhaus.ui.FeatureDismissal
+import com.eterocell.rhythhaus.ui.FeatureDismissalDispatch
 import com.eterocell.rhythhaus.ui.HausButton as Button
 import com.eterocell.rhythhaus.ui.HausDialog
 import com.eterocell.rhythhaus.ui.HausIconButton as IconButton
@@ -81,106 +82,53 @@ import top.yukonga.miuix.kmp.basic.TextFieldDefaults
  * Shared-owned route identity supplied to a playlist feature presentation;
  * value equality uses [value].
  */
-public data class PlaylistFeatureDestination(val value: String)
+public typealias PlaylistFeatureDestination =
+    com.eterocell.rhythhaus.ui.FeatureDestination
 
 /**
  * Stable identity for one visible dismissal presentation; value equality uses
  * [value].
  */
-public data class PlaylistDismissalAppearance(val value: String)
+public typealias PlaylistDismissalAppearance =
+    com.eterocell.rhythhaus.ui.DismissalAppearance
 
 /**
  * A foreground feature dismissal target with a Shared route and stable
  * presentation identity.
  */
-public sealed interface PlaylistFeatureDismissal {
-    /** Shared route receiving this target. */
-    public val destination: PlaylistFeatureDestination
-    /** Stable representation identity for this target. */
-    public val appearance: PlaylistDismissalAppearance
-
-    /**
-     * A modal presentation that Shared may dismiss only while this exact
-     * appearance is active.
-     */
-    public data class Modal(
-        override val destination: PlaylistFeatureDestination,
-        override val appearance: PlaylistDismissalAppearance
-    ) : PlaylistFeatureDismissal
-
-    /**
-     * An edit presentation that Shared may dismiss only while this exact
-     * appearance is active.
-     */
-    public data class Edit(
-        override val destination: PlaylistFeatureDestination,
-        override val appearance: PlaylistDismissalAppearance
-    ) : PlaylistFeatureDismissal
-}
+public typealias PlaylistFeatureDismissal =
+    com.eterocell.rhythhaus.ui.FeatureDismissal
 
 /**
  * Result of asking Shared to dispatch a feature dismissal for the registered
  * target.
  */
-public enum class PlaylistFeatureDismissalDispatch {
-    Started,
-    Rejected
-}
+public typealias PlaylistFeatureDismissalDispatch =
+    com.eterocell.rhythhaus.ui.FeatureDismissalDispatch
 
 /**
  * Registers one current feature dismissal with Shared and returns its
  * exact-registration disposer.
- *
- * Shared remains the navigation authority: the feature publishes a target and
- * handles only a [PlaylistFeatureDismissalDispatch.Started] callback for that
- * same target.
  */
-public interface PlaylistFeatureDismissalPublisher {
-    /** Publishes [dismissal] and dispatches only the registered identity. */
-    public fun publish(
-        dismissal: PlaylistFeatureDismissal?,
-        dispatch: (PlaylistFeatureDismissal) -> PlaylistFeatureDismissalDispatch
-    ): () -> Unit
-}
+public typealias PlaylistFeatureDismissalPublisher =
+    com.eterocell.rhythhaus.ui.FeatureDismissalPublisher
 
 /**
  * Allocates stable dismissal identities for one Shared-owned destination
  * lifetime.
- *
- * Shared creates one source per active destination. Tokens are monotonic and
- * checked before `Long.MAX_VALUE` overflow; an appearance remains stable while
- * visible and a re-presentation receives a new identity. The source survives
- * recomposition and temporary overlay absence, and is discarded only when its
- * destination ends.
  */
-public class PlaylistFeatureAppearanceSource
-internal constructor(
-    private val destination: PlaylistFeatureDestination,
-) {
-    private var nextToken = 0L
-
-    internal fun next(identity: String): PlaylistDismissalAppearance {
-        check(nextToken != Long.MAX_VALUE) {
-            "Playlist dismissal appearance token overflow"
-        }
-        return PlaylistDismissalAppearance(
-            "$identity-${destination.value}-${nextToken++}")
-    }
-}
+public typealias PlaylistFeatureAppearanceSource =
+    com.eterocell.rhythhaus.ui.FeatureAppearanceSource
 
 /**
  * Remembers the one appearance source Shared retains for an active
  * [destination].
- *
- * Shared must retain this source for the destination lifetime and pass it to
- * feature route entries and overlays; those composables never allocate fallback
- * sources.
  */
 @Composable
 public fun rememberPlaylistFeatureAppearanceSource(
     destination: PlaylistFeatureDestination,
 ): PlaylistFeatureAppearanceSource =
-    remember(destination) { PlaylistFeatureAppearanceSource(destination) }
+    com.eterocell.rhythhaus.ui.rememberFeatureAppearanceSource(destination)
 
 @Composable
 internal fun rememberFeatureAppearance(
@@ -196,20 +144,12 @@ internal fun PublishFeatureDismissal(
     dismissal: PlaylistFeatureDismissal?,
     onStarted: (PlaylistFeatureDismissal) -> Unit
 ) {
-    DisposableEffect(destination, dismissal?.appearance) {
-        var disposed = false
-        val dispose =
-            publisher.publish(dismissal) { target ->
-                if (!disposed && target == dismissal) {
-                    onStarted(target)
-                    PlaylistFeatureDismissalDispatch.Started
-                } else PlaylistFeatureDismissalDispatch.Rejected
-            }
-        onDispose {
-            disposed = true
-            dispose()
-        }
-    }
+    com.eterocell.rhythhaus.ui.PublishFeatureDismissal(
+        destination = destination,
+        publisher = publisher,
+        dismissal = dismissal,
+        onStarted = onStarted,
+    )
 }
 
 internal data class PlaylistNameDraft(
@@ -760,15 +700,15 @@ public fun PlaylistHubScreen(
         publisher = dismissalPublisher,
         dismissal =
             smartDraft?.let {
-                PlaylistFeatureDismissal.Modal(
+                FeatureDismissal.Modal(
                     destination, checkNotNull(smartAppearance))
             }
                 ?: createDraft?.let {
-                    PlaylistFeatureDismissal.Modal(
+                    FeatureDismissal.Modal(
                         destination, checkNotNull(createAppearance))
                 }
                 ?: currentCreateTypeAppearance?.let {
-                    PlaylistFeatureDismissal.Modal(destination, it)
+                    FeatureDismissal.Modal(destination, it)
                 },
     ) { dismissal ->
         when (dismissal.appearance) {
@@ -1020,11 +960,10 @@ public fun PlaylistDetailScreen(
         dismissalPublisher,
         when {
             modalDismiss != null ->
-                PlaylistFeatureDismissal.Modal(
+                FeatureDismissal.Modal(
                     destination, checkNotNull(modalAppearance))
             editMode ->
-                PlaylistFeatureDismissal.Edit(
-                    destination, checkNotNull(editAppearance))
+                FeatureDismissal.Edit(destination, checkNotNull(editAppearance))
             else -> null
         },
     ) { dismissal ->
@@ -1482,10 +1421,10 @@ public fun AddToPlaylistPickerOverlay(
     PublishFeatureDismissal(
         destination,
         dismissalPublisher,
-        PlaylistFeatureDismissal.Modal(destination, appearance),
+        FeatureDismissal.Modal(destination, appearance),
     ) {
         dismissAndReset()
-        PlaylistFeatureDismissalDispatch.Started
+        FeatureDismissalDispatch.Started
     }
     AddToPlaylistPicker(
         playlists = playlists,
@@ -1566,10 +1505,10 @@ public fun PlaylistTrackBrowserOverlay(
     PublishFeatureDismissal(
         destination,
         dismissalPublisher,
-        PlaylistFeatureDismissal.Modal(destination, appearance),
+        FeatureDismissal.Modal(destination, appearance),
     ) {
         dismissAndReset()
-        PlaylistFeatureDismissalDispatch.Started
+        FeatureDismissalDispatch.Started
     }
     PlaylistTrackBrowser(
         playlistName = playlistName,

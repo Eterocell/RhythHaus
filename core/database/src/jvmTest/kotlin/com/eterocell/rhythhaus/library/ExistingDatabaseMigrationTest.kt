@@ -660,7 +660,7 @@ class ExistingDatabaseMigrationTest {
     ) {
         val database = libraryDatabase.database
         assertEquals(
-            RhythHausDatabase.Schema.version.toLong(),
+            RhythHausDatabase.Schema.version,
             driverUserVersion(libraryDatabase.driver))
         val source =
             database.librarySourceQueries.selectAllSources().executeAsOne()

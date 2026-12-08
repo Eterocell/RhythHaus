@@ -16,6 +16,8 @@ import com.eterocell.rhythhaus.library.PlaylistEntry
 import com.eterocell.rhythhaus.library.PlaylistImportMutation
 import com.eterocell.rhythhaus.library.PlaylistRepository
 import com.eterocell.rhythhaus.library.PlaylistSummary
+import com.eterocell.rhythhaus.ui.FeatureDismissal
+import com.eterocell.rhythhaus.ui.FeatureDismissalDispatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -35,7 +37,7 @@ class PlaylistBackPolicyJvmTest {
         val first =
             publish(state, "a") {
                 firstDispatches++
-                PlaylistFeatureDismissalDispatch.Started
+                FeatureDismissalDispatch.Started
             }
         val handler =
             LibraryNavigationEventBackHandler(dispatcher) { state.beginBack() }
@@ -51,7 +53,7 @@ class PlaylistBackPolicyJvmTest {
             val replacement =
                 publish(state, "b") {
                     replacementDispatches++
-                    PlaylistFeatureDismissalDispatch.Started
+                    FeatureDismissalDispatch.Started
                 }
             input.backCompleted()
             assertEquals(0, firstDispatches)
@@ -168,7 +170,7 @@ class PlaylistBackPolicyJvmTest {
                 featureDismissalPublisher(
                         staleDestination, state::registerBackSurface)
                     .publish(
-                        PlaylistFeatureDismissal.Modal(
+                        FeatureDismissal.Modal(
                             PlaylistFeatureDestination("outgoing"),
                             PlaylistDismissalAppearance("stale")),
                     ) {
@@ -245,10 +247,10 @@ class PlaylistBackPolicyJvmTest {
             featureDismissalPublisher(
                     oldDestination, state::registerBackSurface)
                 .publish(
-                    PlaylistFeatureDismissal.Modal(
+                    FeatureDismissal.Modal(
                         PlaylistFeatureDestination("old"),
                         PlaylistDismissalAppearance("old"))) {
-                        PlaylistFeatureDismissalDispatch.Started
+                        FeatureDismissalDispatch.Started
                     }
         val first = publish(state, "first")
         val replacement = publish(state, "replacement")
@@ -280,7 +282,7 @@ class PlaylistBackPolicyJvmTest {
     fun explicitFeatureRejectionImmediatelyReleasesSuppressionWithoutRouteFallThrough() {
         val state = playlistState()
         publish(state, "rejecting") {
-            PlaylistFeatureDismissalDispatch.Rejected
+            FeatureDismissalDispatch.Rejected
         }
         assertEquals(
             LibraryBackAdapterResult.Handled,
@@ -338,7 +340,7 @@ class PlaylistBackPolicyJvmTest {
                 PlaylistDismissalAppearance) -> PlaylistFeatureDismissal =
             PlaylistFeatureDismissal::Modal,
         dispatch: () -> PlaylistFeatureDismissalDispatch = {
-            PlaylistFeatureDismissalDispatch.Started
+            FeatureDismissalDispatch.Started
         },
     ): () -> Unit {
         val destination = state.activeDestinationId

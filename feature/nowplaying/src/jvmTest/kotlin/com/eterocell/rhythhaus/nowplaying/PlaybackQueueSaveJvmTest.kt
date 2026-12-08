@@ -1,4 +1,4 @@
-package com.eterocell.rhythhaus.library.ui
+package com.eterocell.rhythhaus.nowplaying
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -40,9 +40,14 @@ import com.eterocell.rhythhaus.PlaybackState
 import com.eterocell.rhythhaus.QueueMutationRejection
 import com.eterocell.rhythhaus.QueueMutationResult
 import com.eterocell.rhythhaus.QueueOccurrence
+import com.eterocell.rhythhaus.ui.FeatureDestination
+import com.eterocell.rhythhaus.ui.FeatureDismissal
+import com.eterocell.rhythhaus.ui.FeatureDismissalDispatch
+import com.eterocell.rhythhaus.ui.FeatureDismissalPublisher
 import com.eterocell.rhythhaus.ui.HausWindowOverlayHost
 import com.eterocell.rhythhaus.ui.HausWindowOverlayPublisher
 import com.eterocell.rhythhaus.ui.LocalHausWindowOverlayPublisher
+import com.eterocell.rhythhaus.ui.rememberFeatureAppearanceSource
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,7 +56,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 
-class PlaylistQueueSaveJvmTest {
+class PlaybackQueueSaveJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun wideQueueSaveDialogBlocksControlsOutsideSidebar() = runComposeUiTest {
@@ -176,7 +181,7 @@ class PlaylistQueueSaveJvmTest {
             val originalLocale = Locale.getDefault()
             Locale.setDefault(Locale.ENGLISH)
             try {
-                val completions = mutableListOf<(PlaylistStateAction) -> Unit>()
+                val completions = mutableListOf<(QueueSaveOutcome) -> Unit>()
                 var attempts = 0
                 setContent {
                     QueueContentTestHost(
@@ -201,13 +206,12 @@ class PlaylistQueueSaveJvmTest {
                 onAllNodes(hasText("Playlist name"))[0].performTextInput(
                     "Second")
                 onAllNodes(hasText("Create playlist"))[0].assertExists()
-                completions[0](
-                    PlaylistStateAction.SnapshotConfirmed(PlaylistSnapshot()))
+                completions[0](QueueSaveOutcome.Confirmed)
                 waitForIdle()
                 onAllNodes(hasText("Create playlist"))[0].assertExists()
                 onAllNodes(hasText("Create playlist"))[0].performClick()
                 assertEquals(2, attempts)
-                completions[1](PlaylistStateAction.MutationFailed("failed"))
+                completions[1](QueueSaveOutcome.Failed)
                 waitForIdle()
                 onAllNodes(hasText("Could not save playlist changes"))[0]
                     .assertExists()
@@ -260,7 +264,7 @@ class PlaylistQueueSaveJvmTest {
                         onSaveQueueAsPlaylist = { name, ids, done ->
                             attempts++
                             request = name to ids
-                            done(PlaylistStateAction.MutationFailed("failed"))
+                            done(QueueSaveOutcome.Failed)
                         },
                     )
                 }
@@ -308,9 +312,7 @@ class PlaylistQueueSaveJvmTest {
                         destinationId = "queue-save",
                         onSaveQueueAsPlaylist = { name, ids, done ->
                             request = name to ids
-                            done(
-                                PlaylistStateAction.SnapshotConfirmed(
-                                    PlaylistSnapshot()))
+                            done(QueueSaveOutcome.Confirmed)
                         },
                     )
                 }
@@ -751,7 +753,7 @@ class PlaylistQueueSaveJvmTest {
         destinationId: String,
         windowOverlayPublisher: HausWindowOverlayPublisher? = null,
         onSaveQueueAsPlaylist:
-            (String, List<String>, (PlaylistStateAction) -> Unit) -> Unit,
+            (String, List<String>, (QueueSaveOutcome) -> Unit) -> Unit,
         onReorderUpcoming: suspend (String, Int) -> QueueMutationResult =
             { _, _ ->
                 QueueMutationResult.Applied
@@ -760,12 +762,11 @@ class PlaylistQueueSaveJvmTest {
             QueueMutationResult.Applied
         },
     ) {
-        val destination = PlaylistFeatureDestination(destinationId)
+        val destination = FeatureDestination(destinationId)
         PlaybackQueueContent(
             playbackState = playbackState,
             destination = destination,
-            appearanceSource =
-                rememberPlaylistFeatureAppearanceSource(destination),
+            appearanceSource = rememberFeatureAppearanceSource(destination),
             dismissalPublisher = noDismissalPublisher(),
             windowOverlayPublisher = windowOverlayPublisher,
             onClose = {},
@@ -778,12 +779,10 @@ class PlaylistQueueSaveJvmTest {
     }
 
     private fun noDismissalPublisher() =
-        object : PlaylistFeatureDismissalPublisher {
+        object : FeatureDismissalPublisher {
             override fun publish(
-                dismissal: PlaylistFeatureDismissal?,
-                dispatch:
-                    (
-                        PlaylistFeatureDismissal) -> PlaylistFeatureDismissalDispatch,
+                dismissal: FeatureDismissal?,
+                dispatch: (FeatureDismissal) -> FeatureDismissalDispatch,
             ): () -> Unit = {}
         }
 }

@@ -63,4 +63,26 @@
         <item quantity="other">Stops after %1$d remaining tracks; 10-second fade %2$s</item>
     </plurals>
     <string name="track_number_format">Track %1$d</string>
+    <string name="queue_empty">Nothing is queued</string>
+    <string name="queue_save_as_playlist">Save queue as playlist</string>
+    <string name="queue_save_create">Create playlist</string>
+    <string name="queue_save_name_label">Playlist name</string>
+    <string name="queue_save_cancel">Cancel</string>
+    <string name="queue_save_failed">Could not save playlist changes</string>
+    <string name="queue_title">Queue</string>
+    <string name="queue_back_to_player">Back to player</string>
+    <string name="queue_played">Played</string>
+    <string name="queue_played_state">Previously played queue track</string>
+    <string name="queue_current">Current</string>
+    <string name="queue_upcoming">Upcoming</string>
+    <string name="queue_current_state">Current queue track</string>
+    <string name="queue_upcoming_state">Upcoming queue track</string>
+    <string name="queue_changed">The queue changed. Review it and try again.</string>
+    <string name="queue_remove_format">Remove %1$s from queue</string>
+    <string name="queue_move_up_format">Move %1$s up in queue</string>
+    <string name="queue_move_down_format">Move %1$s down in queue</string>
+    <string name="queue_drag_format">Reorder %1$s in queue</string>
+    <string name="queue_clear_upcoming">Clear upcoming</string>
+    <string name="queue_clear_confirmation">Clear all upcoming tracks? The current track will keep playing.</string>
+    <string name="queue_clear_confirm">Clear upcoming tracks</string>
 </resources>

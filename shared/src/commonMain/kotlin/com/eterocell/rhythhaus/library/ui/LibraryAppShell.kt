@@ -101,7 +101,6 @@ import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupUiAction
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupUiState
 import com.eterocell.rhythhaus.playlistbackup.PlaylistDocumentFormat
 import com.eterocell.rhythhaus.settings.SettingsAppearanceState
-import com.eterocell.rhythhaus.taglib.TagLibReader
 import com.eterocell.rhythhaus.theme.HausColors
 import com.eterocell.rhythhaus.theme.HausPaletteId
 import com.eterocell.rhythhaus.theme.HausShapes
@@ -268,7 +267,6 @@ internal class PlaylistDetailRouteOrchestrator(
 fun LibraryHomeScreen(
     snapshot: LibrarySnapshot,
     libraryTracks: List<LibraryTrack>,
-    tagLibReader: TagLibReader,
     playbackController: PlaybackController,
     playlistRepository: PlaylistRepository,
     playlistState: PlaylistState,
@@ -1522,7 +1520,6 @@ fun LibraryHomeScreen(
                     onArmSleepTimerAfterCompletions =
                         playbackController::armSleepTimerAfterCompletions,
                     onCancelSleepTimer = playbackController::cancelSleepTimer,
-                    tagLibReader = tagLibReader,
                     currentLibraryTrack =
                         libraryTracks.firstOrNull {
                             it.id == selectedTrack?.id
@@ -1771,7 +1768,6 @@ private fun NowPlayingExpandOverlay(
     onArmSleepTimer: (minutes: Int, fadeEnabled: Boolean) -> Unit,
     onArmSleepTimerAfterCompletions: (count: Int, fadeEnabled: Boolean) -> Unit,
     onCancelSleepTimer: () -> Unit,
-    tagLibReader: TagLibReader,
     currentLibraryTrack: LibraryTrack?,
     appState: LibraryAppState,
     playlistRepository: PlaylistRepository,
@@ -1856,7 +1852,6 @@ private fun NowPlayingExpandOverlay(
                             track = track,
                             playbackState = playbackState,
                             playbackController = playbackController,
-                            tagLibReader = tagLibReader,
                             currentLibraryTrack = currentLibraryTrack,
                             onBack = onBack,
                             sleepTimerState = sleepTimerState,
@@ -1869,42 +1864,63 @@ private fun NowPlayingExpandOverlay(
                             controlsDismissGestureModifier =
                                 controlsDismissGestureModifier,
                             queueContent = {
-                                PlaybackQueueContent(
-                                    playbackState = playbackState,
-                                    destination = playlistDestination,
-                                    appearanceSource = playlistAppearanceSource,
-                                    dismissalPublisher =
-                                        queueDismissalPublisher,
-                                    windowOverlayPublisher =
-                                        LocalHausWindowOverlayPublisher.current,
-                                    onClose = {
-                                        panelPresentation.onPanelChange(
-                                            NowPlayingPanel.Controls,
-                                        )
-                                    },
-                                    onSaveQueueAsPlaylist = {
-                                        name,
-                                        trackIds,
-                                        onOutcome ->
-                                        onPlaylistMutation(
-                                            {
-                                                playlistRepository
-                                                    .createWithEntries(
-                                                        name,
-                                                        trackIds,
+                                com.eterocell.rhythhaus.nowplaying
+                                    .PlaybackQueueContent(
+                                        playbackState = playbackState,
+                                        destination = playlistDestination,
+                                        appearanceSource =
+                                            playlistAppearanceSource,
+                                        dismissalPublisher =
+                                            queueDismissalPublisher,
+                                        windowOverlayPublisher =
+                                            LocalHausWindowOverlayPublisher
+                                                .current,
+                                        onClose = {
+                                            panelPresentation.onPanelChange(
+                                                NowPlayingPanel.Controls,
+                                            )
+                                        },
+                                        onSaveQueueAsPlaylist = {
+                                            name,
+                                            trackIds,
+                                            onOutcome ->
+                                            onPlaylistMutation(
+                                                {
+                                                    playlistRepository
+                                                        .createWithEntries(
+                                                            name,
+                                                            trackIds,
+                                                        )
+                                                },
+                                                { action ->
+                                                    onOutcome(
+                                                        if (action
+                                                            is
+                                                            PlaylistStateAction.SnapshotConfirmed) {
+                                                            com.eterocell
+                                                                .rhythhaus
+                                                                .nowplaying
+                                                                .QueueSaveOutcome
+                                                                .Confirmed
+                                                        } else {
+                                                            com.eterocell
+                                                                .rhythhaus
+                                                                .nowplaying
+                                                                .QueueSaveOutcome
+                                                                .Failed
+                                                        },
                                                     )
-                                            },
-                                            onOutcome,
-                                        )
-                                    },
-                                    onReorderUpcoming =
-                                        playbackController::reorderUpcoming,
-                                    onRemoveUpcoming =
-                                        playbackController::removeUpcoming,
-                                    onClearUpcoming =
-                                        playbackController::clearUpcoming,
-                                    artworkLoader = artworkLoader,
-                                )
+                                                },
+                                            )
+                                        },
+                                        onReorderUpcoming =
+                                            playbackController::reorderUpcoming,
+                                        onRemoveUpcoming =
+                                            playbackController::removeUpcoming,
+                                        onClearUpcoming =
+                                            playbackController::clearUpcoming,
+                                        artworkLoader = artworkLoader,
+                                    )
                             },
                             favoriteTrackIds = favoriteTrackIds,
                             onSetTrackFavorite = onSetTrackFavorite,

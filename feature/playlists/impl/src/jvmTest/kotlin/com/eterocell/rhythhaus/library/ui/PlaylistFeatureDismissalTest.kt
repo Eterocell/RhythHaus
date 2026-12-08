@@ -1,10 +1,8 @@
 package com.eterocell.rhythhaus.library.ui
 
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,7 +16,6 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
@@ -30,13 +27,12 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.PlayableTrack
-import com.eterocell.rhythhaus.PlaybackState
-import com.eterocell.rhythhaus.QueueMutationResult
-import com.eterocell.rhythhaus.QueueOccurrence
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.PlaylistEntry
 import com.eterocell.rhythhaus.library.PlaylistSummary
 import com.eterocell.rhythhaus.library.SmartPlaylistSummary
+import com.eterocell.rhythhaus.ui.FeatureDismissal
+import com.eterocell.rhythhaus.ui.FeatureDismissalDispatch
 import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -125,8 +121,7 @@ class PlaylistFeatureDismissalTest {
         waitForIdle()
         publisher.assertNoActive()
 
-        assertTrue(
-            publisher.history.none { it is PlaylistFeatureDismissal.Edit })
+        assertTrue(publisher.history.none { it is FeatureDismissal.Edit })
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -182,70 +177,6 @@ class PlaylistFeatureDismissalTest {
 
             assertEquals(listOf("static"), openedStatic)
             assertEquals(listOf("smart"), openedSmart)
-        }
-
-    @OptIn(ExperimentalTestApi::class)
-    @Test
-    fun queueClearConfirmationBackDismissalDoesNotClearUpcoming() =
-        runComposeUiTest {
-            val publisher = RecordingPublisher()
-            val destination = PlaylistFeatureDestination("queue-destination")
-            val track = playableTrack()
-            val playbackState =
-                PlaybackState(
-                    currentOccurrenceId = "current",
-                    queue =
-                        listOf(
-                            QueueOccurrence("current", track),
-                            QueueOccurrence("next", track),
-                        ),
-                )
-            var clearCalls = 0
-            setContent {
-                PlaybackQueueContent(
-                    playbackState = playbackState,
-                    destination = destination,
-                    appearanceSource =
-                        rememberPlaylistFeatureAppearanceSource(destination),
-                    dismissalPublisher = publisher,
-                    windowOverlayPublisher = null,
-                    modifier = Modifier.fillMaxSize(),
-                    onClose = {},
-                    onSaveQueueAsPlaylist = { _, _, _ ->
-                        error("Queue save is not part of this test")
-                    },
-                    onReorderUpcoming = { _, _ -> QueueMutationResult.Applied },
-                    onRemoveUpcoming = { QueueMutationResult.Applied },
-                    onClearUpcoming = {
-                        clearCalls++
-                        QueueMutationResult.Applied
-                    },
-                )
-            }
-            waitForIdle()
-            publisher.assertNoActive()
-
-            onAllNodes(hasContentDescription("Clear upcoming"))[0]
-                .performClick()
-            waitForIdle()
-            publisher.requireOnlyStem("queue")
-            assertEquals(0, clearCalls)
-            publisher.dispatchCurrent()
-            waitForIdle()
-            publisher.assertNoActive()
-            assertEquals(0, clearCalls)
-            onAllNodes(hasText(track.title)).assertCountEquals(2)
-
-            onAllNodes(hasContentDescription("Clear upcoming"))[0]
-                .performClick()
-            waitForIdle()
-            val confirmAction =
-                onAllNodes(
-                    hasText("Clear upcoming tracks") and hasClickAction())
-            confirmAction.assertCountEquals(1)
-            confirmAction[0].performClick()
-            waitForIdle()
-            assertEquals(1, clearCalls)
         }
 
     @OptIn(ExperimentalTestApi::class)
@@ -600,7 +531,7 @@ class PlaylistFeatureDismissalTest {
         staleRegistration.dispose()
         publisher.requireActive(replacementBrowser)
         assertEquals(
-            PlaylistFeatureDismissalDispatch.Rejected,
+            FeatureDismissalDispatch.Rejected,
             staleRegistration.dispatch(browser))
         publisher.requireActive(replacementBrowser)
         assertEquals(1, browserDismisses)
@@ -665,7 +596,7 @@ class PlaylistFeatureDismissalTest {
                 .performClick()
             waitForIdle()
             val remove = publisher.requireOnlyStem("remove")
-            assertEquals(PlaylistFeatureDismissal.Modal::class, remove::class)
+            assertEquals(FeatureDismissal.Modal::class, remove::class)
             assertEquals(1, publisher.activeCount)
             publisher.dispatchCurrent()
             waitForIdle()

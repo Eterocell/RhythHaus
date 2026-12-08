@@ -1562,7 +1562,7 @@ class ArchitectureCheckPluginFunctionalTest {
         }
         assertEquals(
             setOf(
-                ":core:database", ":core:model", ":core:platform", ":core:playback", ":core:ui",
+                ":core:database", ":core:model", ":core:platform", ":core:ui",
                 ":feature:library:api", ":feature:playlists:api",
             ),
             result.output.dependencyEdges().split(", ")
@@ -1838,7 +1838,6 @@ class ArchitectureCheckPluginFunctionalTest {
         kmpModule(projectDir, ":feature:library:api", strict = true)
         dependency(projectDir, ":androidApp", ":shared")
         dependency(projectDir, ":desktopApp", ":shared")
-        dependency(projectDir, ":shared", ":taglib")
         dependency(projectDir, ":shared", ":feature:library:api")
         dependency(projectDir, ":shared", ":feature:playlists:api")
         dependency(projectDir, ":shared", ":feature:library:impl")
@@ -2798,7 +2797,7 @@ class ArchitectureCheckPluginFunctionalTest {
         }
         source(projectDir, ":feature:playlists:impl", "PlaylistFeature.kt", source)
         listOf(
-            ":feature:playlists:api", ":feature:library:api", ":core:model", ":core:playback",
+            ":feature:playlists:api", ":feature:library:api", ":core:model",
             ":core:ui", ":core:platform", ":core:database",
         ).forEach { dependency(projectDir, ":feature:playlists:impl", it) }
         forbiddenDependency?.let { dependency(projectDir, ":feature:playlists:impl", it) }

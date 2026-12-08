@@ -1,0 +1,39 @@
+# Tasks: Architecture Refactor V2
+
+## Phase 1: Boundary Hygiene & Queue Ownership
+- [x] 1.1 Remove dead `tagLibReader` wiring and `:shared -> :taglib` dependency
+- [x] 1.2 Narrow over-broad `api(...)` dependencies to `implementation(...)`
+- [x] 1.3 Move `PlaybackQueueContent` and `queue_*` resources/tests from `:feature:playlists:impl` to `:feature:nowplaying`
+- [x] 1.4 Audit SQLDelight migrations, fix warning, and reconcile `ThinSharedInventoryTest`
+
+## Phase 2: Consolidated `:core:preferences`
+- [ ] 2.1 Create `:core:preferences` with unified DataStore and automatic legacy migration
+- [ ] 2.2 Implement generic `SerializedPreferenceOwner<T>`
+- [ ] 2.3 Migrate all 6 preference stores and 5 preference owners from `:shared` to `:core:preferences`
+- [ ] 2.4 Update DI, tests, and `ThinSharedInventoryTest`
+
+## Phase 3: Feature State Holders, Shared UI Strings & Screen Decomposition
+- [ ] 3.1 Move cross-feature UI strings into `:core:ui` and delete `*SharedLabels` adapters
+- [ ] 3.2 Remove duplicated Settings enums and manual mapping in `LibraryRoutes.kt`
+- [ ] 3.3 Introduce `SettingsUiState`/`SettingsActions`/`SettingsStateHolder` and split `SettingsScreen.kt`
+- [ ] 3.4 Collapse 83-param `LibraryRouteScreen` / 40-param `LibraryHomeContent` with cohesive route contracts and split `LibraryAppShell.kt`
+- [ ] 3.5 Decompose `PlaylistScreens.kt`, `LibraryRows.kt`, `SqlDelightLibraryRepository.kt`, and `NowPlayingContent.kt`
+
+## Phase 4: Modular `:core:playback` & Unified Session Ownership
+- [ ] 4.1 Extract `PlaybackModels.kt` and `PlatformPlaybackEngine.kt`
+- [ ] 4.2 Extract pure `PlaybackQueueEngine.kt` and `PlaybackGainCalculator.kt`
+- [ ] 4.3 Extract `PlaybackSleepTimer.kt`, `PlaybackTransitions.kt`, and `PlaybackCheckpointTransport.kt`
+- [ ] 4.4 Slim `PlaybackController.kt` while preserving all contracts and concurrency invariants
+- [ ] 4.5 Unify `PlaybackSessionCoordinator` and session stores out of `:shared`
+
+## Phase 5: Rebalanced Modules, Disjoint Packages & Governance
+- [ ] 5.1 Collapse `:feature:playlists:api` + `:feature:playlists:impl` into `:feature:playlists`
+- [ ] 5.2 Consolidate shared platform utilities into `:core:platform`
+- [ ] 5.3 Align module package roots to be strictly disjoint
+- [ ] 5.4 Enforce disjoint package roots and uniform feature rules in `ArchitectureCheckTask`; remove ad-hoc KSP exemptions
+
+## Phase 6: iOS Bridge Injection, Import Deduplication & CarPlay Extraction
+- [ ] 6.1 Introduce explicit `IOSPlatformBridges` constructor injection from Swift to Koin
+- [ ] 6.2 Deduplicate `IOSLibraryImport.kt` vs `LibraryImportPolicies.swift`
+- [ ] 6.3 Extract `CarPlayFacade` into `:feature:carplay`
+- [ ] 6.4 Sync architecture docs, `progress.md`, `roadmap.md`, and run full verification (`./init.sh`, `architectureCheck`, `spotlessCheck`)

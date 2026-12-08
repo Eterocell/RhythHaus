@@ -11,13 +11,13 @@ public object ArchitectureAllowList {
         mapOf(
             ":androidApp" to setOf(":shared"),
             ":desktopApp" to setOf(":shared"),
-            ":shared" to setOf(":taglib", ":core:model", ":core:database", ":core:platform", ":core:playback", ":core:ui", ":feature:library:api", ":feature:library:impl", ":feature:playlists:api", ":feature:playlists:impl", ":feature:nowplaying", ":feature:search", ":feature:settings"),
+            ":shared" to setOf(":core:model", ":core:database", ":core:platform", ":core:playback", ":core:ui", ":feature:library:api", ":feature:library:impl", ":feature:playlists:api", ":feature:playlists:impl", ":feature:nowplaying", ":feature:search", ":feature:settings"),
             ":feature:nowplaying" to setOf(":core:playback", ":core:ui"),
             ":feature:search" to setOf(":feature:library:api", ":core:ui"),
             ":feature:settings" to setOf(":core:ui"),
             ":feature:onboarding" to setOf(":core:ui"),
             ":feature:library:impl" to setOf(":feature:library:api", ":core:model", ":core:ui", ":core:database", ":core:platform", ":taglib"),
-            ":feature:playlists:impl" to setOf(":feature:playlists:api", ":feature:library:api", ":core:model", ":core:playback", ":core:ui", ":core:platform", ":core:database"),
+            ":feature:playlists:impl" to setOf(":feature:playlists:api", ":feature:library:api", ":core:model", ":core:ui", ":core:platform", ":core:database"),
             ":feature:library:api" to setOf(":core:model"),
             ":core:playback" to setOf(":core:model", ":core:platform"),
         )

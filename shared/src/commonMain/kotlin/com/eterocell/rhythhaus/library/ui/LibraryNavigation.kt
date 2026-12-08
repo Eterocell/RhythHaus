@@ -3,6 +3,8 @@ package com.eterocell.rhythhaus.library.ui
 import com.eterocell.rhythhaus.Track
 import com.eterocell.rhythhaus.albumIdentity
 import com.eterocell.rhythhaus.nowplaying.NowPlayingPanel as NowPlayingPanelKind
+import com.eterocell.rhythhaus.ui.FeatureDismissal
+import com.eterocell.rhythhaus.ui.FeatureDismissalDispatch
 import kotlin.math.roundToInt
 
 sealed interface LibraryRoute {
@@ -382,9 +384,9 @@ internal fun featureDismissalPublisher(
             val target = dismissal?.let {
                 val id = LibraryBackTargetId(destinationId, it.appearance.value)
                 when (it) {
-                    is PlaylistFeatureDismissal.Modal ->
+                    is FeatureDismissal.Modal ->
                         LibraryBackTarget.FeatureModal(id)
-                    is PlaylistFeatureDismissal.Edit ->
+                    is FeatureDismissal.Edit ->
                         LibraryBackTarget.FeatureEdit(id)
                 }
             }
@@ -393,8 +395,7 @@ internal fun featureDismissalPublisher(
                     val current = dismissal
                     if (current != null &&
                         requested.id == target?.id &&
-                        dispatch(current) ==
-                            PlaylistFeatureDismissalDispatch.Started) {
+                        dispatch(current) == FeatureDismissalDispatch.Started) {
                         LibraryBackFeatureRequestResult.Started
                     } else {
                         LibraryBackFeatureRequestResult.Rejected

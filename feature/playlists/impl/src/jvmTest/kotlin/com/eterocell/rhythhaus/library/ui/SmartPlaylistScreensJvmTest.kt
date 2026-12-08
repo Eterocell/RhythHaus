@@ -33,6 +33,7 @@ import com.eterocell.rhythhaus.library.PlaylistEntry
 import com.eterocell.rhythhaus.library.PlaylistSummary
 import com.eterocell.rhythhaus.library.SmartPlaylistRule
 import com.eterocell.rhythhaus.library.SmartPlaylistSummary
+import com.eterocell.rhythhaus.ui.FeatureDismissalDispatch
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -835,7 +836,7 @@ class SmartPlaylistScreensJvmTest {
                 assertEquals(requests[0], requests[1])
 
                 assertEquals(
-                    PlaylistFeatureDismissalDispatch.Started,
+                    FeatureDismissalDispatch.Started,
                     publisher.dismissCurrent())
                 waitForIdle()
                 onAllNodes(hasText("Save")).assertCountEquals(0)
@@ -932,7 +933,7 @@ class SmartPlaylistScreensJvmTest {
                 assertEquals(1, requests.size)
 
                 assertEquals(
-                    PlaylistFeatureDismissalDispatch.Started,
+                    FeatureDismissalDispatch.Started,
                     publisher.dismissCurrent())
                 waitForIdle()
                 onAllNodes(hasText("Cancel")).assertCountEquals(0)

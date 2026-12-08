@@ -4,18 +4,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.PlayableTrack
-import com.eterocell.rhythhaus.PlaybackState
-import com.eterocell.rhythhaus.QueueMutationResult
-import com.eterocell.rhythhaus.QueueOccurrence
 import com.eterocell.rhythhaus.library.PlaylistEntry
 import com.eterocell.rhythhaus.library.PlaylistSummary
 import java.util.Base64
@@ -160,54 +155,6 @@ class PlaylistArtworkJvmTest {
             onAllNodes(hasText("P")).fetchSemanticsNodes().isEmpty()
         }
         assertEquals(0, loadCalls.get())
-    }
-
-    @OptIn(ExperimentalTestApi::class)
-    @Test
-    fun queueRowResolvesLazyArtworkByTrackId() = runComposeUiTest {
-        val loadCalls = AtomicInteger()
-        val queueTrack =
-            PlayableTrack(
-                id = "queue-track",
-                title = "Queue track",
-                artist = "Artist",
-                album = "Album",
-                durationMillis = 1_000,
-                source = AudioSource.FilePath("/queue-track"),
-            )
-        val playbackState =
-            PlaybackState(
-                currentOccurrenceId = "current",
-                queue = listOf(QueueOccurrence("current", queueTrack)),
-            )
-        val destination = PlaylistFeatureDestination("queue-artwork")
-        setContent {
-            PlaybackQueueContent(
-                playbackState = playbackState,
-                destination = destination,
-                appearanceSource =
-                    rememberPlaylistFeatureAppearanceSource(destination),
-                dismissalPublisher = silentPublisher(),
-                windowOverlayPublisher = null,
-                modifier = Modifier.testTag("queue-artwork-surface"),
-                onClose = {},
-                onSaveQueueAsPlaylist = { _, _, _ -> },
-                artworkLoader = { id ->
-                    loadCalls.incrementAndGet()
-                    if (id == "queue-track") artworkBytes() else null
-                },
-                onReorderUpcoming = { _, _ -> QueueMutationResult.Applied },
-                onRemoveUpcoming = { QueueMutationResult.Applied },
-                onClearUpcoming = { QueueMutationResult.Applied },
-            )
-        }
-        waitForIdle()
-        waitUntil(timeoutMillis = 5_000) {
-            onAllNodes(hasContentDescription("Queue track"))
-                .fetchSemanticsNodes()
-                .isNotEmpty()
-        }
-        assertEquals(1, loadCalls.get())
     }
 
     private fun detailState(): PlaylistState =

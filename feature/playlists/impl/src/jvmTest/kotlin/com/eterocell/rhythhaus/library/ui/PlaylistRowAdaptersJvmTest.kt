@@ -1,7 +1,6 @@
 package com.eterocell.rhythhaus.library.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -9,12 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsOff
@@ -30,8 +26,6 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.PlayableTrack
-import com.eterocell.rhythhaus.PlaybackState
-import com.eterocell.rhythhaus.QueueMutationResult
 import com.eterocell.rhythhaus.QueueOccurrence
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.PlaylistEntry
@@ -143,113 +137,6 @@ class PlaylistRowAdaptersJvmTest {
                 )
                 .minimumInteractiveTarget,
         )
-        assertEquals(
-            48.dp,
-            queueRowLayoutPolicy(
-                    800.dp,
-                    isEditable = true,
-                    desktopDensity = false,
-                )
-                .minimumInteractiveTarget,
-        )
-        assertEquals(
-            44.dp,
-            queueRowLayoutPolicy(
-                    360.dp,
-                    isEditable = true,
-                    desktopDensity = true,
-                )
-                .minimumInteractiveTarget,
-        )
-    }
-
-    @OptIn(ExperimentalTestApi::class)
-    @Test
-    fun queueRowsKeepDuplicateOccurrencesAndTheirState() = runComposeUiTest {
-        val track = playableTrack()
-        val playbackState =
-            PlaybackState(
-                currentOccurrenceId = "current",
-                queue =
-                    listOf(
-                        QueueOccurrence("played", track),
-                        QueueOccurrence("current", track),
-                        QueueOccurrence("up-1", track),
-                        QueueOccurrence("up-2", track),
-                    ),
-            )
-        var removedOccurrenceId: String? = null
-        var reordered: Pair<String, Int>? = null
-        var closeCalls = 0
-        val destination = PlaylistFeatureDestination("queue-rows")
-        setContent {
-            Box(Modifier.size(360.dp, 640.dp)) {
-                PlaybackQueueContent(
-                    playbackState = playbackState,
-                    destination = destination,
-                    modifier = Modifier.fillMaxSize().testTag("queue-rows"),
-                    appearanceSource =
-                        rememberPlaylistFeatureAppearanceSource(destination),
-                    dismissalPublisher = silentPublisher(),
-                    windowOverlayPublisher = null,
-                    onClose = { closeCalls++ },
-                    onSaveQueueAsPlaylist = { _, _, _ -> },
-                    onReorderUpcoming = { occurrenceId, targetIndex ->
-                        reordered = occurrenceId to targetIndex
-                        QueueMutationResult.Applied
-                    },
-                    onRemoveUpcoming = { occurrenceId ->
-                        removedOccurrenceId = occurrenceId
-                        QueueMutationResult.Applied
-                    },
-                    onClearUpcoming = { QueueMutationResult.Applied },
-                    artworkLoader = { null },
-                )
-            }
-        }
-        waitForIdle()
-
-        onNodeWithTag("queue-rows").assertExists()
-        onAllNodes(hasText("Track")).assertCountEquals(4)
-        onAllNodes(
-                SemanticsMatcher.expectValue(
-                    SemanticsProperties.StateDescription,
-                    "Current queue track",
-                ),
-            )
-            .assertCountEquals(1)
-        onAllNodes(
-                SemanticsMatcher.expectValue(
-                    SemanticsProperties.StateDescription,
-                    "Previously played queue track",
-                ),
-            )
-            .assertCountEquals(1)
-        val removeActions =
-            onAllNodes(hasContentDescription("Remove Track from queue"))
-        removeActions.assertCountEquals(2)
-        removeActions[0]
-            .assertWidthIsAtLeast(48.dp)
-            .assertHeightIsAtLeast(48.dp)
-        val reorderActions =
-            onAllNodes(hasContentDescription("Reorder Track in queue"))
-        reorderActions.assertCountEquals(2)
-        reorderActions[0]
-            .assertWidthIsAtLeast(48.dp)
-            .assertHeightIsAtLeast(48.dp)
-
-        onAllNodes(hasContentDescription("Move Track down in queue"))[0]
-            .performClick()
-        waitForIdle()
-        assertEquals("up-1" to 1, reordered)
-
-        onAllNodes(hasContentDescription("Remove Track from queue"))[1]
-            .performClick()
-        waitForIdle()
-        assertEquals("up-2", removedOccurrenceId)
-
-        onAllNodes(hasContentDescription("Back to player"))[0].performClick()
-        assertEquals(1, closeCalls)
     }
 
     @OptIn(ExperimentalTestApi::class)

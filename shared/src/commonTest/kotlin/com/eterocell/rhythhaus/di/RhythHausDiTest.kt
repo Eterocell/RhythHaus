@@ -5,17 +5,12 @@ import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.PlaybackController
 import com.eterocell.rhythhaus.PlaybackProcessLifecycle
 import com.eterocell.rhythhaus.carplay.CarPlayFacade
-import com.eterocell.rhythhaus.library.InMemoryLibraryRepository
 import com.eterocell.rhythhaus.library.LibraryDatabase
-import com.eterocell.rhythhaus.library.LibraryPlatformKind
 import com.eterocell.rhythhaus.library.LibraryRepository
 import com.eterocell.rhythhaus.library.LibraryScanner
-import com.eterocell.rhythhaus.library.LibrarySource
 import com.eterocell.rhythhaus.library.PlatformSourceAccess
 import com.eterocell.rhythhaus.library.PlaylistRepository
-import com.eterocell.rhythhaus.library.ScanStatus
 import com.eterocell.rhythhaus.library.impl.AudioMetadataReader
-import com.eterocell.rhythhaus.library.impl.PlatformScanEvent
 import com.eterocell.rhythhaus.library.libraryImplementationModule
 import com.eterocell.rhythhaus.library.ui.PlaylistStateOwner
 import com.eterocell.rhythhaus.onboarding.OnboardingPreferenceStore
@@ -26,8 +21,6 @@ import com.eterocell.rhythhaus.session.PlaybackSessionReconciler
 import com.eterocell.rhythhaus.session.PlaybackSessionSnapshot
 import com.eterocell.rhythhaus.session.PlaybackSessionStore
 import com.eterocell.rhythhaus.session.RevisionedPlaybackSessionSnapshot
-import com.eterocell.rhythhaus.taglib.TagLibReader
-import com.eterocell.rhythhaus.taglib.TagReadResult
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -101,7 +94,6 @@ class RhythHausDiTest {
 
         try {
             val koin = application.koin
-            assertNotNull(koin.get<TagLibReader>())
             assertNotNull(koin.get<AudioMetadataReader>())
             assertNotNull(koin.get<LibraryDatabase>())
             assertNotNull(koin.get<LibraryRepository>())
@@ -271,50 +263,6 @@ class RhythHausDiTest {
             }
         }
     }
-
-    @Test
-    fun koinResolvesLibraryScannerFromTestSafeDependencies() {
-        stopKoin()
-        val koinApplication = startKoin {
-            modules(
-                module {
-                    single<TagLibReader> { FakeTagLibReader }
-                    single { AudioMetadataReader(tagLibReader = get()) }
-                    single<LibraryRepository> { InMemoryLibraryRepository() }
-                    single<PlatformSourceAccess> { FakePlatformSourceAccess }
-                    single {
-                        val platformAccess = get<PlatformSourceAccess>()
-                        LibraryScanner(
-                            repository = get(),
-                            platformScanner = platformAccess,
-                            metadataReader = get(),
-                            now = { 100L },
-                            idFactory = { prefix -> "$prefix-id" },
-                        )
-                    }
-                },
-            )
-        }
-
-        try {
-            val scanner = koinApplication.koin.get<LibraryScanner>()
-            val source =
-                LibrarySource(
-                    id = "source-1",
-                    platformKind = LibraryPlatformKind.JvmFolder,
-                    displayName = "Music",
-                    handle = "/Music",
-                    createdAtEpochMillis = 1L,
-                )
-
-            val result = scanner.scan(source)
-
-            assertEquals(ScanStatus.Completed, result.status)
-            assertEquals(0, result.filesVisited)
-        } finally {
-            stopKoin()
-        }
-    }
 }
 
 internal expect fun prepareDiTestPlatform()
@@ -378,15 +326,3 @@ private suspend fun withRestoreScope(
             processScope.cancel()
         }
     }
-
-private object FakePlatformSourceAccess : PlatformSourceAccess {
-    override fun scan(source: LibrarySource): Sequence<PlatformScanEvent> =
-        emptySequence()
-}
-
-private object FakeTagLibReader : TagLibReader {
-    override fun readPath(path: String): TagReadResult =
-        TagReadResult.Unsupported("not used")
-
-    override fun readProperties(path: String): Map<String, String> = emptyMap()
-}

@@ -9,7 +9,6 @@ import com.eterocell.rhythhaus.SleepTimerState
 import com.eterocell.rhythhaus.Track
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.ui.LocalTrackArtworkLoader
-import com.eterocell.rhythhaus.taglib.TagLibReader
 import org.jetbrains.compose.resources.stringResource
 import rhythhaus.shared.generated.resources.Res
 import rhythhaus.shared.generated.resources.album_artwork
@@ -36,7 +35,6 @@ public fun NowPlayingScreen(
     track: Track,
     playbackState: PlaybackState,
     playbackController: PlaybackController,
-    tagLibReader: TagLibReader,
     currentLibraryTrack: LibraryTrack?,
     onBack: () -> Unit,
     sleepTimerState: SleepTimerState,

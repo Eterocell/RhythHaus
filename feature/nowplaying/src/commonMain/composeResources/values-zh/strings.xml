@@ -60,4 +60,26 @@
         <item quantity="other">将在剩余 %1$d 首歌曲后停止；10 秒淡出：%2$s</item>
     </plurals>
     <string name="track_number_format">第 %1$d 轨</string>
+    <string name="queue_empty">队列中暂无内容</string>
+    <string name="queue_save_as_playlist">将队列保存为播放列表</string>
+    <string name="queue_save_create">创建播放列表</string>
+    <string name="queue_save_name_label">播放列表名称</string>
+    <string name="queue_save_cancel">取消</string>
+    <string name="queue_save_failed">无法保存播放列表更改</string>
+    <string name="queue_title">队列</string>
+    <string name="queue_back_to_player">返回播放器</string>
+    <string name="queue_played">已播放</string>
+    <string name="queue_played_state">已播放队列曲目</string>
+    <string name="queue_current">当前</string>
+    <string name="queue_upcoming">即将播放</string>
+    <string name="queue_current_state">当前队列曲目</string>
+    <string name="queue_upcoming_state">即将播放的队列曲目</string>
+    <string name="queue_changed">队列已更改，请检查后重试。</string>
+    <string name="queue_remove_format">从队列移除 %1$s</string>
+    <string name="queue_move_up_format">在队列中将 %1$s 上移</string>
+    <string name="queue_move_down_format">在队列中将 %1$s 下移</string>
+    <string name="queue_drag_format">在队列中重新排序 %1$s</string>
+    <string name="queue_clear_confirm">清除即将播放</string>
+    <string name="queue_clear_confirmation">要清除所有即将播放的曲目吗？当前曲目将继续播放。</string>
+    <string name="queue_clear_upcoming">清除即将播放</string>
 </resources>

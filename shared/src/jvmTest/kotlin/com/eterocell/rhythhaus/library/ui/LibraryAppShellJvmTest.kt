@@ -107,8 +107,6 @@ import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupUiError
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupUiState
 import com.eterocell.rhythhaus.playlistbackup.PlaylistDocumentFormat
 import com.eterocell.rhythhaus.playlistbackup.createPlaylistBackupController
-import com.eterocell.rhythhaus.taglib.TagLibReader
-import com.eterocell.rhythhaus.taglib.TagReadResult
 import com.eterocell.rhythhaus.theme.RhythHausThemeMode
 import com.eterocell.rhythhaus.toPlayableTrack
 import java.util.Locale
@@ -4720,7 +4718,6 @@ class LibraryAppShellJvmTest {
                                         ?.id,
                                 ),
                             libraryTracks = libraryTracks,
-                            tagLibReader = UnusedTagLibReader,
                             playbackController = mountedController,
                             playlistRepository = playlistRepository,
                             playlistState = displayedPlaylistState,
@@ -4870,13 +4867,6 @@ class LibraryAppShellJvmTest {
         override fun launch() {
             launchCalls++
         }
-    }
-
-    private object UnusedTagLibReader : TagLibReader {
-        override fun readPath(path: String) =
-            TagReadResult.Unsupported("unused")
-
-        override fun readProperties(path: String) = emptyMap<String, String>()
     }
 
     private object EmptyPlaylistRepository : PlaylistRepository {

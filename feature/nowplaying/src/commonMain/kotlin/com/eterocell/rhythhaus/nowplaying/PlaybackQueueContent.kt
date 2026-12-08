@@ -1,4 +1,4 @@
-package com.eterocell.rhythhaus.library.ui
+package com.eterocell.rhythhaus.nowplaying
 
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +35,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -45,7 +47,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eterocell.rhythhaus.PlayableTrack
@@ -55,35 +61,54 @@ import com.eterocell.rhythhaus.QueueOccurrence
 import com.eterocell.rhythhaus.theme.HausColors
 import com.eterocell.rhythhaus.ui.ArtworkImageRole
 import com.eterocell.rhythhaus.ui.BackChip
+import com.eterocell.rhythhaus.ui.DismissalAppearance
+import com.eterocell.rhythhaus.ui.FeatureAppearanceSource
+import com.eterocell.rhythhaus.ui.FeatureDestination
+import com.eterocell.rhythhaus.ui.FeatureDismissal
+import com.eterocell.rhythhaus.ui.FeatureDismissalPublisher
 import com.eterocell.rhythhaus.ui.HausButton as Button
+import com.eterocell.rhythhaus.ui.HausDialog
 import com.eterocell.rhythhaus.ui.HausIconButton as IconButton
 import com.eterocell.rhythhaus.ui.HausSongRow
 import com.eterocell.rhythhaus.ui.HausWindowOverlayPublisher
+import com.eterocell.rhythhaus.ui.LazyArtworkImage
 import com.eterocell.rhythhaus.ui.LocalHausDesktopDensity
+import com.eterocell.rhythhaus.ui.PublishFeatureDismissal
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import rhythhaus.feature.playlists.generated.resources.Res
-import rhythhaus.feature.playlists.generated.resources.playlist_create
-import rhythhaus.feature.playlists.generated.resources.playlist_empty_queue
-import rhythhaus.feature.playlists.generated.resources.queue_back_to_player
-import rhythhaus.feature.playlists.generated.resources.queue_changed
-import rhythhaus.feature.playlists.generated.resources.queue_clear_confirm
-import rhythhaus.feature.playlists.generated.resources.queue_clear_confirmation
-import rhythhaus.feature.playlists.generated.resources.queue_clear_upcoming
-import rhythhaus.feature.playlists.generated.resources.queue_current
-import rhythhaus.feature.playlists.generated.resources.queue_current_state
-import rhythhaus.feature.playlists.generated.resources.queue_drag_format
-import rhythhaus.feature.playlists.generated.resources.queue_move_down_format
-import rhythhaus.feature.playlists.generated.resources.queue_move_up_format
-import rhythhaus.feature.playlists.generated.resources.queue_played
-import rhythhaus.feature.playlists.generated.resources.queue_played_state
-import rhythhaus.feature.playlists.generated.resources.queue_remove_format
-import rhythhaus.feature.playlists.generated.resources.queue_save_as_playlist
-import rhythhaus.feature.playlists.generated.resources.queue_title
-import rhythhaus.feature.playlists.generated.resources.queue_upcoming
-import rhythhaus.feature.playlists.generated.resources.queue_upcoming_state
+import rhythhaus.feature.nowplaying.generated.resources.Res
+import rhythhaus.feature.nowplaying.generated.resources.queue_back_to_player
+import rhythhaus.feature.nowplaying.generated.resources.queue_changed
+import rhythhaus.feature.nowplaying.generated.resources.queue_clear_confirm
+import rhythhaus.feature.nowplaying.generated.resources.queue_clear_confirmation
+import rhythhaus.feature.nowplaying.generated.resources.queue_clear_upcoming
+import rhythhaus.feature.nowplaying.generated.resources.queue_current
+import rhythhaus.feature.nowplaying.generated.resources.queue_current_state
+import rhythhaus.feature.nowplaying.generated.resources.queue_drag_format
+import rhythhaus.feature.nowplaying.generated.resources.queue_empty
+import rhythhaus.feature.nowplaying.generated.resources.queue_move_down_format
+import rhythhaus.feature.nowplaying.generated.resources.queue_move_up_format
+import rhythhaus.feature.nowplaying.generated.resources.queue_played
+import rhythhaus.feature.nowplaying.generated.resources.queue_played_state
+import rhythhaus.feature.nowplaying.generated.resources.queue_remove_format
+import rhythhaus.feature.nowplaying.generated.resources.queue_save_as_playlist
+import rhythhaus.feature.nowplaying.generated.resources.queue_save_cancel
+import rhythhaus.feature.nowplaying.generated.resources.queue_save_create
+import rhythhaus.feature.nowplaying.generated.resources.queue_save_failed
+import rhythhaus.feature.nowplaying.generated.resources.queue_save_name_label
+import rhythhaus.feature.nowplaying.generated.resources.queue_title
+import rhythhaus.feature.nowplaying.generated.resources.queue_upcoming
+import rhythhaus.feature.nowplaying.generated.resources.queue_upcoming_state
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
+
+/** Result of saving the current playback queue as a playlist. */
+public enum class QueueSaveOutcome {
+    Confirmed,
+    Failed,
+}
 
 internal enum class QueueRowRole {
     Played,
@@ -246,29 +271,38 @@ internal fun queueDragTargetIndex(
     return nearestIndex
 }
 
+private data class QueueNameDraft(
+    val enteredText: String = "",
+    val showFailure: Boolean = false,
+) {
+    fun confirmedName(): String? = enteredText.trim().takeIf(String::isNotEmpty)
+
+    fun validationFailed(): QueueNameDraft = copy(showFailure = true)
+}
+
 private data class QueueSaveDraft(
-    val name: PlaylistNameDraft,
+    val name: QueueNameDraft,
     val trackIds: List<String>,
-    val appearance: PlaylistDismissalAppearance,
+    val appearance: DismissalAppearance,
     val pending: Boolean = false,
 )
 
 /**
- * Renders the one authoritative playback queue surface used by expanded Now
- * Playing. Queue mutations are supplied by Shared and retain their existing
+ * Renders the authoritative playback queue surface used by expanded Now
+ * Playing. Queue mutations are supplied by the host and retain their existing
  * serialized controller path.
  */
 @Composable
 @OptIn(ExperimentalComposeUiApi::class)
 public fun PlaybackQueueContent(
     playbackState: PlaybackState,
-    destination: PlaylistFeatureDestination,
-    appearanceSource: PlaylistFeatureAppearanceSource,
-    dismissalPublisher: PlaylistFeatureDismissalPublisher,
+    destination: FeatureDestination,
+    appearanceSource: FeatureAppearanceSource,
+    dismissalPublisher: FeatureDismissalPublisher,
     windowOverlayPublisher: HausWindowOverlayPublisher?,
     onClose: () -> Unit,
     onSaveQueueAsPlaylist:
-        (String, List<String>, (PlaylistStateAction) -> Unit) -> Unit,
+        (String, List<String>, (QueueSaveOutcome) -> Unit) -> Unit,
     onReorderUpcoming: suspend (String, Int) -> QueueMutationResult,
     onRemoveUpcoming: suspend (String) -> QueueMutationResult,
     onClearUpcoming: suspend () -> QueueMutationResult,
@@ -278,9 +312,9 @@ public fun PlaybackQueueContent(
     val desktopDensity = LocalHausDesktopDensity.current
     var showQueueChanged by remember { mutableStateOf(false) }
     var saveDraft by remember { mutableStateOf<QueueSaveDraft?>(null) }
-    var saveOutcome by remember { mutableStateOf<PlaylistStateAction?>(null) }
+    var saveFailed by remember { mutableStateOf(false) }
     var clearConfirmation by remember {
-        mutableStateOf<PlaylistDismissalAppearance?>(null)
+        mutableStateOf<DismissalAppearance?>(null)
     }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -330,7 +364,7 @@ public fun PlaybackQueueContent(
                 stringResource(Res.string.queue_title),
                 modifier = Modifier.weight(1f),
                 color = HausColors.current.textPrimary,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+                fontWeight = FontWeight.Black,
                 fontSize = 18.sp,
             )
         }
@@ -349,12 +383,12 @@ public fun PlaybackQueueContent(
                         onClick = {
                             saveDraft =
                                 QueueSaveDraft(
-                                    name = PlaylistNameDraft(),
+                                    name = QueueNameDraft(),
                                     trackIds = presentation.saveableTrackIds,
                                     appearance =
                                         appearanceSource.next("save-queue"),
                                 )
-                            saveOutcome = null
+                            saveFailed = false
                         },
                         modifier =
                             Modifier.focusRequester(saveQueueFocusRequester)
@@ -373,8 +407,12 @@ public fun PlaybackQueueContent(
             }
             if (presentation.isEmpty) {
                 item(key = "queue-empty") {
-                    EmptyPlaylistMessage(
-                        stringResource(Res.string.playlist_empty_queue),
+                    Text(
+                        stringResource(Res.string.queue_empty),
+                        modifier =
+                            Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                        color = HausColors.current.textSecondary,
+                        fontSize = 15.sp,
                     )
                 }
             } else {
@@ -416,7 +454,7 @@ public fun PlaybackQueueContent(
                                 stringResource(Res.string.queue_upcoming),
                                 Modifier.weight(1f),
                             )
-                            CompactAction(
+                            QueueCompactAction(
                                 stringResource(Res.string.queue_clear_upcoming),
                                 Modifier,
                             ) {
@@ -486,13 +524,13 @@ public fun PlaybackQueueContent(
         publisher = dismissalPublisher,
         dismissal =
             saveDraft?.let {
-                PlaylistFeatureDismissal.Modal(
+                FeatureDismissal.Modal(
                     destination,
                     checkNotNull(saveAppearance),
                 )
             }
                 ?: clearConfirmation?.let {
-                    PlaylistFeatureDismissal.Modal(
+                    FeatureDismissal.Modal(
                         destination,
                         checkNotNull(clearAppearance),
                     )
@@ -501,7 +539,7 @@ public fun PlaybackQueueContent(
         when (dismissal.appearance) {
             saveAppearance -> {
                 saveDraft = null
-                saveOutcome = null
+                saveFailed = false
             }
             clearAppearance -> clearConfirmation = null
             else -> Unit
@@ -514,30 +552,25 @@ public fun PlaybackQueueContent(
         } else {
             @Composable {
                 saveDraft?.let { save ->
-                    PlaylistNameDialog(
+                    QueueSaveDialog(
                         title =
                             stringResource(Res.string.queue_save_as_playlist),
                         confirmLabel =
-                            stringResource(Res.string.playlist_create),
+                            stringResource(Res.string.queue_save_create),
                         draft = save.name,
-                        notice =
-                            playlistNameModalPresentation(
-                                    save.name,
-                                    saveOutcome,
-                                )
-                                .notice,
+                        showSaveFailed = saveFailed,
+                        isPending = save.pending,
                         onDraftChange = {
                             if (saveDraft?.appearance == save.appearance &&
                                 !save.pending) {
-                                saveDraft =
-                                    save.copy(name = PlaylistNameDraft(it))
-                                saveOutcome = null
+                                saveDraft = save.copy(name = QueueNameDraft(it))
+                                saveFailed = false
                             }
                         },
                         onDismiss = {
                             if (saveDraft?.appearance == save.appearance) {
                                 saveDraft = null
-                                saveOutcome = null
+                                saveFailed = false
                             }
                         },
                         onConfirm = {
@@ -547,7 +580,7 @@ public fun PlaybackQueueContent(
                                 if (name == null) {
                                     saveDraft =
                                         save.copy(
-                                            name = save.name.mutationFailed(),
+                                            name = save.name.validationFailed(),
                                         )
                                 } else {
                                     saveDraft = save.copy(pending = true)
@@ -557,11 +590,13 @@ public fun PlaybackQueueContent(
                                     ) { outcome ->
                                         if (saveDraft?.appearance ==
                                             save.appearance) {
-                                            saveOutcome = outcome
+                                            saveFailed =
+                                                outcome ==
+                                                    QueueSaveOutcome.Failed
                                             saveDraft =
-                                                if (outcome
-                                                    is
-                                                    PlaylistStateAction.SnapshotConfirmed) {
+                                                if (outcome ==
+                                                    QueueSaveOutcome
+                                                        .Confirmed) {
                                                     null
                                                 } else {
                                                     save.copy(pending = false)
@@ -575,7 +610,7 @@ public fun PlaybackQueueContent(
                 }
 
                 clearConfirmation?.let { confirmation ->
-                    ConfirmationDialog(
+                    QueueConfirmationDialog(
                         title = stringResource(Res.string.queue_clear_confirm),
                         message =
                             stringResource(Res.string.queue_clear_confirmation),
@@ -610,12 +645,9 @@ public fun PlaybackQueueContent(
     if (windowOverlayPublisher == null) {
         modalContent?.invoke()
     } else {
-        // Only clear the shared slot this surface actually filled: a dispose or
-        // an empty recomposition would otherwise erase another publisher's
-        // modal (the queue surface stays composed while dialogs come and go).
         val ownsPublishedOverlay =
             remember(windowOverlayPublisher) {
-                androidx.compose.runtime.mutableStateOf(false)
+                mutableStateOf(false)
             }
         DisposableEffect(windowOverlayPublisher) {
             onDispose {
@@ -653,16 +685,184 @@ public fun PlaybackQueueContent(
 }
 
 @Composable
+private fun QueueCompactAction(
+    text: String,
+    modifier: Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier =
+            modifier.heightIn(min = 44.dp).semantics {
+                contentDescription = text
+            },
+        cornerRadius = 14.dp,
+        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        colors =
+            ButtonDefaults.buttonColors(
+                color = HausColors.current.surface,
+                contentColor = HausColors.current.textPrimary,
+            ),
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.semantics { contentDescription = text },
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 20.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun QueueSaveDialog(
+    title: String,
+    draft: QueueNameDraft,
+    showSaveFailed: Boolean,
+    onDraftChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    confirmLabel: String = title,
+    isPending: Boolean = false,
+) {
+    HausDialog(
+        title = title,
+        onDismiss = onDismiss,
+        body = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    title,
+                    color = HausColors.current.textPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Black,
+                )
+                TextField(
+                    value = draft.enteredText,
+                    onValueChange = onDraftChange,
+                    modifier =
+                        Modifier.fillMaxWidth().testTag("playlist-name-field"),
+                    label = stringResource(Res.string.queue_save_name_label),
+                    useLabelAsPlaceholder = true,
+                    enabled = !isPending,
+                    singleLine = true,
+                    insideMargin = DpSize(14.dp, 12.dp),
+                    cornerRadius = 12.dp,
+                    textStyle =
+                        TextStyle(
+                            color = HausColors.current.textPrimary,
+                            fontSize = 15.sp,
+                        ),
+                    cursorBrush = SolidColor(HausColors.current.primaryAction),
+                    colors =
+                        TextFieldDefaults.textFieldColors(
+                            backgroundColor = HausColors.current.background,
+                            borderColor = HausColors.current.divider,
+                            labelColor = HausColors.current.textSecondary,
+                        ),
+                )
+                if (draft.showFailure) {
+                    Text(
+                        stringResource(Res.string.queue_save_name_label),
+                        color = HausColors.current.error,
+                        fontSize = 12.sp,
+                    )
+                }
+                if (showSaveFailed) {
+                    Text(
+                        stringResource(Res.string.queue_save_failed),
+                        color = HausColors.current.error,
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+        },
+        actions = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                QueueCompactAction(
+                    stringResource(Res.string.queue_save_cancel),
+                    Modifier.weight(1f),
+                    onClick = onDismiss,
+                )
+                QueueCompactAction(
+                    confirmLabel,
+                    Modifier.weight(1f).testTag("playlist-name-confirm"),
+                    enabled = !isPending,
+                    onClick = onConfirm,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun QueueConfirmationDialog(
+    title: String,
+    message: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    HausDialog(
+        title = title,
+        onDismiss = onDismiss,
+        body = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    title,
+                    color = HausColors.current.textPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Black,
+                )
+                Text(
+                    message,
+                    color = HausColors.current.textSecondary,
+                    fontSize = 14.sp,
+                )
+            }
+        },
+        actions = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                QueueCompactAction(
+                    stringResource(Res.string.queue_save_cancel),
+                    Modifier.weight(1f),
+                    onClick = onDismiss,
+                )
+                QueueCompactAction(
+                    title,
+                    Modifier.weight(1f).testTag("playlist-confirm"),
+                    onClick = onConfirm,
+                )
+            }
+        },
+    )
+}
+
+@Composable
 private fun PlaybackQueueSectionLabel(
     text: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Text(
         text = text,
         modifier = modifier.padding(vertical = 4.dp),
         color = HausColors.current.textPrimary,
         fontSize = 13.sp,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+        fontWeight = FontWeight.Black,
     )
 }
 
@@ -703,7 +903,10 @@ private fun PlaybackQueueOccurrenceRow(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val layoutPolicy =
             queueRowLayoutPolicy(
-                maxWidth, row.availableActions.isNotEmpty(), desktopDensity)
+                maxWidth,
+                row.availableActions.isNotEmpty(),
+                desktopDensity,
+            )
         Column(
             modifier =
                 Modifier.fillMaxWidth()
@@ -745,7 +948,8 @@ private fun PlaybackQueueOccurrenceRow(
                     Text(
                         "▶",
                         color = HausColors.current.primaryAction,
-                        fontSize = 14.sp)
+                        fontSize = 14.sp,
+                    )
                 },
                 trailing = {
                     if (layoutPolicy.actionPlacement ==
@@ -835,7 +1039,8 @@ private fun PlaybackQueueDragHandle(
                                         y,
                                         rowCenters,
                                         upcomingIds,
-                                        occurrenceId)
+                                        occurrenceId,
+                                    )
                                 if (targetIndex != upcomingIndex)
                                     onDragTarget(targetIndex)
                             }
@@ -864,7 +1069,7 @@ private fun PlaybackQueueArtwork(
     track: PlayableTrack,
     artworkLoader: suspend (String) -> ByteArray?,
 ) {
-    PlaylistLazyArtworkImage(
+    LazyArtworkImage(
         trackId = track.id,
         eagerArtworkBytes = track.artworkBytes,
         contentDescription = track.title,
@@ -877,7 +1082,7 @@ private fun PlaybackQueueArtwork(
             Text(
                 track.title.firstOrNull()?.uppercase() ?: "♪",
                 color = HausColors.current.textPrimary,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+                fontWeight = FontWeight.Black,
             )
         }
     }

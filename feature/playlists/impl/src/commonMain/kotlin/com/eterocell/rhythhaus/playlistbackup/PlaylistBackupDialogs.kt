@@ -30,10 +30,10 @@ import com.eterocell.rhythhaus.library.PlaylistSummary
 import com.eterocell.rhythhaus.library.ui.PlaylistDismissalAppearance
 import com.eterocell.rhythhaus.library.ui.PlaylistFeatureAppearanceSource
 import com.eterocell.rhythhaus.library.ui.PlaylistFeatureDestination
-import com.eterocell.rhythhaus.library.ui.PlaylistFeatureDismissal
 import com.eterocell.rhythhaus.library.ui.PlaylistFeatureDismissalPublisher
 import com.eterocell.rhythhaus.library.ui.PublishFeatureDismissal
 import com.eterocell.rhythhaus.theme.HausColors
+import com.eterocell.rhythhaus.ui.FeatureDismissal
 import com.eterocell.rhythhaus.ui.HausButton as Button
 import com.eterocell.rhythhaus.ui.HausDialog
 import com.eterocell.rhythhaus.ui.HausLazyDialog
@@ -588,7 +588,7 @@ public fun PlaylistBackupPreviewDialog(
     PublishFeatureDismissal(
         destination,
         dismissalPublisher,
-        PlaylistFeatureDismissal.Modal(destination, appearance)) {
+        FeatureDismissal.Modal(destination, appearance)) {
             onDismiss()
         }
 }
@@ -665,7 +665,7 @@ public fun PlaylistBackupResultDialog(
     PublishFeatureDismissal(
         destination,
         dismissalPublisher,
-        PlaylistFeatureDismissal.Modal(destination, appearance)) {
+        FeatureDismissal.Modal(destination, appearance)) {
             onDismiss()
         }
 }

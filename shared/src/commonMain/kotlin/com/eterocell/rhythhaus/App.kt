@@ -15,7 +15,6 @@ import com.eterocell.rhythhaus.notificationpermission.MediaNotificationPermissio
 import com.eterocell.rhythhaus.notificationpermission.UnavailableMediaNotificationPermissionController
 import com.eterocell.rhythhaus.onboarding.OnboardingPreferenceStore
 import com.eterocell.rhythhaus.session.PlaybackSessionReconciler
-import com.eterocell.rhythhaus.taglib.TagLibReader
 import com.eterocell.rhythhaus.theme.ThemePreferenceOwner
 import com.eterocell.rhythhaus.theme.ThemePreferenceStore
 import kotlinx.coroutines.flow.Flow
@@ -35,7 +34,6 @@ fun App(
     val controller = koinInject<PlaybackController>()
     val outputStatusProvider =
         koinInject<PlatformPlaybackEngine>() as? PlaybackOutputStatusProvider
-    val tagLibReader = koinInject<TagLibReader>()
     val repository = koinInject<LibraryRepository>()
     val processState = koinInject<AppProcessState>()
     val playlistRepository = koinInject<PlaylistRepository>()
@@ -62,7 +60,6 @@ fun App(
                 playlistRepository = playlistRepository,
                 platformAccess = platformAccess,
                 scanner = scanner,
-                tagLibReader = tagLibReader,
                 processState = processState,
                 playbackReconciler = playbackReconciler,
                 playlistStateOwner = playlistStateOwner,

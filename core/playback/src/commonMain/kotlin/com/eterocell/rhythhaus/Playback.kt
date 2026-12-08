@@ -101,14 +101,6 @@ public class PlaybackFailureException(
     public val error: PlaybackError,
 ) : IllegalStateException(error.message)
 
-/** Identifies one queue occurrence and its track, including duplicates. */
-public data class QueueOccurrence(
-    /** Stable identifier for this queue occurrence. */
-    public val id: String,
-    /** Track assigned to this queue occurrence. */
-    public val track: PlayableTrack,
-)
-
 /** Result of a queue mutation. */
 public sealed interface QueueMutationResult {
     /** Indicates that the mutation was applied. */

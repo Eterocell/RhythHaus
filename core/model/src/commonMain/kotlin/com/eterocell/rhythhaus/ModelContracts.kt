@@ -221,3 +221,11 @@ public sealed interface AudioSource {
         public override val stableKey: String = displayName,
     ) : AudioSource
 }
+
+/** Identifies one queue occurrence and its track, including duplicates. */
+public data class QueueOccurrence(
+    /** Stable identifier for this queue occurrence. */
+    public val id: String,
+    /** Track assigned to this queue occurrence. */
+    public val track: PlayableTrack,
+)

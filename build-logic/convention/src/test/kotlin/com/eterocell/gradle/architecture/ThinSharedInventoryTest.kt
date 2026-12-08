@@ -18,6 +18,7 @@ class ThinSharedInventoryTest {
     private val approved = setOf(
         // Later app-owned facades, shell, and preference owners: docs/architecture.md
         // "Retained additions after the original inventory" records ownership authority.
+        "src/androidMain/kotlin/com/eterocell/rhythhaus/AppStartupDrawn.android.kt",
         "src/androidMain/kotlin/com/eterocell/rhythhaus/library/DefaultLibrarySource.android.kt",
         "src/androidMain/kotlin/com/eterocell/rhythhaus/library/PlatformFolderPickerFacade.android.kt",
         "src/androidMain/kotlin/com/eterocell/rhythhaus/onboarding/OnboardingPlatform.android.kt",
@@ -31,6 +32,7 @@ class ThinSharedInventoryTest {
         "src/commonMain/kotlin/com/eterocell/rhythhaus/AppLibraryOrchestrator.kt",
         "src/commonMain/kotlin/com/eterocell/rhythhaus/AppMetadataOverride.kt",
         "src/commonMain/kotlin/com/eterocell/rhythhaus/AppProcessState.kt",
+        "src/commonMain/kotlin/com/eterocell/rhythhaus/AppStartupDrawn.kt",
         "src/commonMain/kotlin/com/eterocell/rhythhaus/LibraryOperationCoordinator.kt",
         "src/commonMain/kotlin/com/eterocell/rhythhaus/carplay/CarPlayFacade.kt",
         "src/commonMain/kotlin/com/eterocell/rhythhaus/library/DefaultLibrarySource.kt",
@@ -58,6 +60,8 @@ class ThinSharedInventoryTest {
         "src/commonMain/kotlin/com/eterocell/rhythhaus/systemui/AppSystemBarAppearance.kt",
         "src/commonMain/kotlin/com/eterocell/rhythhaus/theme/PlatformDynamicColor.kt",
         "src/commonMain/kotlin/com/eterocell/rhythhaus/theme/ThemePreferenceOwner.kt",
+        "src/iosMain/kotlin/com/eterocell/rhythhaus/AppStartupDrawn.ios.kt",
+        "src/iosMain/kotlin/com/eterocell/rhythhaus/IOSPreferencePath.kt",
         "src/iosMain/kotlin/com/eterocell/rhythhaus/library/DefaultLibrarySource.ios.kt",
         "src/iosMain/kotlin/com/eterocell/rhythhaus/library/IOSLibraryImport.kt",
         "src/iosMain/kotlin/com/eterocell/rhythhaus/library/PlatformFolderPicker.ios.kt",
@@ -69,6 +73,8 @@ class ThinSharedInventoryTest {
         "src/iosMain/kotlin/com/eterocell/rhythhaus/playback/ReplayGainPreferenceStore.ios.kt",
         "src/iosMain/kotlin/com/eterocell/rhythhaus/systemui/AppSystemBarAppearance.ios.kt",
         "src/iosMain/kotlin/com/eterocell/rhythhaus/theme/PlatformDynamicColor.ios.kt",
+        "src/jvmMain/kotlin/com/eterocell/rhythhaus/AppStartupDrawn.jvm.kt",
+        "src/jvmMain/kotlin/com/eterocell/rhythhaus/JvmAppDataPaths.kt",
         "src/jvmMain/kotlin/com/eterocell/rhythhaus/library/DefaultLibrarySource.jvm.kt",
         "src/jvmMain/kotlin/com/eterocell/rhythhaus/library/PlatformFolderPickerFacade.jvm.kt",
         "src/jvmMain/kotlin/com/eterocell/rhythhaus/onboarding/OnboardingPlatform.jvm.kt",
