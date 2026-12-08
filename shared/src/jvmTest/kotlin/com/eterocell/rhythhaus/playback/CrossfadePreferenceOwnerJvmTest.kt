@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import com.eterocell.rhythhaus.CrossfadeDuration
+import com.eterocell.rhythhaus.preferences.*
 import java.io.IOException
 import java.nio.file.Files
 import kotlin.test.Test

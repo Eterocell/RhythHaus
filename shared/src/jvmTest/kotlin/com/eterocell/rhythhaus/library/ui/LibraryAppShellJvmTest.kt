@@ -4748,11 +4748,11 @@ class LibraryAppShellJvmTest {
                             coordinatorMutationsEnabled = true,
                             settingsAppearance = settingsAppearance,
                             replayGainState =
-                                com.eterocell.rhythhaus.playback
+                                com.eterocell.rhythhaus.preferences
                                     .ReplayGainPreferenceState(isBusy = false),
                             onReplayGainModeSelected = {},
                             crossfadeState =
-                                com.eterocell.rhythhaus.playback
+                                com.eterocell.rhythhaus.preferences
                                     .CrossfadePreferenceState(isBusy = false),
                             onCrossfadeDurationSelected = {},
                             onThemeModeSelected = {},
@@ -4780,12 +4780,13 @@ class LibraryAppShellJvmTest {
                     }
                     if (settingsAppearanceProvider != null) {
                         val preferences =
-                            com.eterocell.rhythhaus.theme.ThemePreferenceState(
-                                mode = settingsAppearance.themeMode,
-                                paletteId = settingsAppearance.paletteId,
-                                dynamicColorEnabled =
-                                    settingsAppearance.dynamicColorEnabled,
-                            )
+                            com.eterocell.rhythhaus.preferences
+                                .ThemePreferenceState(
+                                    mode = settingsAppearance.themeMode,
+                                    paletteId = settingsAppearance.paletteId,
+                                    dynamicColorEnabled =
+                                        settingsAppearance.dynamicColorEnabled,
+                                )
                         val resolvedTheme =
                             com.eterocell.rhythhaus.resolveSharedHausTheme(
                                 preferences = preferences,

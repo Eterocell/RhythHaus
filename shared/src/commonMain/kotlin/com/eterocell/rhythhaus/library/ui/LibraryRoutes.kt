@@ -53,13 +53,13 @@ import com.eterocell.rhythhaus.notificationpermission.MediaNotificationPermissio
 import com.eterocell.rhythhaus.onboarding.OnboardingScreen
 import com.eterocell.rhythhaus.onboarding.currentOnboardingPlatform
 import com.eterocell.rhythhaus.onboarding.toGuidance
-import com.eterocell.rhythhaus.playback.AutomaticResumePolicy
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupSettingsHost
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupSettingsLabels
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupSettingsSection
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupUiAction
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupUiState
 import com.eterocell.rhythhaus.playlistbackup.PlaylistDocumentFormat
+import com.eterocell.rhythhaus.preferences.AutomaticResumePolicy
 import com.eterocell.rhythhaus.search.SearchContent
 import com.eterocell.rhythhaus.search.SearchSharedLabels
 import com.eterocell.rhythhaus.settings.MediaNotificationRecovery
@@ -165,21 +165,24 @@ internal fun LibraryRouteScreen(
     onPaletteSelected: (HausPaletteId) -> Unit,
     onDynamicColorSelected: (Boolean) -> Unit,
     onRetryAppearanceSave: () -> Unit,
-    replayGainState: com.eterocell.rhythhaus.playback.ReplayGainPreferenceState,
+    replayGainState:
+        com.eterocell.rhythhaus.preferences.ReplayGainPreferenceState,
     onReplayGainModeSelected: (com.eterocell.rhythhaus.ReplayGainMode) -> Unit,
-    crossfadeState: com.eterocell.rhythhaus.playback.CrossfadePreferenceState,
+    crossfadeState:
+        com.eterocell.rhythhaus.preferences.CrossfadePreferenceState,
     onCrossfadeDurationSelected: (CrossfadeDuration) -> Unit,
-    gaplessState: com.eterocell.rhythhaus.playback.GaplessPreferenceState =
-        com.eterocell.rhythhaus.playback.GaplessPreferenceState(isBusy = false),
+    gaplessState: com.eterocell.rhythhaus.preferences.GaplessPreferenceState =
+        com.eterocell.rhythhaus.preferences.GaplessPreferenceState(
+            isBusy = false),
     onGaplessModeSelected:
-        (com.eterocell.rhythhaus.playback.GaplessPlaybackMode) -> Unit =
+        (com.eterocell.rhythhaus.GaplessPlaybackMode) -> Unit =
         {},
     automaticResumeState:
-        com.eterocell.rhythhaus.playback.AutomaticResumePreferenceState =
-        com.eterocell.rhythhaus.playback.AutomaticResumePreferenceState(
+        com.eterocell.rhythhaus.preferences.AutomaticResumePreferenceState =
+        com.eterocell.rhythhaus.preferences.AutomaticResumePreferenceState(
             isBusy = false),
     onAutomaticResumePolicySelected:
-        (com.eterocell.rhythhaus.playback.AutomaticResumePolicy) -> Unit =
+        (com.eterocell.rhythhaus.preferences.AutomaticResumePolicy) -> Unit =
         {},
     outputStatus: com.eterocell.rhythhaus.PlaybackOutputStatus =
         com.eterocell.rhythhaus.PlaybackOutputStatus.Unavailable,
@@ -403,8 +406,7 @@ internal fun LibraryRouteScreen(
                     crossfadeError = crossfadeState.saveFailed,
                     gaplessMode =
                         if (gaplessState.selectedMode ==
-                            com.eterocell.rhythhaus.playback.GaplessPlaybackMode
-                                .On)
+                            com.eterocell.rhythhaus.GaplessPlaybackMode.On)
                             SettingsGaplessMode.On
                         else SettingsGaplessMode.Off,
                     gaplessBusy = gaplessState.isBusy,
@@ -412,13 +414,9 @@ internal fun LibraryRouteScreen(
                     onGaplessModeSelected = { mode ->
                         onGaplessModeSelected(
                             if (mode == SettingsGaplessMode.On)
-                                com.eterocell.rhythhaus.playback
-                                    .GaplessPlaybackMode
-                                    .On
+                                com.eterocell.rhythhaus.GaplessPlaybackMode.On
                             else
-                                com.eterocell.rhythhaus.playback
-                                    .GaplessPlaybackMode
-                                    .Off)
+                                com.eterocell.rhythhaus.GaplessPlaybackMode.Off)
                     },
                     automaticResumePolicy =
                         when (automaticResumeState.selectedPolicy) {

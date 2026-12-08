@@ -15,6 +15,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.AppOnboardingGate
 import com.eterocell.rhythhaus.library.ui.OnboardingLaunchMode
+import com.eterocell.rhythhaus.preferences.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.CompletableDeferred

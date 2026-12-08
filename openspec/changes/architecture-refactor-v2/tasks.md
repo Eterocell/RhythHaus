@@ -7,10 +7,10 @@
 - [x] 1.4 Audit SQLDelight migrations, fix warning, and reconcile `ThinSharedInventoryTest`
 
 ## Phase 2: Consolidated `:core:preferences`
-- [ ] 2.1 Create `:core:preferences` with unified DataStore and automatic legacy migration
-- [ ] 2.2 Implement generic `SerializedPreferenceOwner<T>`
-- [ ] 2.3 Migrate all 6 preference stores and 5 preference owners from `:shared` to `:core:preferences`
-- [ ] 2.4 Update DI, tests, and `ThinSharedInventoryTest`
+- [x] 2.1 Create `:core:preferences` with unified DataStore and automatic legacy migration
+- [x] 2.2 Implement generic `SerializedPreferenceOwner<T>`
+- [x] 2.3 Migrate all 6 preference stores and 5 preference owners from `:shared` to `:core:preferences`
+- [x] 2.4 Update DI, tests, and `ThinSharedInventoryTest`
 
 ## Phase 3: Feature State Holders, Shared UI Strings & Screen Decomposition
 - [ ] 3.1 Move cross-feature UI strings into `:core:ui` and delete `*SharedLabels` adapters

@@ -11,15 +11,16 @@ public object ArchitectureAllowList {
         mapOf(
             ":androidApp" to setOf(":shared"),
             ":desktopApp" to setOf(":shared"),
-            ":shared" to setOf(":core:model", ":core:database", ":core:platform", ":core:playback", ":core:ui", ":feature:library:api", ":feature:library:impl", ":feature:playlists:api", ":feature:playlists:impl", ":feature:nowplaying", ":feature:search", ":feature:settings"),
+            ":shared" to setOf(":core:model", ":core:database", ":core:platform", ":core:preferences", ":core:playback", ":core:ui", ":feature:library:api", ":feature:library:impl", ":feature:playlists:api", ":feature:playlists:impl", ":feature:nowplaying", ":feature:search", ":feature:settings"),
             ":feature:nowplaying" to setOf(":core:playback", ":core:ui"),
             ":feature:search" to setOf(":feature:library:api", ":core:ui"),
-            ":feature:settings" to setOf(":core:ui"),
+            ":feature:settings" to setOf(":core:ui", ":core:preferences", ":core:playback"),
             ":feature:onboarding" to setOf(":core:ui"),
             ":feature:library:impl" to setOf(":feature:library:api", ":core:model", ":core:ui", ":core:database", ":core:platform", ":taglib"),
             ":feature:playlists:impl" to setOf(":feature:playlists:api", ":feature:library:api", ":core:model", ":core:ui", ":core:platform", ":core:database"),
             ":feature:library:api" to setOf(":core:model"),
             ":core:playback" to setOf(":core:model", ":core:platform"),
+            ":core:preferences" to setOf(":core:model", ":core:platform", ":core:playback", ":core:ui"),
         )
 
     private val policies: Map<String, ModulePolicy> =
@@ -30,7 +31,8 @@ public object ArchitectureAllowList {
             ":taglib" to ModulePolicy(setOf("com.eterocell.rhythhaus.taglib")),
             ":core:model" to ModulePolicy(setOf("com.eterocell.rhythhaus")),
             ":core:database" to ModulePolicy(setOf("com.eterocell.rhythhaus.library")),
-            ":core:platform" to ModulePolicy(setOf("com.eterocell.rhythhaus.library")),
+            ":core:platform" to ModulePolicy(setOf("com.eterocell.rhythhaus.library", "com.eterocell.rhythhaus.platform")),
+            ":core:preferences" to ModulePolicy(setOf("com.eterocell.rhythhaus.preferences")),
             ":core:playback" to ModulePolicy(setOf("com.eterocell.rhythhaus")),
             ":core:ui" to ModulePolicy(setOf("com.eterocell.rhythhaus.ui", "com.eterocell.rhythhaus.theme")),
             ":feature:library:api" to ModulePolicy(setOf("com.eterocell.rhythhaus.library")),

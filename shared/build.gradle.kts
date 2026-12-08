@@ -71,6 +71,7 @@ kotlin {
             implementation(projects.core.ui)
             api(projects.core.database)
             implementation(projects.core.platform)
+            implementation(projects.core.preferences)
             api(projects.core.playback)
             implementation(projects.feature.library.api)
             implementation(projects.feature.playlists.api)

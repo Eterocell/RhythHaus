@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.eterocell.rhythhaus.preferences.*
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -109,17 +110,26 @@ class OnboardingPreferenceStoreJvmTest {
         val job = SupervisorJob()
         val scope = CoroutineScope(Dispatchers.IO + job)
         try {
-            File(
-                    root,
-                    "Library/Application Support/RhythHaus/onboarding.preferences_pb")
-                .apply {
-                    parentFile?.mkdirs()
-                    writeText("not preferences")
-                }
+            val onboardingFile =
+                File(
+                        root,
+                        "Library/Application Support/RhythHaus/onboarding.preferences_pb")
+                    .apply {
+                        parentFile?.mkdirs()
+                        writeText("not preferences")
+                    }
             val store =
-                createJvmOnboardingPreferenceStore(
-                    rootDirectory = root,
-                    scope = scope,
+                DataStoreOnboardingPreferenceStore(
+                    PreferenceDataStoreFactory.createWithPath(
+                        corruptionHandler =
+                            androidx.datastore.core.handlers
+                                .ReplaceFileCorruptionHandler {
+                                    androidx.datastore.preferences.core
+                                        .emptyPreferences()
+                                },
+                        scope = scope,
+                        produceFile = { onboardingFile.toOkioPath() },
+                    ),
                 )
             assertEquals(
                 OnboardingEligibility.Required, store.awaitEligibility())
@@ -219,10 +229,16 @@ class OnboardingPreferenceStoreJvmTest {
                     .apply { writeBytes(byteArrayOf(9, 8, 7, 6)) }
             val themeBytes = themeFile.readBytes()
             val playbackBytes = playbackFile.readBytes()
+            val expectedOnboardingFile =
+                File(
+                    root,
+                    "Library/Application Support/RhythHaus/onboarding.preferences_pb")
             val store =
-                createJvmOnboardingPreferenceStore(
-                    rootDirectory = root,
-                    scope = scope,
+                DataStoreOnboardingPreferenceStore(
+                    PreferenceDataStoreFactory.createWithPath(
+                        scope = scope,
+                        produceFile = { expectedOnboardingFile.toOkioPath() },
+                    ),
                 )
             assertEquals(
                 OnboardingEligibility.Required, store.awaitEligibility())
@@ -231,10 +247,6 @@ class OnboardingPreferenceStoreJvmTest {
                 OnboardingEligibility.Completed, store.awaitEligibility())
             assertContentEquals(themeBytes, themeFile.readBytes())
             assertContentEquals(playbackBytes, playbackFile.readBytes())
-            val expectedOnboardingFile =
-                File(
-                    root,
-                    "Library/Application Support/RhythHaus/onboarding.preferences_pb")
             assertTrue(expectedOnboardingFile.isFile)
             assertTrue(expectedOnboardingFile.length() > 0)
         } finally {

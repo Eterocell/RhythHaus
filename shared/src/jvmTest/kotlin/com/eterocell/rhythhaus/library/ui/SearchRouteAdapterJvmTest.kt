@@ -497,11 +497,11 @@ class SearchRouteAdapterJvmTest {
                     saveFailed = false,
                 ),
             replayGainState =
-                com.eterocell.rhythhaus.playback.ReplayGainPreferenceState(
+                com.eterocell.rhythhaus.preferences.ReplayGainPreferenceState(
                     isBusy = false),
             onReplayGainModeSelected = {},
             crossfadeState =
-                com.eterocell.rhythhaus.playback.CrossfadePreferenceState(
+                com.eterocell.rhythhaus.preferences.CrossfadePreferenceState(
                     isBusy = false),
             onCrossfadeDurationSelected = {},
             onThemeModeSelected = {},

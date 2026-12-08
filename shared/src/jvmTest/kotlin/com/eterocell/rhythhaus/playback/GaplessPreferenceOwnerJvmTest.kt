@@ -3,6 +3,8 @@ package com.eterocell.rhythhaus.playback
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.emptyPreferences
+import com.eterocell.rhythhaus.GaplessPlaybackMode
+import com.eterocell.rhythhaus.preferences.*
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals

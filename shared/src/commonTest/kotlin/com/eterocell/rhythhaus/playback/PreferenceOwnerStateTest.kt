@@ -1,5 +1,7 @@
 package com.eterocell.rhythhaus.playback
 
+import com.eterocell.rhythhaus.GaplessPlaybackMode
+import com.eterocell.rhythhaus.preferences.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

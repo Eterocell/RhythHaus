@@ -6,12 +6,12 @@ import androidx.compose.material3.lightColorScheme as lightMaterial3ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import com.eterocell.rhythhaus.preferences.ThemePreferenceState
 import com.eterocell.rhythhaus.systemui.AppSystemBarAppearance
 import com.eterocell.rhythhaus.theme.HausColorPalette
 import com.eterocell.rhythhaus.theme.HausDynamicColorRoles
 import com.eterocell.rhythhaus.theme.LocalHausColors
 import com.eterocell.rhythhaus.theme.ResolvedHausTheme
-import com.eterocell.rhythhaus.theme.ThemePreferenceState
 import com.eterocell.rhythhaus.theme.resolveHausTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme

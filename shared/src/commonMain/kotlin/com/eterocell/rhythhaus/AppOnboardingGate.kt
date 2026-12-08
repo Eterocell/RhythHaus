@@ -12,8 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import com.eterocell.rhythhaus.library.ui.OnboardingLaunchMode
-import com.eterocell.rhythhaus.onboarding.OnboardingEligibility
-import com.eterocell.rhythhaus.onboarding.OnboardingPreferenceStore
+import com.eterocell.rhythhaus.preferences.OnboardingEligibility
+import com.eterocell.rhythhaus.preferences.OnboardingPreferenceStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource

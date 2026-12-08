@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.eterocell.rhythhaus.preferences.*
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test

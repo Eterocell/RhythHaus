@@ -1,5 +1,6 @@
 package com.eterocell.rhythhaus
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -27,19 +28,18 @@ import com.eterocell.rhythhaus.library.ui.PlaylistStateOwner
 import com.eterocell.rhythhaus.library.ui.reducePlaylistState
 import com.eterocell.rhythhaus.mediastore.MediaStoreAudioPermissionController
 import com.eterocell.rhythhaus.notificationpermission.MediaNotificationPermissionController
-import com.eterocell.rhythhaus.onboarding.OnboardingPreferenceStore
+import com.eterocell.rhythhaus.preferences.OnboardingPreferenceStore
+import com.eterocell.rhythhaus.preferences.ThemePreferenceOwner
+import com.eterocell.rhythhaus.preferences.ThemePreferenceState
+import com.eterocell.rhythhaus.preferences.ThemePreferenceStore
 import com.eterocell.rhythhaus.session.PlaybackSessionReconciler
 import com.eterocell.rhythhaus.settings.SettingsAppearanceState
 import com.eterocell.rhythhaus.settings.deviceAudioSourceDisplayName
 import com.eterocell.rhythhaus.theme.HausPaletteId
 import com.eterocell.rhythhaus.theme.RhythHausThemeMode
-import com.eterocell.rhythhaus.theme.ThemePreferenceOwner
-import com.eterocell.rhythhaus.theme.ThemePreferenceState
-import com.eterocell.rhythhaus.theme.ThemePreferenceStore
 import com.eterocell.rhythhaus.theme.isPlatformDynamicColorAvailable
 import com.eterocell.rhythhaus.theme.platformDynamicColorRoles
 import com.eterocell.rhythhaus.theme.resolveIsDark
-import com.eterocell.rhythhaus.theme.systemPrefersDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -76,13 +76,13 @@ internal data class AppPlaybackServices(
     val controller: PlaybackController,
     val outputStatusProvider: PlaybackOutputStatusProvider?,
     val replayGainPreferenceOwner:
-        com.eterocell.rhythhaus.playback.ReplayGainPreferenceOwner,
+        com.eterocell.rhythhaus.preferences.ReplayGainPreferenceOwner,
     val crossfadePreferenceOwner:
-        com.eterocell.rhythhaus.playback.CrossfadePreferenceOwner,
+        com.eterocell.rhythhaus.preferences.CrossfadePreferenceOwner,
     val gaplessPreferenceOwner:
-        com.eterocell.rhythhaus.playback.GaplessPreferenceOwner,
+        com.eterocell.rhythhaus.preferences.GaplessPreferenceOwner,
     val automaticResumePreferenceOwner:
-        com.eterocell.rhythhaus.playback.AutomaticResumePreferenceOwner,
+        com.eterocell.rhythhaus.preferences.AutomaticResumePreferenceOwner,
 )
 
 internal data class AppPreferenceServices(
@@ -195,7 +195,7 @@ internal fun AppLibraryContentHost(
             ),
         )
     val dynamicColorAvailable = isPlatformDynamicColorAvailable()
-    val systemIsDark = systemPrefersDarkTheme()
+    val systemIsDark = isSystemInDarkTheme()
     val dynamicColorRequested =
         themePreferenceState.dynamicColorEnabled && dynamicColorAvailable
     val dynamicColorRoles =

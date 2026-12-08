@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.eterocell.rhythhaus.ReplayGainMode
+import com.eterocell.rhythhaus.preferences.*
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files

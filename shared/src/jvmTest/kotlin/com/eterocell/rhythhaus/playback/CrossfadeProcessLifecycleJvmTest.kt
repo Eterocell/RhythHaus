@@ -18,6 +18,7 @@ import com.eterocell.rhythhaus.QueueOccurrence
 import com.eterocell.rhythhaus.RepeatMode
 import com.eterocell.rhythhaus.ReplayGainMode
 import com.eterocell.rhythhaus.di.rhythHausModule
+import com.eterocell.rhythhaus.preferences.*
 import com.eterocell.rhythhaus.session.PlaybackSessionSnapshot
 import com.eterocell.rhythhaus.session.PlaybackSessionStore
 import java.nio.file.Files

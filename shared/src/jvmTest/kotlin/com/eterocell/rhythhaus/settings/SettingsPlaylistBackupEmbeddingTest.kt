@@ -343,12 +343,12 @@ class SettingsPlaylistBackupEmbeddingTest {
                         saveFailed = false,
                     ),
                 replayGainState =
-                    com.eterocell.rhythhaus.playback.ReplayGainPreferenceState(
-                        isBusy = false),
+                    com.eterocell.rhythhaus.preferences
+                        .ReplayGainPreferenceState(isBusy = false),
                 onReplayGainModeSelected = {},
                 crossfadeState =
-                    com.eterocell.rhythhaus.playback.CrossfadePreferenceState(
-                        isBusy = false),
+                    com.eterocell.rhythhaus.preferences
+                        .CrossfadePreferenceState(isBusy = false),
                 onCrossfadeDurationSelected = {},
                 onThemeModeSelected = {},
                 onPaletteSelected = {},

@@ -10,17 +10,17 @@ import com.eterocell.rhythhaus.library.LibraryDatabase
 import com.eterocell.rhythhaus.library.LibraryRepository
 import com.eterocell.rhythhaus.library.libraryImplementationModule
 import com.eterocell.rhythhaus.library.playlistsImplementationModule
-import com.eterocell.rhythhaus.onboarding.OnboardingPreferenceStore
-import com.eterocell.rhythhaus.onboarding.createOnboardingPreferenceStore
+import com.eterocell.rhythhaus.preferences.OnboardingPreferenceStore
+import com.eterocell.rhythhaus.preferences.ThemePreferenceOwner
+import com.eterocell.rhythhaus.preferences.ThemePreferenceStore
+import com.eterocell.rhythhaus.preferences.createOnboardingPreferenceStore
+import com.eterocell.rhythhaus.preferences.createThemePreferenceStore
 import com.eterocell.rhythhaus.session.PlaybackSessionController
 import com.eterocell.rhythhaus.session.PlaybackSessionCoordinator
 import com.eterocell.rhythhaus.session.PlaybackSessionPhase
 import com.eterocell.rhythhaus.session.PlaybackSessionReconciler
 import com.eterocell.rhythhaus.session.PlaybackSessionStore
 import com.eterocell.rhythhaus.session.createPlaybackSessionStore
-import com.eterocell.rhythhaus.theme.ThemePreferenceOwner
-import com.eterocell.rhythhaus.theme.ThemePreferenceStore
-import com.eterocell.rhythhaus.theme.createThemePreferenceStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,14 +93,14 @@ fun rhythHausModule(): Module = module {
     single {
         val coordinator = get<PlaybackSessionCoordinator>()
         val normalization =
-            get<com.eterocell.rhythhaus.playback.ReplayGainPreferenceOwner>()
+            get<com.eterocell.rhythhaus.preferences.ReplayGainPreferenceOwner>()
         val crossfade =
-            get<com.eterocell.rhythhaus.playback.CrossfadePreferenceOwner>()
+            get<com.eterocell.rhythhaus.preferences.CrossfadePreferenceOwner>()
         val gapless =
-            get<com.eterocell.rhythhaus.playback.GaplessPreferenceOwner>()
+            get<com.eterocell.rhythhaus.preferences.GaplessPreferenceOwner>()
         val automaticResume =
             get<
-                com.eterocell.rhythhaus.playback.AutomaticResumePreferenceOwner>()
+                com.eterocell.rhythhaus.preferences.AutomaticResumePreferenceOwner>()
         PlaybackProcessLifecycle(
             restoreAction = { tracks ->
                 // One failing preference read must not keep the remaining
@@ -125,50 +125,49 @@ fun rhythHausModule(): Module = module {
     }
     single<ThemePreferenceStore> { createThemePreferenceStore() }
     single { ThemePreferenceOwner(store = get()) }
-    single<com.eterocell.rhythhaus.playback.ReplayGainPreferenceStore> {
-        com.eterocell.rhythhaus.playback.createReplayGainPreferenceStore()
+    single<com.eterocell.rhythhaus.preferences.ReplayGainPreferenceStore> {
+        com.eterocell.rhythhaus.preferences.createReplayGainPreferenceStore()
     }
     single {
-        com.eterocell.rhythhaus.playback.ReplayGainPreferenceOwner(
+        com.eterocell.rhythhaus.preferences.ReplayGainPreferenceOwner(
             store = get(),
             applyMode = get<PlaybackController>()::setReplayGainMode,
         )
     }
-    single<com.eterocell.rhythhaus.playback.CrossfadePreferenceStore> {
-        com.eterocell.rhythhaus.playback.createCrossfadePreferenceStore()
+    single<com.eterocell.rhythhaus.preferences.CrossfadePreferenceStore> {
+        com.eterocell.rhythhaus.preferences.createCrossfadePreferenceStore()
     }
     single {
-        com.eterocell.rhythhaus.playback.CrossfadePreferenceOwner(
+        com.eterocell.rhythhaus.preferences.CrossfadePreferenceOwner(
             store = get(),
             applyDuration = get<PlaybackController>()::setCrossfadeDuration,
         )
     }
-    single<com.eterocell.rhythhaus.playback.GaplessPreferenceStore> {
-        com.eterocell.rhythhaus.playback.createGaplessPreferenceStore()
+    single<com.eterocell.rhythhaus.preferences.GaplessPreferenceStore> {
+        com.eterocell.rhythhaus.preferences.createGaplessPreferenceStore()
     }
     single {
-        com.eterocell.rhythhaus.playback.GaplessPreferenceOwner(
+        com.eterocell.rhythhaus.preferences.GaplessPreferenceOwner(
             store = get(),
             applyMode = { mode ->
                 get<PlaybackController>()
                     .setGaplessEnabled(
-                        mode ==
-                            com.eterocell.rhythhaus.playback.GaplessPlaybackMode
-                                .On)
+                        mode == com.eterocell.rhythhaus.GaplessPlaybackMode.On)
             },
         )
     }
-    single<com.eterocell.rhythhaus.playback.AutomaticResumePreferenceStore> {
-        com.eterocell.rhythhaus.playback.createAutomaticResumePreferenceStore()
+    single<com.eterocell.rhythhaus.preferences.AutomaticResumePreferenceStore> {
+        com.eterocell.rhythhaus.preferences
+            .createAutomaticResumePreferenceStore()
     }
     single {
-        com.eterocell.rhythhaus.playback.AutomaticResumePreferenceOwner(
+        com.eterocell.rhythhaus.preferences.AutomaticResumePreferenceOwner(
             store = get(),
             applyPolicy = { policy ->
                 (get<PlatformPlaybackEngine>() as? AutomaticResumePolicyTarget)
                     ?.setAutomaticResumeAllowed(
                         policy ==
-                            com.eterocell.rhythhaus.playback
+                            com.eterocell.rhythhaus.preferences
                                 .AutomaticResumePolicy
                                 .FollowSystemRecommendation)
             },

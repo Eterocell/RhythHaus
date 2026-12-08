@@ -73,15 +73,15 @@ import com.eterocell.rhythhaus.library.ui.PlaylistState
 import com.eterocell.rhythhaus.library.ui.rememberPlaylistFeatureAppearanceSource
 import com.eterocell.rhythhaus.notificationpermission.MediaNotificationPermissionState
 import com.eterocell.rhythhaus.onboarding.OnboardingCloseTestTag
-import com.eterocell.rhythhaus.playback.CrossfadePreferenceOwner
-import com.eterocell.rhythhaus.playback.CrossfadePreferenceState
-import com.eterocell.rhythhaus.playback.CrossfadePreferenceStore
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupCounts
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupImportResult
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupPlaylistReport
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupPreview
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupUiAction
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupUiState
+import com.eterocell.rhythhaus.preferences.CrossfadePreferenceOwner
+import com.eterocell.rhythhaus.preferences.CrossfadePreferenceState
+import com.eterocell.rhythhaus.preferences.CrossfadePreferenceStore
 import com.eterocell.rhythhaus.theme.RhythHausThemeMode
 import java.util.Locale
 import kotlin.test.Test
@@ -1734,7 +1734,7 @@ class SettingsRouteAdapterJvmTest {
                     saveFailed = false,
                 ),
             replayGainState =
-                com.eterocell.rhythhaus.playback.ReplayGainPreferenceState(
+                com.eterocell.rhythhaus.preferences.ReplayGainPreferenceState(
                     isBusy = false),
             onReplayGainModeSelected = {},
             crossfadeState = crossfadeState,

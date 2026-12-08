@@ -13,10 +13,10 @@ import com.eterocell.rhythhaus.mediastore.MediaStoreAudioPermissionController
 import com.eterocell.rhythhaus.mediastore.UnavailableMediaStoreAudioPermissionController
 import com.eterocell.rhythhaus.notificationpermission.MediaNotificationPermissionController
 import com.eterocell.rhythhaus.notificationpermission.UnavailableMediaNotificationPermissionController
-import com.eterocell.rhythhaus.onboarding.OnboardingPreferenceStore
+import com.eterocell.rhythhaus.preferences.OnboardingPreferenceStore
+import com.eterocell.rhythhaus.preferences.ThemePreferenceOwner
+import com.eterocell.rhythhaus.preferences.ThemePreferenceStore
 import com.eterocell.rhythhaus.session.PlaybackSessionReconciler
-import com.eterocell.rhythhaus.theme.ThemePreferenceOwner
-import com.eterocell.rhythhaus.theme.ThemePreferenceStore
 import kotlinx.coroutines.flow.Flow
 import org.koin.compose.koinInject
 
@@ -42,14 +42,16 @@ fun App(
     val themePreferenceStore = koinInject<ThemePreferenceStore>()
     val themePreferenceOwner = koinInject<ThemePreferenceOwner>()
     val replayGainPreferenceOwner =
-        koinInject<com.eterocell.rhythhaus.playback.ReplayGainPreferenceOwner>()
+        koinInject<
+            com.eterocell.rhythhaus.preferences.ReplayGainPreferenceOwner>()
     val crossfadePreferenceOwner =
-        koinInject<com.eterocell.rhythhaus.playback.CrossfadePreferenceOwner>()
+        koinInject<
+            com.eterocell.rhythhaus.preferences.CrossfadePreferenceOwner>()
     val gaplessPreferenceOwner =
-        koinInject<com.eterocell.rhythhaus.playback.GaplessPreferenceOwner>()
+        koinInject<com.eterocell.rhythhaus.preferences.GaplessPreferenceOwner>()
     val automaticResumePreferenceOwner =
         koinInject<
-            com.eterocell.rhythhaus.playback.AutomaticResumePreferenceOwner>()
+            com.eterocell.rhythhaus.preferences.AutomaticResumePreferenceOwner>()
     val onboardingPreferenceStore = koinInject<OnboardingPreferenceStore>()
     val playbackReconciler = koinInject<PlaybackSessionReconciler>()
     val playlistStateOwner = koinInject<PlaylistStateOwner>()

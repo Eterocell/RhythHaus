@@ -51,6 +51,8 @@ include(":core:database")
 
 include(":core:platform")
 
+include(":core:preferences")
+
 include(":core:playback")
 
 include(":feature:library:api")

@@ -13,7 +13,7 @@ import com.eterocell.rhythhaus.library.PlaylistRepository
 import com.eterocell.rhythhaus.library.impl.AudioMetadataReader
 import com.eterocell.rhythhaus.library.libraryImplementationModule
 import com.eterocell.rhythhaus.library.ui.PlaylistStateOwner
-import com.eterocell.rhythhaus.onboarding.OnboardingPreferenceStore
+import com.eterocell.rhythhaus.preferences.OnboardingPreferenceStore
 import com.eterocell.rhythhaus.session.PlaybackCheckpoint
 import com.eterocell.rhythhaus.session.PlaybackSessionController
 import com.eterocell.rhythhaus.session.PlaybackSessionCoordinator

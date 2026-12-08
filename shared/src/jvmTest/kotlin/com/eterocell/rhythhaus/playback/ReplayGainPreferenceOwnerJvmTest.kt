@@ -10,6 +10,7 @@ import com.eterocell.rhythhaus.PlatformPlaybackEngine
 import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.PlaybackController
 import com.eterocell.rhythhaus.ReplayGainMode
+import com.eterocell.rhythhaus.preferences.*
 import java.io.IOException
 import java.nio.file.Files
 import kotlin.test.Test

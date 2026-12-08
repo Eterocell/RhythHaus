@@ -1,8 +1,7 @@
 package com.eterocell.rhythhaus
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import com.eterocell.rhythhaus.playback.DataStoreGaplessPreferenceStore
-import com.eterocell.rhythhaus.playback.GaplessPlaybackMode
+import com.eterocell.rhythhaus.preferences.DataStoreGaplessPreferenceStore
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals

@@ -296,22 +296,25 @@ fun LibraryHomeScreen(
     onPaletteSelected: (HausPaletteId) -> Unit,
     onDynamicColorSelected: (Boolean) -> Unit,
     onRetryAppearanceSave: () -> Unit,
-    replayGainState: com.eterocell.rhythhaus.playback.ReplayGainPreferenceState,
+    replayGainState:
+        com.eterocell.rhythhaus.preferences.ReplayGainPreferenceState,
     onReplayGainModeSelected: (com.eterocell.rhythhaus.ReplayGainMode) -> Unit,
-    crossfadeState: com.eterocell.rhythhaus.playback.CrossfadePreferenceState,
+    crossfadeState:
+        com.eterocell.rhythhaus.preferences.CrossfadePreferenceState,
     onCrossfadeDurationSelected:
         (com.eterocell.rhythhaus.CrossfadeDuration) -> Unit,
-    gaplessState: com.eterocell.rhythhaus.playback.GaplessPreferenceState =
-        com.eterocell.rhythhaus.playback.GaplessPreferenceState(isBusy = false),
+    gaplessState: com.eterocell.rhythhaus.preferences.GaplessPreferenceState =
+        com.eterocell.rhythhaus.preferences.GaplessPreferenceState(
+            isBusy = false),
     onGaplessModeSelected:
-        (com.eterocell.rhythhaus.playback.GaplessPlaybackMode) -> Unit =
+        (com.eterocell.rhythhaus.GaplessPlaybackMode) -> Unit =
         {},
     automaticResumeState:
-        com.eterocell.rhythhaus.playback.AutomaticResumePreferenceState =
-        com.eterocell.rhythhaus.playback.AutomaticResumePreferenceState(
+        com.eterocell.rhythhaus.preferences.AutomaticResumePreferenceState =
+        com.eterocell.rhythhaus.preferences.AutomaticResumePreferenceState(
             isBusy = false),
     onAutomaticResumePolicySelected:
-        (com.eterocell.rhythhaus.playback.AutomaticResumePolicy) -> Unit =
+        (com.eterocell.rhythhaus.preferences.AutomaticResumePolicy) -> Unit =
         {},
     outputStatus: com.eterocell.rhythhaus.PlaybackOutputStatus =
         com.eterocell.rhythhaus.PlaybackOutputStatus.Unavailable,
