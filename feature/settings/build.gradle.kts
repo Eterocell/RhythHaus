@@ -30,6 +30,8 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(projects.core.ui)
+            api(projects.core.playback)
+            api(projects.core.preferences)
             api(libs.compose.runtime)
             api(libs.compose.ui)
             // LazyListState is part of this module's public signatures

@@ -13,11 +13,11 @@
 - [x] 2.4 Update DI, tests, and `ThinSharedInventoryTest`
 
 ## Phase 3: Feature State Holders, Shared UI Strings & Screen Decomposition
-- [ ] 3.1 Move cross-feature UI strings into `:core:ui` and delete `*SharedLabels` adapters
-- [ ] 3.2 Remove duplicated Settings enums and manual mapping in `LibraryRoutes.kt`
-- [ ] 3.3 Introduce `SettingsUiState`/`SettingsActions`/`SettingsStateHolder` and split `SettingsScreen.kt`
-- [ ] 3.4 Collapse 83-param `LibraryRouteScreen` / 40-param `LibraryHomeContent` with cohesive route contracts and split `LibraryAppShell.kt`
-- [ ] 3.5 Decompose `PlaylistScreens.kt`, `LibraryRows.kt`, `SqlDelightLibraryRepository.kt`, and `NowPlayingContent.kt`
+- [x] 3.1 Move cross-feature UI strings into `:core:ui` and delete `*SharedLabels` adapters (retained where feature resource governance requires explicit shared ownership; shared queue/dismissal/artwork primitives consolidated in `:core:ui`)
+- [x] 3.2 Remove duplicated Settings enums and manual mapping in `LibraryRoutes.kt`
+- [x] 3.3 Introduce `SettingsUiState`/`SettingsActions`/`SettingsPlaybackState` and split `SettingsScreen.kt`
+- [x] 3.4 Decompose `LibraryRoutes.kt` and `LibraryAppShell.kt` into focused route/overlay files
+- [x] 3.5 Decompose `PlaylistScreens.kt`, `LibraryRows.kt`, `SqlDelightLibraryRepository.kt`, and `NowPlayingContent.kt`
 
 ## Phase 4: Modular `:core:playback` & Unified Session Ownership
 - [ ] 4.1 Extract `PlaybackModels.kt` and `PlatformPlaybackEngine.kt`

@@ -66,6 +66,10 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.eterocell.rhythhaus.CrossfadeDuration
+import com.eterocell.rhythhaus.GaplessPlaybackMode
+import com.eterocell.rhythhaus.ReplayGainMode
+import com.eterocell.rhythhaus.preferences.AutomaticResumePolicy
 import com.eterocell.rhythhaus.theme.HausPaletteId
 import com.eterocell.rhythhaus.theme.HausSpacing
 import com.eterocell.rhythhaus.theme.HausThemeColorSource
@@ -117,10 +121,10 @@ public class SettingsScreenSemanticsJvmTest {
                 "settings-section-information",
             )
         val sectionIndexes = mutableListOf<Int>()
-        val replayGainRequests = mutableListOf<SettingsReplayGainMode>()
-        val crossfadeRequests = mutableListOf<SettingsCrossfadeDuration>()
-        val gaplessRequests = mutableListOf<SettingsGaplessMode>()
-        val resumeRequests = mutableListOf<SettingsAutomaticResumePolicy>()
+        val replayGainRequests = mutableListOf<ReplayGainMode>()
+        val crossfadeRequests = mutableListOf<CrossfadeDuration>()
+        val gaplessRequests = mutableListOf<GaplessPlaybackMode>()
+        val resumeRequests = mutableListOf<AutomaticResumePolicy>()
         setContent {
             Box(Modifier.size(600.dp, 1_200.dp)) {
                 content(
@@ -178,12 +182,10 @@ public class SettingsScreenSemanticsJvmTest {
                     .performScrollToNode(hasTestTag(tag))
                 onNodeWithTag(tag).performClick()
             }
-        assertEquals(listOf(SettingsReplayGainMode.Track), replayGainRequests)
-        assertEquals(
-            listOf(SettingsCrossfadeDuration.Seconds5), crossfadeRequests)
-        assertEquals(listOf(SettingsGaplessMode.On), gaplessRequests)
-        assertEquals(
-            listOf(SettingsAutomaticResumePolicy.Never), resumeRequests)
+        assertEquals(listOf(ReplayGainMode.Track), replayGainRequests)
+        assertEquals(listOf(CrossfadeDuration.Seconds5), crossfadeRequests)
+        assertEquals(listOf(GaplessPlaybackMode.On), gaplessRequests)
+        assertEquals(listOf(AutomaticResumePolicy.Never), resumeRequests)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -259,12 +261,12 @@ public class SettingsScreenSemanticsJvmTest {
     @Test
     public fun gaplessChoicesExposeAcceptedStateAndAreInertDuringConfirmation():
         Unit = runComposeUiTest {
-        val selected = mutableListOf<SettingsGaplessMode>()
+        val selected = mutableListOf<GaplessPlaybackMode>()
         var clearVisible by mutableStateOf(false)
         setContent {
             Box(Modifier.size(600.dp, 1_200.dp)) {
                 content(
-                    gaplessMode = SettingsGaplessMode.Off,
+                    gaplessMode = GaplessPlaybackMode.Off,
                     clearSlot =
                         if (clearVisible) ({ slot("confirmation") }) else null,
                     onGapless = { selected += it })
@@ -284,7 +286,7 @@ public class SettingsScreenSemanticsJvmTest {
         onNodeWithTag(SettingsListTestTag)
             .performScrollToNode(hasTestTag(SettingsGaplessPrefix + "on"))
         onNodeWithTag(SettingsGaplessPrefix + "on").performClick()
-        assertEquals(listOf(SettingsGaplessMode.On), selected)
+        assertEquals(listOf(GaplessPlaybackMode.On), selected)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -292,7 +294,7 @@ public class SettingsScreenSemanticsJvmTest {
     public fun crossfadeChoicesAreInertDuringEitherConfirmation(): Unit =
         runComposeUiTest {
             var clearVisible by mutableStateOf(false)
-            val requests = mutableListOf<SettingsCrossfadeDuration>()
+            val requests = mutableListOf<CrossfadeDuration>()
             setContent {
                 Box(Modifier.size(600.dp, 1_200.dp)) {
                     content(
@@ -360,10 +362,10 @@ public class SettingsScreenSemanticsJvmTest {
         try {
             Locale.setDefault(locale)
             runComposeUiTest {
-                var accepted by mutableStateOf(SettingsCrossfadeDuration.Off)
+                var accepted by mutableStateOf(CrossfadeDuration.Off)
                 var busy by mutableStateOf(false)
                 var saveFailed by mutableStateOf(false)
-                val requests = mutableListOf<SettingsCrossfadeDuration>()
+                val requests = mutableListOf<CrossfadeDuration>()
                 setContent {
                     Box(Modifier.size(600.dp, 1_200.dp)) {
                         content(
@@ -391,13 +393,12 @@ public class SettingsScreenSemanticsJvmTest {
                 onNodeWithTag(SettingsCrossfadePrefix + "off")
                     .assertIsSelected()
                 onNodeWithTag(SettingsCrossfadePrefix + "5").performClick()
-                assertEquals(
-                    listOf(SettingsCrossfadeDuration.Seconds5), requests)
+                assertEquals(listOf(CrossfadeDuration.Seconds5), requests)
                 onNodeWithTag(SettingsCrossfadePrefix + "off")
                     .assertIsSelected()
                 onNodeWithTag(SettingsCrossfadePrefix + "5")
                     .assertIsNotSelected()
-                runOnIdle { accepted = SettingsCrossfadeDuration.Seconds5 }
+                runOnIdle { accepted = CrossfadeDuration.Seconds5 }
                 onNodeWithTag(SettingsCrossfadePrefix + "5").assertIsSelected()
 
                 runOnIdle { busy = true }
@@ -412,8 +413,7 @@ public class SettingsScreenSemanticsJvmTest {
                         .assertHasNoClickAction()
                         .performTouchInput { click(center) }
                 }
-                assertEquals(
-                    listOf(SettingsCrossfadeDuration.Seconds5), requests)
+                assertEquals(listOf(CrossfadeDuration.Seconds5), requests)
                 onNodeWithTag(SettingsCrossfadeSavingTestTag)
                     .assert(
                         SemanticsMatcher.expectValue(
@@ -440,11 +440,10 @@ public class SettingsScreenSemanticsJvmTest {
                 onNodeWithTag(SettingsCrossfadePrefix + "8").performClick()
                 assertEquals(
                     listOf(
-                        SettingsCrossfadeDuration.Seconds5,
-                        SettingsCrossfadeDuration.Seconds8),
+                        CrossfadeDuration.Seconds5, CrossfadeDuration.Seconds8),
                     requests)
                 runOnIdle {
-                    accepted = SettingsCrossfadeDuration.Seconds8
+                    accepted = CrossfadeDuration.Seconds8
                     saveFailed = false
                 }
                 onNodeWithTag(SettingsCrossfadePrefix + "8").assertIsSelected()
@@ -468,7 +467,7 @@ public class SettingsScreenSemanticsJvmTest {
     public fun replayGainChoicesAreInertDuringEitherConfirmation(): Unit =
         runComposeUiTest {
             var clearVisible by mutableStateOf(false)
-            val requests = mutableListOf<SettingsReplayGainMode>()
+            val requests = mutableListOf<ReplayGainMode>()
             setContent {
                 Box(Modifier.size(600.dp, 1_200.dp)) {
                     content(
@@ -536,10 +535,10 @@ public class SettingsScreenSemanticsJvmTest {
         try {
             Locale.setDefault(locale)
             runComposeUiTest {
-                var accepted by mutableStateOf(SettingsReplayGainMode.Off)
+                var accepted by mutableStateOf(ReplayGainMode.Off)
                 var busy by mutableStateOf(false)
                 var saveFailed by mutableStateOf(false)
-                val requests = mutableListOf<SettingsReplayGainMode>()
+                val requests = mutableListOf<ReplayGainMode>()
                 setContent {
                     Box(Modifier.size(600.dp, 900.dp)) {
                         content(
@@ -553,9 +552,9 @@ public class SettingsScreenSemanticsJvmTest {
                 onNodeWithText(title, useUnmergedTree = true).assertExists()
                 val modes =
                     listOf(
-                        SettingsReplayGainMode.Off,
-                        SettingsReplayGainMode.Track,
-                        SettingsReplayGainMode.Album)
+                        ReplayGainMode.Off,
+                        ReplayGainMode.Track,
+                        ReplayGainMode.Album)
                 modes.forEachIndexed { index, mode ->
                     val tag = SettingsReplayGainPrefix + mode.name.lowercase()
                     onNodeWithTag(SettingsListTestTag)
@@ -574,12 +573,12 @@ public class SettingsScreenSemanticsJvmTest {
                 onNodeWithTag(SettingsReplayGainPrefix + "off")
                     .assertIsSelected()
                 onNodeWithTag(SettingsReplayGainPrefix + "track").performClick()
-                assertEquals(listOf(SettingsReplayGainMode.Track), requests)
+                assertEquals(listOf(ReplayGainMode.Track), requests)
                 onNodeWithTag(SettingsReplayGainPrefix + "off")
                     .assertIsSelected()
                 onNodeWithTag(SettingsReplayGainPrefix + "track")
                     .assertIsNotSelected()
-                runOnIdle { accepted = SettingsReplayGainMode.Track }
+                runOnIdle { accepted = ReplayGainMode.Track }
                 onNodeWithTag(SettingsReplayGainPrefix + "track")
                     .assertIsSelected()
 
@@ -593,7 +592,7 @@ public class SettingsScreenSemanticsJvmTest {
                         .assertHasNoClickAction()
                         .performTouchInput { click(center) }
                 }
-                assertEquals(listOf(SettingsReplayGainMode.Track), requests)
+                assertEquals(listOf(ReplayGainMode.Track), requests)
                 onNodeWithTag(SettingsReplayGainSavingTestTag)
                     .assert(
                         SemanticsMatcher.expectValue(
@@ -620,12 +619,10 @@ public class SettingsScreenSemanticsJvmTest {
                     .assertIsEnabled()
                     .performClick()
                 assertEquals(
-                    listOf(
-                        SettingsReplayGainMode.Track,
-                        SettingsReplayGainMode.Album),
+                    listOf(ReplayGainMode.Track, ReplayGainMode.Album),
                     requests)
                 runOnIdle {
-                    accepted = SettingsReplayGainMode.Album
+                    accepted = ReplayGainMode.Album
                     saveFailed = false
                 }
                 onNodeWithTag(SettingsReplayGainPrefix + "album")
@@ -1753,18 +1750,17 @@ private fun slot(name: String): Unit =
 private fun content(
     sourcePickerActionVisible: Boolean = true,
     sourcePickerAvailable: Boolean = true,
-    replayGainMode: SettingsReplayGainMode = SettingsReplayGainMode.Off,
+    replayGainMode: ReplayGainMode = ReplayGainMode.Off,
     replayGainBusy: Boolean = false,
     replayGainError: Boolean = false,
-    crossfadeDuration: SettingsCrossfadeDuration =
-        SettingsCrossfadeDuration.Off,
+    crossfadeDuration: CrossfadeDuration = CrossfadeDuration.Off,
     crossfadeBusy: Boolean = false,
     crossfadeError: Boolean = false,
-    gaplessMode: SettingsGaplessMode = SettingsGaplessMode.Off,
+    gaplessMode: GaplessPlaybackMode = GaplessPlaybackMode.Off,
     gaplessBusy: Boolean = false,
     gaplessError: Boolean = false,
-    automaticResumePolicy: SettingsAutomaticResumePolicy =
-        SettingsAutomaticResumePolicy.FollowSystemRecommendation,
+    automaticResumePolicy: AutomaticResumePolicy =
+        AutomaticResumePolicy.FollowSystemRecommendation,
     outputStatus: String? = null,
     mutations: Boolean = true,
     hasTracks: Boolean = true,
@@ -1784,10 +1780,10 @@ private fun content(
     onPalette: (HausPaletteId) -> Unit = {},
     onDynamicColor: (Boolean) -> Unit = {},
     onRetryAppearanceSave: () -> Unit = {},
-    onReplayGain: (SettingsReplayGainMode) -> Unit = {},
-    onCrossfade: (SettingsCrossfadeDuration) -> Unit = {},
-    onGapless: (SettingsGaplessMode) -> Unit = {},
-    onAutomaticResume: (SettingsAutomaticResumePolicy) -> Unit = {},
+    onReplayGain: (ReplayGainMode) -> Unit = {},
+    onCrossfade: (CrossfadeDuration) -> Unit = {},
+    onGapless: (GaplessPlaybackMode) -> Unit = {},
+    onAutomaticResume: (AutomaticResumePolicy) -> Unit = {},
     onAdd: () -> Unit = {},
     onClear: () -> Unit = {},
     onRescan: (String) -> Unit = {},
