@@ -8,8 +8,6 @@
 
 ## Current focus — Phase 1: release closure and first-run usability
 
-Open Code Review remediation: [`review-findings.tsv`](review-findings.tsv) tracks 632 remaining findings. The two medium-priority partials are playback event retention (#335) and native folder picker/drop acceptance (#539). There are no `open` or high-priority partial entries. [`progress.md`](progress.md) records verification and acceptance gaps.
-
 Android Baseline Profiles (archived 2026-11-26): app-owned cold startup and Library Songs scroll rules were collected on a disposable API 34 emulator. The ordinary optimized APK was decoded to confirm coverage from both journeys; ordinary APK, split APK and AAB contract checks passed without a device. The authorized Pixel 7 Pro run failed in AndroidX UiAutomation before measurement. The user [waived paired timing for this change](openspec/changes/archive/2026-11-26-add-android-baseline-profiles/tasks.md); no performance improvement is claimed. See the [canonical spec](openspec/specs/android-baseline-profiles/spec.md).
 
 TagLib Android packaging (#1915/#1919) uses AGP's generated JNI inputs. The AAR passed a conflicting legacy-file regression, and signed release verification passed for all three ABI splits and the universal APK. See [`progress.md`](progress.md) for the build evidence.

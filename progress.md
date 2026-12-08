@@ -5,15 +5,11 @@
 
 ## Handoff — 2026-12-02 Open Code Review triage
 
-- Input: untracked `report.json` with 2,050 findings across 519 existing paths. Scanner priority was treated as a claim to verify, not evidence. Review plan: data-integrity/crash/deadlock/security-boundary and build-contract fixes first; user workflow/platform defects second; false-green tests, documentation and style last. No commit or archive was made.
-- Final deliverable: [`review-findings.tsv`](review-findings.tsv) has one evidence-bearing row per 1-based report index, including owner, source path/line, scanner severity/category, current disposition, next batch/action and source evidence. Validation confirmed 2,050 unique IDs, exact report-path alignment, no missing/duplicate IDs, and coverage by the nine exact owner scopes plus 31 parent-owned findings. All nine owner TSVs also match their assigned report ID sets; none contains an `unreviewed` placeholder. Conditional or incomplete platform evidence remains labelled as such.
-- Integrated disposition counts after continued remediation: 482 addressed; 401 no-change (false positive, by-design or preference); 266 conditional/decision/evidence; 146 partial or awaiting verification; 515 confirmed/open; 240 test/documentation backlog. These categories are not a claim that every reported issue was fixed. The ledger distinguishes confirmed residuals and unverified changes from scanner false positives.
 - Parent-owned prototype corrections: route-aware headings, isolated sidebar/player styles, corrected scale and selection states, validated/recoverable token loading, operation-specific dialogs, pointer/keyboard queue operations and native-button semantics. Color roles now map inverse text correctly and separate numeric `scrimAlpha`; monochrome master geometry matches the shipped launcher. Headless Chrome passed all 51 routes, six device geometries, six dialogs, queue reorder/drag cancellation, dismissal, Monet restoration and malformed-token retry. Token validation covered all eight schemes and >=4.5:1 inverse text contrast. Screenshot: `/tmp/rhythhaus-review-preview.png`.
 - High-impact fixes include JNI/native allocation and exception handling, iOS TagLib result cleanup, stale Android permission recovery, transactional library changes, favorite-admission cancellation release, Android picker per-operation token identity, single-flight playlist import, persisted gapless-failure checkpoint, Android crossfade capability delegation, and release APK certificate pinning from the configured local keystore alias. The release verifier reran successfully with configuration-cache problems set to fail; the report says `signed: verified`, with certificate SHA-256 `e4f1900d371059e13a74057526f9cd1a575d9bde0d35d2a437c323883d32a475`. No credential is a task input.
 - Latest full harness after the #1405 selection ownership fix: `./init.sh` passed shared JVM tests, desktop Kotlin compilation, Android debug assembly, Xcode version detection, and the iOS simulator suite. Current XML totals: Shared JVM 581 tests and iOS simulator 362 tests; each has 0 failures, errors or skips. The first harness invocation had one iOS `PlaybackSessionCoordinatorTest.seekAndPausePersistFullSnapshotsWithoutPositionLaneWrites` assertion failure (expected 1 save, observed 2); its isolated rerun and the subsequent complete harness retry passed.
 - Additional fresh checks: playlist API/implementation JVM tests and Android backup host tests passed (the forced host run covered 18 tests, zero failures); BuildReview Android convention tests passed (46 tests); Android release APK signer verification passed with `--rerun-tasks`; desktop drop and shared playback-factory host tests passed; shared dispatcher/coordinator/theme/source-registration regressions passed. TagLib JVM tests (14), Android-main/iOS-simulator compiles, and native regressions passed in the owner run. Library API/implementation tests (200) and multiplatform compiles passed. Earlier owner-scoped Core playback/Now Playing and App surface checks are itemized in the owner ledgers.
-- Remaining confirmed or conditional items include PlaybackReview #282/#334, SharedRuntime #1235/#1239/#1299, and BuildReview #1849, plus platform/runtime paths not exercised on physical devices and 240 test/documentation gaps. Some findings need product/API choices or broader evidence; they remain open/conditional in the TSV rather than being called fixed. #967 and #1424 are fixed and verified. #1809 is by-design per the architecture-governance spec; #1381 is rejected because destination-scoped confirmation state resets only when its UI destination ends and global mutation admission blocks another clear while one is active. Full evidence is in `review-findings.tsv`.
-- Final verification scope: `./init.sh` passed on retry and the 2,050-row ledger integrity check passed: contiguous unique IDs, exact report-path alignment, nonempty evidence, and no pending rows. Nine owner ledgers partition 2,019 rows; the remaining 31 are parent-owned. iOS physical-device behavior, Android NDK execution/device playback, and human UI/accessibility acceptance were not established. Worktree changes are uncommitted; no commit was requested.
+- `./init.sh` passed on retry. iOS physical-device behavior, Android NDK execution/device playback, and human UI/accessibility acceptance were not established.
 
 ### Continued remediation of confirmed findings — 2026-12-02
 
@@ -22,7 +18,7 @@
 - #1424: removed the cross-thread `terminalFailure` field. Failed `commands.trySend` now reports the channel's close cause; collector failure closes the channel with its source exception and completes `checkpointCollectorReady` exceptionally. `checkpointCollectionStarted` is actor-confined. The coordinator regression asserts the original failure reaches `flush`, `reconcile` and `restoreOnce`; the focused JVM test and iOS simulator test compilation passed.
 - #967: interoperability export failures now retain a typed reason (missing playlist/track/duration, invalid duration or invalid data) and optional affected track ID. The controller maps each cause to the existing export errors and a new localized missing-playlist message. `PlaylistInteroperabilityControllerJvmTest`, the playlist API/implementation JVM suites and iOS simulator compilation passed; Android backup host tests also passed.
 - Open items re-adjudicated rather than changed: #1381's confirmation keys are destination-lifetime identities and shared `mutationsEnabled` is gated by the global operation coordinator, so the claimed duplicate clear path is not present. #1809's `<invalid>` namespace sentinel is explicitly required for deterministic fail-closed `ARCH-RESOURCE` diagnostics and must not be passed to Compose Resources. Both are marked no-change in the ledger.
-- Final verification after these edits: `./init.sh` passed with Shared JVM 580 tests and iOS simulator 361 tests, zero failures/errors/skips; desktop compile and Android debug assembly passed. The merged `review-findings.tsv` was revalidated for 2,050 contiguous unique IDs, exact path match, and non-empty evidence. Current actions: 481 addressed, 401 no-change, 266 conditional, 146 partial/verification, 516 open, 240 test/documentation backlog. Remaining product/API/lifecycle decisions and untested device behavior are recorded per finding. No commit made.
+- Final verification after these edits: `./init.sh` passed with Shared JVM 580 tests and iOS simulator 361 tests, zero failures/errors/skips; desktop compile and Android debug assembly passed.
 
 ### Review follow-up — 2026-12-03
 
@@ -5699,7 +5695,7 @@ Acceptance:
 - Fixed: #386, #409, #413, #1473, #1474; tests and evidence recorded in integrated and owner ledgers.
 - No change: #857, #858, #1238; source and focused-test evidence recorded.
 - Scope remains partial: #334 lifecycle ordering and residual #335 structural checkpoint backlog remain open; the 2,050-finding audit is not complete.
-Changed files in this handoff: `core/playback/src/iosMain/kotlin/com/eterocell/rhythhaus/PlaybackEngine.ios.kt`, `core/playback/src/iosTest/kotlin/com/eterocell/rhythhaus/IOSAudioPlayerBridgeTest.kt`, `core/playback/src/jvmMain/kotlin/com/eterocell/rhythhaus/PlaybackEngine.jvm.kt`, `shared/src/commonTest/kotlin/com/eterocell/rhythhaus/AppScanCancellationTest.kt`, `review-findings.tsv`.
+Changed files in this handoff: `core/playback/src/iosMain/kotlin/com/eterocell/rhythhaus/PlaybackEngine.ios.kt`, `core/playback/src/iosTest/kotlin/com/eterocell/rhythhaus/IOSAudioPlayerBridgeTest.kt`, `core/playback/src/jvmMain/kotlin/com/eterocell/rhythhaus/PlaybackEngine.jvm.kt`, `shared/src/commonTest/kotlin/com/eterocell/rhythhaus/AppScanCancellationTest.kt`.
 Next owner/action: continue prioritized open findings, especially #334/#335; keep other report gaps separate from PlaybackController metadata assertion failures.
 Blockers: preserve unrelated dirty worktree state; no commit.
 Commit: skipped per user instruction.
@@ -5718,7 +5714,7 @@ Acceptance:
 - Fixed: #335 coordinator backlog is bounded to one newest Immediate and Position per uninterrupted checkpoint run; barriers seal the run. The controller channel remains unbounded to preserve tested lossless pre-collector structural delivery, so #335 remains partial pending a contract decision.
 - Fixed: #682/#685/#686, #947/#949/#961/#1000, #1036/#1037/#1618. #948/#999/#1015 rejected/no-change or obsolete based on current callers and explicit format selection.
 - Scope remains partial: #334 common release still bypasses engineMutex. Android, iOS, and macOS serialize native teardown, but a synchronous common lifecycle/API decision is unresolved.
-Changed files include `shared/src/commonMain/kotlin/com/eterocell/rhythhaus/session/PlaybackSessionCoordinator.kt`, its common tests, owner-reviewed scanner/dialog/playlist code, `review-findings.tsv`, owner ledgers, and this handoff.
+Changed files include `shared/src/commonMain/kotlin/com/eterocell/rhythhaus/session/PlaybackSessionCoordinator.kt`, its common tests, owner-reviewed scanner/dialog/playlist code, and this handoff.
 Next owner/action: continue prioritized report findings and reconcile any new owner results; retain #334 and controller-side #335 as explicit open risks.
 Blockers: 2,050-finding audit remains incomplete; preserve unrelated dirty worktree state.
 Commit: skipped per user instruction.
@@ -5758,13 +5754,11 @@ Next owner/action: investigate ordinary Native KSP verification and continue the
 - #889 fixed. A committed import now consumes the preview before snapshot reload. A read failure keeps the successful import result and enables the existing read-only playlist retry. Cancellation propagates, and the consumed plan cannot be confirmed again. The matched-preview regression reproduced the duplicate-retry path before the fix.
 - Focused playlist and Shared JVM checks passed: `PlaylistBackupUiStateTest` (10), `PlaylistSqlDelightRepositoryJvmTest` (13), backup cases in `AppScanCancellationTest` (2), and `PlaylistLifecycleIntegrationJvmTest` (3). Playlist and Shared Android main plus Shared iOS simulator compilation passed; no device UI validation was performed.
 - #888 removed the unreachable owner-level Stale result while retaining the external revision guard. #891 is by design: both visible rows and the playback queue use the same playable track map. #892 is no-change for the process-singleton owner and non-persisted Compose state. #890's per-playlist snapshot reads are confirmed; their impact is not measured.
-- Next: continue priority review in `review-findings.tsv`. #334 and controller-side #335 remain partial. No commit.
 
 ## Desktop drop recovery after registration
 
 - #1203 fixed. A library refresh failure after registration stops before scanning and now tells the user that sources were kept and that dropping the same items retries the operation. Repeated drops reuse source IDs. Exceptional scan abort and cooperative cancellation stop later scans without removing registered sources; coroutine cancellation still propagates.
 - The pre-fix regression reproduced committed registration with no distinct publication result. The fixed JVM checks passed: `AppLibraryImportTest` (23) and `AppScanCancellationTest` (57). `:shared:compileAndroidMain` and `:shared:compileKotlinIosSimulatorArm64` passed. Native drag-and-drop UI acceptance was not performed.
-- Next: continue priority review in `review-findings.tsv`. #268/#269/#280 still lack Android device evidence; #334 and controller-side #335 remain partial. No commit.
 
 ## Android SAF metadata descriptor ownership
 
@@ -5785,7 +5779,6 @@ Next owner/action: investigate ordinary Native KSP verification and continue the
 - #594/#595 fixed. The scrollbar tracks within-item offset, keeps position on a thumb tap, and can navigate to both ends even within one tall item. A drag moves relative to the grabbed thumb position and submits the latest target to one scroll consumer. Long jumps through variable-height items still use estimated sizes.
 - Before the fix, the tall-item test could not scroll and a thumb tap moved the list from item 4 to item 3. `:feature:library:impl:jvmTest --tests '*DrillDownViewJvmTest'` passed all 10 tests, including a short forward thumb drag that stays within its item. `:feature:library:impl:compileAndroidMain` and `:feature:library:impl:compileKotlinIosSimulatorArm64` passed. No native touch or trackpad acceptance.
 - #596 fixed. A right-edge tap reached no row before the fix; the inactive overlay is now omitted and the row receives the tap. #597 needs no separate accessibility focus target: the production list exposes both scroll actions and the JVM test executes an index scroll. The expanded suite passed 11/11, and both platform compilation tasks passed after the final code change. Native screen-reader acceptance was not performed.
-- Next: continue confirmed workflow findings in `review-findings.tsv`. #334 and controller-side #335 remain partial. No commit.
 
 ## Android SAF and iOS scan access failures
 
@@ -5914,112 +5907,94 @@ Next owner/action: investigate ordinary Native KSP verification and continue the
 - #258 verified: after final `AndroidServicePlayback.release()`, calling `stop()` and `clear()` directly does not recreate a player, publish events, or abandon focus again.
 - #261 fixed: a host fixture deferred the native pause callback until after `pauseInternal` returned and observed `[Paused, Paused]`. The active voice now suppresses the redundant native pause status without suppressing progress. A new play run starts with no previously published status.
 - `./gradlew --offline --console=plain :core:playback:testAndroidHostTest` with nine method filters passed: `pausePublishesOneStatusWithInlineOrDeferredNativeCallback`, `stopAndClearCannotRecreateAReleasedServicePlayer`, `stopClearAndReleaseDisposeBothNativeVoices`, `delayedPriorRunStatusCannotCancelResumedCurrentProgress`, `playingPublicationWaitsForMedia3ActualPlayingConfirmation`, `sessionFacadePausesBothAndResumesAtRetainedPerVoiceGains`, `systemFocusAndNoisyPauseBothVoicesWithoutResettingGain`, `transientSystemPauseRetainsFocusButOtherSystemPausesAbandonIt`, and `mediaSessionKeepsInternalPauseAndSeekAvailableWhileRejectingExternalRequests`. XML: 9 tests, zero failures, errors or skips. Callback timing was controlled by the host fixture; no device run or full harness run for this change.
-- Ledger: 2,050 findings, 755 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 74 partial/verification, zero open. Partial priorities: 1 high, 22 medium, 41 low, 10 unrated. #334 and #335 remain partial.
 
 ## Android completion ownership and ReplayGain evidence
 
 - #262 verified. `./gradlew --offline --console=plain :core:playback:testAndroidHostTest` passed `retiringNativeCompletionKeepsOriginalGenerationAndPlaybackRun`, `retiringNativeCompletionCannotCancelIncomingProgressButCurrentCompletionDoes`, and `delayedPriorRunStatusCannotCancelResumedCurrentProgress`: 3 tests, zero failures, errors or skips. This exercises the service listener and engine using host-controlled callbacks, not on-device callback timing.
 - #1725 remains partial. Owner tests assert the accepted mode sequence, but the JVM engine uses `Dispatchers.IO`, and `awaitGain` skips unmatched calls. Controller gain requests can also be superseded before dispatch. An exact engine-call assertion needs deterministic dispatch and an expectation that accounts for superseded requests; the current tests do not establish either.
-- Ledger: 2,050 findings, 756 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 73 partial/verification, zero open. Partial priorities: 1 high, 22 medium, 41 low, 9 unrated. No production code change in this follow-up.
 
 ## Android preview tooling scopes
 
 - #1901 verified with offline Gradle dependency reports: `:shared:dependencyInsight --configuration androidRuntimeClasspath`, `:androidApp:dependencies --configuration debugRuntimeClasspath`, and `:androidApp:dependencyInsight --configuration releaseRuntimeClasspath`. Full Compose `ui-tooling` 1.13.0 resolved only in the app debug runtime. Shared Android and app release retain `ui-tooling-preview` without full tooling. No build configuration change or IDE preview run.
 - #1902 verified with `./gradlew --offline --console=plain --no-configuration-cache :shared:dependencyInsight --configuration androidCompileClasspath --dependency org.jetbrains.compose.ui:ui-tooling-preview`. The commonMain declaration still resolves version 1.13.0 on the Android compile classpath without a duplicate androidMain declaration.
-- Ledger: 2,050 findings, 758 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 71 partial/verification, zero open. Partial priorities: 1 high, 21 medium, 40 low, 9 unrated.
 
 ## Theme preference JVM fixture cleanup
 
 - #1760 fixed. The fixture joins the active DataStore scope before deleting the temporary file. `Files.deleteIfExists` permits an absent file and reports other deletion failures. The restart case tracks the active scope across close and reopen.
 - #1759 verified by source inspection of `AtomicBoolean.getAndSet(false)` and retry behavior. This is not a concurrent stress test.
 - `./gradlew --offline --console=plain :shared:jvmTest --tests '*ThemePreferenceStoreJvmTest'` passed: 9 tests, zero failures, errors or skips. JVM fixture only; no production change.
-- Ledger: 2,050 findings, 760 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 69 partial/verification, zero open. Partial priorities: 1 high, 20 medium, 39 low, 9 unrated.
 
 ## iOS library-import provider publication
 
 - #1536 verified. Kotlin/Native `Volatile` covers direct backing-field reads and writes. The iOS simulator probe observed null on a distinct thread before publication, then read the same installed provider instance without a post-write signal to the reader. Swift startup registration was inspected; Swift registration and the UIKit picker were not run.
 - `./gradlew --offline --console=plain :shared:iosSimulatorArm64Test --tests '*IosLibraryImportLauncherIosTest*'` passed with the temporary probe: 5 tests, zero failures, errors or skips. The probe was removed; it verifies the observed handoff, not that removing `Volatile` would reliably fail. No production code change.
-- Ledger: 2,050 findings, 761 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 68 partial/verification, zero open. Partial priorities: 1 high, 19 medium, 39 low, 9 unrated. #334 is still the sole high-priority partial.
 
 ## Android engine command denial
 
 - #225 fixed. The Media3 adapter keeps permission denial distinct from generic I/O failures. At the engine result boundary, a specific denial now reaches the failure path instead of allowing an unadmitted load to appear ready. The host regressions both returned `LoadedPlayback` before the fix. After the fix, denied ordinary load emits no `Paused`, the next load succeeds, and denied incoming preparation leaves the outgoing voice playing.
 - `./gradlew --offline --console=plain :core:playback:testAndroidHostTest` passed eight selected `AndroidPlaybackMediaSessionTest` cases and all three `AndroidServiceProtocolTest` cases: 11 tests, zero failures, errors or skips. This uses the service router and engine; it does not exercise a device Media3 result round-trip.
 - #334 remains blocked on approval of a cross-platform lifecycle design. Preserve synchronous `release()` and platform completion semantics, revoke controller ownership under `selectionGate`, reject late native work at the existing platform serialization boundaries, and do not persist a restore/reconcile result aborted by release. Do not wait on `engineMutex` in `release()`.
-- Ledger: 2,050 findings, 762 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 67 partial/verification, zero open. Partial priorities: 1 high, 18 medium, 39 low, 9 unrated.
 
 ## Android automatic-resume policy
 
 - #273 verified with a temporary APK built by `./gradlew --offline --console=plain :deviceProbe:assembleDebug` against current Android playback sources. The API 37.2 emulator delivered real transient focus loss and gain through `AudioManager`. Enabled policy resumed the same item. Disabled policy vetoed gain despite a captured resume. Disabling during loss cleared that capture; re-enabling before gain did not restart playback. A bounded `adb logcat -d` check confirmed all three PASS markers and no FAIL. The probe used the service setter directly; Settings UI and preference persistence were not exercised. No product code change for #273.
-- Ledger: 2,050 findings, 763 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 66 partial/verification, zero open. Partial priorities: 1 high, 17 medium, 39 low, 9 unrated.
 
 ## ReplayGain preference engine-call verification
 
 - #1725 verified. The JVM integration tests now check the full engine gain sequence after controller work settles instead of skipping unexpected calls. Failed writes leave the Track gain unchanged; retry applies Album once. Cancellation after a durable write applies Album once, only after the accepted result is published.
 - `./gradlew --offline --console=plain :shared:jvmTest --tests '*ReplayGainPreferenceOwnerJvmTest'` passed: 7 tests, zero failures, errors or skips. This exercises the preference owner, DataStore and controller-to-engine calls; native volume and audible output were not tested.
-- Ledger: 2,050 findings, 764 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 65 partial/verification, zero open. Partial priorities: 1 high, 16 medium, 39 low, 9 unrated.
 
 ## TagLib generated JNI task verification
 
 - #1919 verified. The #1915 change superseded the old name-based merge wiring: AGP consumes the typed packaging task through the variant's generated JNI source directory.
 - `./gradlew --offline --console=plain :taglib:bundleAndroidMainAar` passed. The AAR contains exactly the `arm64-v8a`, `armeabi-v7a`, and `x86_64` TagLib JNI slices; `unzip -p | cmp` matched each entry byte for byte against its generated binary. No app release build or on-device JNI load was rerun.
-- Ledger: 2,050 findings, 765 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 64 partial/verification, zero open. Partial priorities: 1 high, 15 medium, 39 low, 9 unrated.
 
 ## macOS output name ownership verification
 
 - #1924 verified. The SDK's `AudioHardwareBase.h` explicitly requires the caller to release the `kAudioObjectPropertyName` result. In `nativeCurrentOutputName`, `CFRelease(name)` runs after conversion and before both the success and failure returns.
 - `./gradlew --offline --console=plain :core:playback:buildMacosAudioHelper --rerun-tasks` passed. A temporary Java source probe loaded the rebuilt JNI library with `java -Xcheck:jni`; a null handle returned null and all 128 real default-output lookups returned nonblank names. Conversion failure was checked by source inspection only; no leak profile was run.
-- Ledger: 2,050 findings, 766 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 63 partial/verification, zero open. Partial priorities: 1 high, 14 medium, 39 low, 9 unrated.
 
 ## Smart playlist count admission verification
 
 - #813 verified against `openspec/specs/smart-playlists/spec.md`. Positive draft values outside 10/25/50 remain representable, but editor validation rejects them and repository admission rejects them before a mutation. Both counted rule types reject nonpositive values at construction. No API or behavior change.
 - Focused `:feature:playlists:api:jvmTest` and `:feature:playlists:impl:jvmTest` passed the constructor, editor-validation, and in-memory repository regression cases: three tests, zero failures, errors or skips. SQLDelight create/update use the same admission guard before writing; this was verified by source inspection, not by a database test.
-- Ledger: 2,050 findings, 767 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 62 partial/verification, zero open. Partial priorities: 1 high, 13 medium, 39 low, 9 unrated.
 
 ## Saved playlist rename error contract
 
 - #817 verified. Both repositories reject blank rename input and unknown playlist IDs with `IllegalArgumentException`, as documented by `PlaylistRepository.rename`. Blank rename attempts leave the saved playlist unchanged. Other mutation APIs and production behavior were not changed.
 - `./gradlew --offline --console=plain :feature:playlists:impl:jvmTest --tests '*PlaylistRepositoryContractTest.invalidRenamesAreRejectedWithoutChangingConfirmedState' --tests '*PlaylistSqlDelightRepositoryJvmTest.sqlRepositoryUsesLegacyMissingPlaylistAndEntryMessages' --tests '*PlaylistSqlDelightRepositoryJvmTest.sqlRepositoryRejectsBlankRenameWithoutChangingConfirmedState'` passed: three tests, zero failures, errors or skips.
-- Ledger: 2,050 findings, 768 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 61 partial/verification, zero open. Partial priorities: 1 high, 12 medium, 39 low, 9 unrated. #334 is still the sole high-priority partial.
 
 ## Playlist count wording verification
 
 - #2015 verified. The English playlist hub semantics expose a singular track label. The backup result dialog shows all five counts: singular and non-singular forms for playlist and track nouns, and unchanged unmatched/ambiguous adjectives across counts. No production copy change or native screen-reader verification.
 - `./gradlew --offline --console=plain :feature:playlists:impl:jvmTest --tests '*PlaylistBackupInteroperabilitySemanticsJvmTest' --tests '*SmartPlaylistScreensJvmTest.playlistHubDescribesOneTrackInTheSingular'` passed: nine tests, zero failures, errors or skips.
-- Ledger: 2,050 findings, 769 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 60 partial/verification, zero open. Partial priorities: 1 high, 11 medium, 39 low, 9 unrated. #334 is still the sole high-priority partial.
 
 ## Crossfade fixture deadline and backup export evidence
 
 - #1702 fixed. `CrossfadePreferenceOwnerJvmTest` has a 30-second JUnit deadline per case, including operations outside the existing five-second synchronization points. `./gradlew --offline --console=plain :shared:jvmTest --tests '*CrossfadePreferenceOwnerJvmTest'` passed: five tests, zero failures, errors or skips. Production timing and cancellation are unchanged; no forced timeout was run.
 - #931 stays partial. `./gradlew --offline --console=plain :feature:playlists:impl:jvmTest --tests '*PlaylistBackupServiceTest.exportFailsBeforeBytesForMissingUnknownInvalidOrCodecBoundMetadata' --tests '*PlaylistBackupInteroperabilitySemanticsJvmTest.invalidPlaylistTextDoesNotOnlyReportExceededLimits'` passed: two tests, zero failures, errors or skips. The tests verify pre-export rejection and feedback; invalid payload and codec bounds still share one export outcome.
 - #334 remains the sole high-priority partial. The approved `repair-library-playback-review` design covers session persistence and stale-generation rejection, not controller release. The synchronous ownership-fencing proposal still needs separate approval. #335 remains partial pending a checkpoint delivery contract; #1168 and #1604 have source evidence but native-result routing was not exercised.
-- Ledger: 2,050 findings, 770 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 59 partial/verification, zero open. Partial priorities: 1 high, 10 medium, 39 low, 9 unrated.
 
 ## Queue drag drop target
 
 - #915 fixed. Under a scaled parent, dragging from row b to c selected d. If the list scrolled before the finger lifted, the same drop used the old target instead of the row newly under the finger. Queue drag now measures touches and row centers in root coordinates and resolves the target against current row positions on release.
 - `./gradlew --offline --console=plain :feature:playlists:impl:jvmTest --tests '*PlaylistQueueSaveJvmTest' --tests '*PlaylistFeatureDismissalTest' --tests '*PlaylistRowAdaptersJvmTest' --tests '*PlaylistArtworkJvmTest' :feature:playlists:impl:compileAndroidMain :feature:playlists:impl:compileKotlinIosSimulatorArm64` passed. 37 tests, zero failures, errors or skips. Both new regressions failed before the production fix. Android and iOS simulator checks were compilation only; native gesture replay was not run.
-- Ledger: 2,050 findings, 771 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 58 partial/verification, zero open. Partial priorities: 1 high, 9 medium, 39 low, 9 unrated. #334 is still the sole high-priority partial.
 
 ## Folder picker result routing
 
 - #1168 and #1604 verified. The Android and JVM facades share one handler: only a successful pick with a nonblank recovery ID calls recovery. Null, empty, and whitespace-only IDs take the ordinary path. Both callback branches reach the current handlers even when the lower-level launcher retained the callback before recomposition.
 - `./gradlew --offline --console=plain :shared:jvmTest --tests '*FolderPickResultHandlerJvmTest' --tests '*SettingsRouteAdapterJvmTest*lostAccessSourceRecoveryLaunchesFolderPicker' --tests '*SettingsRouteAdapterJvmTest*unavailableDroppedSourceRecoveryRescansOriginalSetWithoutPicker' :shared:compileAndroidMain :shared:compileKotlinIosSimulatorArm64` passed. Four tests, zero failures, errors or skips. This covers routing after a picker result, recomposition, and Settings recovery entry points, not native dialog interaction.
-- Ledger: 2,050 findings, 773 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 56 partial/verification, zero open. Partial priorities: 1 high, 7 medium, 39 low, 9 unrated.
 
 ## iOS sidecar scan lookup
 
 - #700 fixed. The app-local scanner indexes the existing directory listing once instead of walking the sibling names for each track. It retains the first case-insensitive same-stem match in the directory and the 512 KiB read bound.
 - After removing the temporary timing probe, `./gradlew --offline --console=plain :feature:library:impl:iosSimulatorArm64Test --tests '*PlatformSourceAccessIosTest'` passed six tests, zero failures, errors or skips. The new case verifies Unicode case matching and that lyrics do not leak across directories.
 - Simulator probe without sidecars, median of three scans: 384 files, 148 ms to 106 ms; 768 files, 394 ms to 208 ms. No physical device or full library timing run.
-- Ledger: 2,050 findings, 774 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 55 partial/verification, zero open. Partial priorities: 1 high, 6 medium, 39 low, 9 unrated. #334 is still the sole high-priority partial.
 
 ## Library source lookups in write transactions
 
 - #549 fixed. Source rebind reads the current source by ID and checks handle conflicts in SQLite. Remove-missing checks source existence by ID. Neither operation constructs a list of sources. SQLite's query plan uses the primary key for both ID lookups; handle conflict can still scan rows because there is no handle index. Transactions, schema and rejection order are unchanged.
 - Focused offline `:feature:library:impl:jvmTest` and `:shared:jvmTest` checks passed: 34 tests, zero failures, errors or skips. They cover rebind identity and rejection order, remove-missing rejection and rollback, source management, and playlist/queue refresh after removal. `:feature:library:impl:compileAndroidMain` and `:feature:library:impl:compileKotlinIosSimulatorArm64` passed; no device run.
-- Ledger: 2,050 findings, 775 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 54 partial/verification, zero open. Partial priorities: 1 high, 5 medium, 39 low, 9 unrated.
 
 ## Queue mutation snapshot ordering
 
@@ -6115,7 +6090,6 @@ Next owner/action: investigate ordinary Native KSP verification and continue the
 - #271 verified. The first emulator run used an older APK whose bytecode reads the Seek position via `Bundle.getLong`, accounting for its successful result with a missing position. A debug APK built from the current checkout with a temporary compile SDK 37.2 init script passed the API 37.2 instrumentation probe. The authorized Media3 controller received `RESULT_ERROR_BAD_VALUE` for a Seek without its required position, then success for Clear. The default `:androidApp:assembleDebug` command still fails at `:androidApp:checkDebugAarMetadata`: 12 dependencies require compile SDK 37.2 while the app declares 37.0.
 - #270 stays partial. Source inspection confirms the null-result fallback in the Media3 callback. All traced production future completions supply a non-null result, so the emulator run did not exercise the fallback.
 - #1035 verified. Four focused `:feature:playlists:impl:jvmTest` cases in `PlatformPlaylistBackupDocumentsJvmTest` passed, with zero failures, errors or skips. They cover save and open coroutine cancellation, cancellation without a write, and distinction from panel or read failures. This meets the cancellation contract at the desktop adapter boundary. The evidence covers adapter results and not native dialog interaction.
-- Ledger: 2,050 findings, 822 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, seven partial/verification, zero open. #334 is the only high-priority partial and awaits approval of the terminal ownership and platform release contract above. Four medium and two low findings remain partial.
 
 ## Missing-track scan summary
 
@@ -6134,15 +6108,9 @@ Next owner/action: investigate ordinary Native KSP verification and continue the
 - Reproduced a removed occurrence reappearing after a delayed reorder result in Compose JVM. Queue rendering now uses only the controller's collected state. Mutation rejection still shows the existing message; command results no longer carry a queue snapshot.
 - `:feature:playlists:impl:jvmTest` passed 39 cases in `PlaylistQueueSaveJvmTest`, `PlaylistArtworkJvmTest`, `PlaylistFeatureDismissalTest`, and `PlaylistRowAdaptersJvmTest`; `:shared:jvmTest` passed 4 `LibraryAppShellJvmTest` queue cases. `:shared:compileAndroidMain` and `:shared:compileKotlinIosSimulatorArm64` passed. No native interaction replay or full harness run.
 
-## Review findings: verified fixes and remaining evidence
+## Verified scanner, playlist export, and Android playback checks
 
 - #568 fixed. The SQLDelight regression first reported only `mediastore:7` and `mediastore:8` for two missing files with the same name. The scanner now combines the persisted filename and source key for MediaStore entries. Both details survive reopening the database; counts, the 100-detail cap, folder paths, and explicit removal behavior are unchanged. `:feature:library:impl:jvmTest` and `:shared:jvmTest` passed 25 focused scanner, summary-persistence, and Settings cases; `:feature:library:impl:testAndroidHostTest --tests '*MediaStoreAudioScanTest'` passed six. Library Android and iOS simulator compilation passed.
 - #931 fixed. The codec now distinguishes invalid export data from exceeded limits, with separate localized settings messages and no format or validation policy change. `:feature:playlists:impl:jvmTest` and `:shared:jvmTest` passed 68 codec, service, controller, interoperability, and Settings cases, including exact checks for both messages. Playlist Android and iOS simulator compilation passed.
 - #270 verified. `:core:playback:bundleAndroidMainClassesToRuntimeJar` passed. An isolated Android 37.2 emulator `app_process` probe passed a completed null future through the compiled callback transform and got `RESULT_ERROR_UNKNOWN (-1)`. Three targeted Android host tests passed. This verifies the defensive branch, not a Binder request reaching it with a production null result. The SDK dexer warned about Kotlin 2.5 metadata but produced a working DEX. No production change for this finding.
-- #335 remains partial. Fifty-one focused JVM controller, coordinator, and history tests passed. The coordinator bounds pending checkpoint runs, but the controller's structural stream still guarantees ordered, lossless delivery and the history stream counts every admitted playing generation. Decide separately whether superseded session snapshots may be coalesced and how history remains lossless under slow or unavailable storage. No buffering change was made.
-- #539 remains partial. Nine focused JVM cases passed for repository identity and conflict behavior, picker normalization, and duplicate drop. Next evidence is an Android SAF replacement and re-pick plus a native macOS drop using disposable folders. The current contract does not require repository-wide handle uniqueness. The audit emulator exited normally, but its shutdown log contains no acceptance-test result.
-- Ledger: 2,050 findings, 827 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 2 partial/verification, and 0 open. Both partials are medium priority (#335 and #539). No full harness run or commit in this pass.
 
-## Active review queue
-
-- Removed the 827 addressed and 591 no-change findings from the active ledger, retaining the original IDs of the other 632 entries: 391 decision/evidence, 239 test/doc backlog, and two medium-priority partials (#335 and #539). The full ledger remains in commit `0234093dd5`.
