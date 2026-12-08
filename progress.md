@@ -6142,3 +6142,7 @@ Next owner/action: investigate ordinary Native KSP verification and continue the
 - #335 remains partial. Fifty-one focused JVM controller, coordinator, and history tests passed. The coordinator bounds pending checkpoint runs, but the controller's structural stream still guarantees ordered, lossless delivery and the history stream counts every admitted playing generation. Decide separately whether superseded session snapshots may be coalesced and how history remains lossless under slow or unavailable storage. No buffering change was made.
 - #539 remains partial. Nine focused JVM cases passed for repository identity and conflict behavior, picker normalization, and duplicate drop. Next evidence is an Android SAF replacement and re-pick plus a native macOS drop using disposable folders. The current contract does not require repository-wide handle uniqueness. The audit emulator exited normally, but its shutdown log contains no acceptance-test result.
 - Ledger: 2,050 findings, 827 addressed, 591 no change, 391 decision/evidence, 239 test/doc backlog, 2 partial/verification, and 0 open. Both partials are medium priority (#335 and #539). No full harness run or commit in this pass.
+
+## Active review queue
+
+- Removed the 827 addressed and 591 no-change findings from the active ledger, retaining the original IDs of the other 632 entries: 391 decision/evidence, 239 test/doc backlog, and two medium-priority partials (#335 and #539). The full ledger remains in commit `0234093dd5`.
