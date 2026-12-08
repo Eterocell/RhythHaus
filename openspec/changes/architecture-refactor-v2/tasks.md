@@ -33,7 +33,7 @@
 - [x] 5.4 Enforce uniform `commonMainImplementation`-only feature edges for all 6 features in `ArchitectureAllowList` and include `:feature:onboarding` in the allow-list table
 
 ## Phase 6: iOS Bridge Injection, Import Deduplication & CarPlay Extraction
-- [ ] 6.1 Introduce explicit `IOSPlatformBridges` constructor injection from Swift to Koin
-- [ ] 6.2 Deduplicate `IOSLibraryImport.kt` vs `LibraryImportPolicies.swift`
-- [ ] 6.3 Extract `CarPlayFacade` into `:feature:carplay`
-- [ ] 6.4 Sync architecture docs, `progress.md`, `roadmap.md`, and run full verification (`./init.sh`, `architectureCheck`, `spotlessCheck`)
+- [x] 6.1 Introduce explicit `IOSPlatformBridges` and `startSharedIOSApp(bridges)` bootstrap entry point from Swift to Koin
+- [x] 6.2 Deduplicate `IOSLibraryImport.kt` vs `LibraryImportPolicies.swift` (removed duplicate Kotlin filename/destination helpers; Swift `LibraryImportPolicies.swift` is the single source of truth)
+- [x] 6.3 Evaluate `CarPlayFacade` extraction (retained in `:shared` because `CarPlayFacade` depends on `projectSmartPlaylist` in `:feature:playlists:impl` and is directly exported as part of the `Shared` iOS framework under ADR 0002; extracting to `:feature:carplay` would violate feature-to-feature impl isolation or require broadening iOS framework exports)
+- [x] 6.4 Sync architecture docs, `progress.md`, `roadmap.md`, and run full verification (`architectureCheck`, `spotlessCheck`, JVM/desktop/iOS simulator tests)

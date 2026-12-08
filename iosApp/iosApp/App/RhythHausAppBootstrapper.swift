@@ -61,11 +61,14 @@ enum RhythHausAppBootstrapper {
         playlistBackupDocumentProvider: IOSPlaylistBackupDocumentProvider,
         libraryImportProvider: IOSLibraryImportProvider
     ) {
-        // Register Swift-native bridges so the KMP playback engine can use native-only APIs.
-        IOSAudioPlayerBridge.shared.provider = audioPlayerProvider
-        IOSPlaylistBackupDocumentBridge.shared.provider = playlistBackupDocumentProvider
-        IOSLibraryImportBridge.shared.provider = libraryImportProvider
-        RhythHausDiKt.startSharedAppProcess()
+        // Register all Swift-native bridges in one explicit bootstrap call
+        // before starting the shared Koin process.
+        let bridges = IOSPlatformBridges(
+            audioPlayerProvider: audioPlayerProvider,
+            playlistBackupDocumentProvider: playlistBackupDocumentProvider,
+            libraryImportProvider: libraryImportProvider
+        )
+        IOSPlatformBridgesKt.startSharedIOSApp(bridges: bridges)
         systemMediaPublisher.start()
     }
 }

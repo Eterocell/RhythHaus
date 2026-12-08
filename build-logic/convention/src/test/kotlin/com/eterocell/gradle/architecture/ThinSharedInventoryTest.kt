@@ -45,6 +45,7 @@ class ThinSharedInventoryTest {
         "src/commonMain/kotlin/com/eterocell/rhythhaus/systemui/AppSystemBarAppearance.kt",
         "src/commonMain/kotlin/com/eterocell/rhythhaus/theme/PlatformDynamicColor.kt",
         "src/iosMain/kotlin/com/eterocell/rhythhaus/AppStartupDrawn.ios.kt",
+        "src/iosMain/kotlin/com/eterocell/rhythhaus/IOSPlatformBridges.kt",
         "src/iosMain/kotlin/com/eterocell/rhythhaus/library/DefaultLibrarySource.ios.kt",
         "src/iosMain/kotlin/com/eterocell/rhythhaus/library/IOSLibraryImport.kt",
         "src/iosMain/kotlin/com/eterocell/rhythhaus/library/PlatformFolderPicker.ios.kt",
