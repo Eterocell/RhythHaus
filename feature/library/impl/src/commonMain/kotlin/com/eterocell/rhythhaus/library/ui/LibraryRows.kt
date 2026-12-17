@@ -18,8 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,7 +50,12 @@ import com.eterocell.rhythhaus.theme.HausShapes
 import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.ui.ArtworkImageRole
 import com.eterocell.rhythhaus.ui.HausButton as Button
+import com.eterocell.rhythhaus.ui.HausControlIcon
+import com.eterocell.rhythhaus.ui.HausControlSymbol
+import com.eterocell.rhythhaus.ui.HausMenu
+import com.eterocell.rhythhaus.ui.HausMenuItem
 import com.eterocell.rhythhaus.ui.HausSongRow
+import com.eterocell.rhythhaus.ui.hausActionTarget
 import com.eterocell.rhythhaus.ui.hausClickable
 import org.jetbrains.compose.resources.stringResource
 import rhythhaus.feature.library.generated.resources.Res
@@ -199,28 +202,29 @@ internal fun ImportAudioCard(
 }
 
 /**
- * Renders a decorative equalizer strip for the now-playing state.
- *
- * @param active whether the strip renders in its active animated state.
+ * Renders a decorative current-playing mark. The row provides its accessible
+ * playback state separately.
  */
 @Composable
-public fun EqualizerStrip(active: Boolean) {
+public fun EqualizerStrip() {
+    val color = HausColors.current.primaryAction
     Canvas(
-        modifier = Modifier.fillMaxWidth().height(44.dp),
+        modifier = Modifier.size(24.dp),
     ) {
-        val bars = 22
-        val gap = size.width / (bars * 1.55f)
-        val stroke = gap * 0.58f
-        repeat(bars) { index ->
-            val normalized =
-                if (active) ((index * 37) % 11 + 4) / 15f else 0.34f
-            val barHeight = size.height * normalized
-            val x = gap + index * gap * 1.55f
+        repeat(4) { index ->
+            val heightFraction =
+                when (index) {
+                    0 -> 0.30f
+                    1 -> 0.65f
+                    2 -> 0.45f
+                    else -> 0.55f
+                }
+            val x = size.width * (index + 1) / 5f
             drawLine(
-                color = Color.White.copy(alpha = 0.32f + normalized * 0.48f),
-                start = Offset(x, (size.height - barHeight) / 2f),
-                end = Offset(x, (size.height + barHeight) / 2f),
-                strokeWidth = stroke,
+                color = color,
+                start = Offset(x, size.height * (0.8f - heightFraction)),
+                end = Offset(x, size.height * 0.8f),
+                strokeWidth = 2.dp.toPx(),
                 cap = StrokeCap.Round,
             )
         }
@@ -284,6 +288,7 @@ public fun TrackRow(
     onEditMetadata: (() -> Unit)? = null,
 ) {
     val selectTrackContentDescription = labels.selectTrack(track.title)
+    val actionTarget = hausActionTarget
     fun activate(gesture: TrackRowGesture) {
         when (trackRowActivation(selectionModeActive, gesture)) {
             TrackRowActivation.Play -> onPlay()
@@ -336,7 +341,7 @@ public fun TrackRow(
                     Button(
                         onClick = { moreActionsExpanded = true },
                         modifier =
-                            Modifier.size(48.dp)
+                            Modifier.size(actionTarget)
                                 .testTag("track-row-more-actions")
                                 .semantics {
                                     contentDescription = moreLabel
@@ -351,12 +356,12 @@ public fun TrackRow(
                     ) {
                         Icon(Icons.Outlined.MoreVert, contentDescription = null)
                     }
-                    DropdownMenu(
+                    HausMenu(
                         expanded = moreActionsExpanded,
                         onDismissRequest = { moreActionsExpanded = false },
                     ) {
                         if (!selectionModeActive) {
-                            DropdownMenuItem(
+                            HausMenuItem(
                                 text = {
                                     Text(
                                         selectTrackContentDescription,
@@ -371,7 +376,7 @@ public fun TrackRow(
                             )
                         }
                         onEditMetadata?.let { editMetadata ->
-                            DropdownMenuItem(
+                            HausMenuItem(
                                 text = {
                                     Text(
                                         stringResource(
@@ -392,32 +397,38 @@ public fun TrackRow(
                     }
                 }
             }
-            if (!selectionModeActive) {
-                Button(
-                    onClick = { onSetFavorite(!favorite) },
-                    modifier =
-                        Modifier.size(48.dp).semantics {
-                            contentDescription = favoriteDescription
-                            toggleableState =
-                                if (favorite) ToggleableState.On
-                                else ToggleableState.Off
-                        },
-                    cornerRadius = HausShapes.control,
-                    insideMargin = PaddingValues(0.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            color = HausColors.current.surface,
-                            contentColor = HausColors.current.textPrimary,
-                        ),
-                ) {
-                    Text(if (favorite) "♥" else "♡", fontSize = 20.sp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (!selectionModeActive) {
+                    Button(
+                        onClick = { onSetFavorite(!favorite) },
+                        modifier =
+                            Modifier.size(actionTarget).semantics {
+                                contentDescription = favoriteDescription
+                                toggleableState =
+                                    if (favorite) ToggleableState.On
+                                    else ToggleableState.Off
+                            },
+                        cornerRadius = HausShapes.control,
+                        insideMargin = PaddingValues(0.dp),
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                color = HausColors.current.surface,
+                                contentColor = HausColors.current.textPrimary,
+                            ),
+                    ) {
+                        HausControlIcon(
+                            if (favorite) HausControlSymbol.Favorite
+                            else HausControlSymbol.NotFavorite,
+                            HausColors.current.textPrimary,
+                        )
+                    }
                 }
+                Text(
+                    text = formatDuration(track.durationSeconds),
+                    color = HausColors.current.textSecondary,
+                    style = HausTypography.label,
+                )
             }
-            Text(
-                text = formatDuration(track.durationSeconds),
-                color = HausColors.current.textSecondary,
-                style = HausTypography.label,
-            )
         },
     )
 }

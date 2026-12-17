@@ -92,6 +92,7 @@ fun main() {
             ) {
                 App(
                     desktopDropEvents = events,
+                    desktopPointerAvailable = true,
                     desktopDropActive = desktopDropAvailable && dropActive,
                     onDesktopDropAvailabilityChanged = { available ->
                         desktopDropAvailable = available

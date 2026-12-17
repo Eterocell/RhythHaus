@@ -87,7 +87,8 @@ internal data class AboutLayoutPolicy(
     val logoImageSize: androidx.compose.ui.unit.Dp
 )
 
-internal val AboutScreenLayoutPolicy = AboutLayoutPolicy(720.dp, 80.dp)
+internal val AboutScreenLayoutPolicy =
+    AboutLayoutPolicy(SettingsContentMaxWidth, 80.dp)
 
 internal sealed interface AboutLibrariesLoadState {
     data object Loading : AboutLibrariesLoadState

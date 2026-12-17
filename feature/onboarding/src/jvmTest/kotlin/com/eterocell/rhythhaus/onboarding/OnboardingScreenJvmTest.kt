@@ -22,7 +22,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -454,19 +453,19 @@ class OnboardingScreenJvmTest {
             listOf(OnboardingFinishTestTag, OnboardingSkipTestTag).forEach { tag
                 ->
                 val action = onNodeWithTag(tag)
-                action.performScrollTo().assertIsDisplayed()
+                action.assertIsDisplayed()
                 val actionBounds = action.fetchSemanticsNode().boundsInRoot
                 assertTrue(
                     actionBounds.left >= rootBounds.left &&
-                        actionBounds.right <= rootBounds.right,
+                        actionBounds.right <= rootBounds.right &&
+                        actionBounds.top >= rootBounds.top &&
+                        actionBounds.bottom <= rootBounds.bottom,
                     "$tag must remain within the compact onboarding viewport",
                 )
             }
 
             onNodeWithTag(OnboardingFinishTestTag).performClick()
-            onNodeWithTag(OnboardingSkipTestTag)
-                .performScrollTo()
-                .performClick()
+            onNodeWithTag(OnboardingSkipTestTag).performClick()
             assertEquals(1, finishes)
             assertEquals(1, skips)
         }
@@ -499,12 +498,8 @@ class OnboardingScreenJvmTest {
             // Compare with a tolerance: dp-to-px conversion can round.
             assertEquals(390f, root.width, 0.5f)
             assertEquals(640f, root.height, 0.5f)
-            onNodeWithTag(OnboardingSkipTestTag)
-                .performScrollTo()
-                .assertIsDisplayed()
-            onNodeWithTag(OnboardingFinishTestTag)
-                .performScrollTo()
-                .assertIsDisplayed()
+            onNodeWithTag(OnboardingSkipTestTag).assertIsDisplayed()
+            onNodeWithTag(OnboardingFinishTestTag).assertIsDisplayed()
             onNodeWithTag(OnboardingSkipTestTag).performClick()
             onNodeWithTag(OnboardingFinishTestTag).performClick()
             assertEquals(1, skips)

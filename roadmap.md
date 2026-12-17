@@ -155,6 +155,10 @@ The Queue save-lifetime, accessible-row/action, responsive-density/target-size, 
 
 Implementation committed as `dff74b35`; completed remediation archived under `openspec/changes/archive/2026-10-28-studio-ui-review-remediation/` and fast-forwarded to `main` at `35ef3c90` on 2026-10-28. No push was performed. The four deferred P3 refactors remain out of scope.
 
+### UI audit remediation — code in place; runtime acceptance open
+
+P0 row layout and reorder feedback, P1 shared controls and Search metadata, and P2 core layouts have targeted JVM coverage. P3 desktop pointer, shortcut and scrollbar wiring compiles; native keyboard, pointer and drag-and-drop acceptance remains open. See the [implementation plan](docs/superpowers/plans/2026-12-10-ui-audit-remediation.md) and [handoff](progress.md). Liquid Glass and in-app volume are not part of the approved implementation.
+
 ### iOS import decision and constraints
 
 - Files.app permits multi-file and folder selection; RhythHaus copies supported audio into its managed sandbox and scans the existing `ios-app-local` source.

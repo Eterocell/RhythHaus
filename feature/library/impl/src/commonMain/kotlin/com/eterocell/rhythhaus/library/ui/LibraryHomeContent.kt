@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
@@ -31,8 +32,11 @@ import com.eterocell.rhythhaus.library.ScanProgress
 import com.eterocell.rhythhaus.library.TrackPlayHistory
 import com.eterocell.rhythhaus.theme.HausColors
 import com.eterocell.rhythhaus.theme.HausTypography
+import com.eterocell.rhythhaus.ui.HausVerticalScrollbar
+import com.eterocell.rhythhaus.ui.LocalHausDesktopDensity
 import com.eterocell.rhythhaus.ui.RhythHausBackdrop
 import com.eterocell.rhythhaus.ui.recordRhythHausBackdrop
+import com.eterocell.rhythhaus.ui.supportsHausDesktopPointer
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.jetbrains.compose.resources.stringResource
 import rhythhaus.feature.library.generated.resources.Res
@@ -211,197 +215,226 @@ public fun LibraryHomeContent(
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = HausColors.current.background) {
-                    LazyColumn(
-                        state = homeListState,
-                        modifier =
-                            Modifier.fillMaxSize().semantics {
-                                if (browseMode == BrowseMode.Songs) {
-                                    testTag = "rhythhaus-library-songs-list"
-                                }
-                            },
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
-                    ) {
-                        item {
-                            Text(
-                                text = trackCountString(tracks.size),
-                                color = HausColors.current.textSecondary,
-                                style = HausTypography.secondary,
-                                modifier =
-                                    Modifier.fillMaxWidth().semantics {
-                                        testTag = "library-track-count"
-                                    },
-                            )
-                        }
-                        if (tracks.isEmpty() &&
-                            visibleTracks.isEmpty() &&
-                            browseMode.showsLibraryActionsWhenEmpty() &&
-                            sourcePickerActionVisible) {
+                    Box {
+                        LazyColumn(
+                            state = homeListState,
+                            modifier =
+                                Modifier.fillMaxSize().semantics {
+                                    if (browseMode == BrowseMode.Songs) {
+                                        testTag = "rhythhaus-library-songs-list"
+                                    }
+                                },
+                            verticalArrangement =
+                                Arrangement.spacedBy(
+                                    if (browseMode.isFlatHomeBrowseMode()) 4.dp
+                                    else 18.dp,
+                                ),
+                        ) {
                             item {
-                                ImportAudioCard(
-                                    folderPickerLauncher = folderPickerLauncher,
-                                    importMessage = importMessage,
-                                    hasImportedTracks = false,
-                                    mutationsEnabled = mutationsEnabled,
-                                    labels = labels,
-                                    onClearLibrary = onClearLibrary,
+                                Text(
+                                    text = trackCountString(tracks.size),
+                                    color = HausColors.current.textSecondary,
+                                    style = HausTypography.secondary,
+                                    modifier =
+                                        Modifier.fillMaxWidth().semantics {
+                                            testTag = "library-track-count"
+                                        },
                                 )
                             }
-                        }
-                        val activeScanProgress = scanProgress?.takeIf {
-                            it.isActive
-                        }
-                        if (tracks.isEmpty() &&
-                            browseMode.showsLibraryActionsWhenEmpty() &&
-                            activeScanProgress != null) {
-                            val ss = activeScanProgress.session
-                            if (ss != null) {
+                            if (tracks.isEmpty() &&
+                                visibleTracks.isEmpty() &&
+                                browseMode.showsLibraryActionsWhenEmpty() &&
+                                sourcePickerActionVisible) {
                                 item {
-                                    ScanningCard(
-                                        foldersVisited = ss.foldersVisited,
-                                        filesVisited = ss.filesVisited,
-                                        tracksAdded = ss.tracksAdded,
-                                        latestItem =
-                                            activeScanProgress.latestItem,
+                                    ImportAudioCard(
+                                        folderPickerLauncher =
+                                            folderPickerLauncher,
+                                        importMessage = importMessage,
+                                        hasImportedTracks = false,
+                                        mutationsEnabled = mutationsEnabled,
                                         labels = labels,
-                                        onCancel = onCancelScan,
+                                        onClearLibrary = onClearLibrary,
                                     )
                                 }
                             }
-                        }
-                        item {
-                            BrowseModePicker(
-                                browseMode = browseMode,
-                                compact = compact,
-                                onModeChange = onBrowseModeChange,
-                            )
-                        }
-                        if (browseMode.isFlatHomeBrowseMode()) {
+                            val activeScanProgress = scanProgress?.takeIf {
+                                it.isActive
+                            }
+                            if (tracks.isEmpty() &&
+                                browseMode.showsLibraryActionsWhenEmpty() &&
+                                activeScanProgress != null) {
+                                val ss = activeScanProgress.session
+                                if (ss != null) {
+                                    item {
+                                        ScanningCard(
+                                            foldersVisited = ss.foldersVisited,
+                                            filesVisited = ss.filesVisited,
+                                            tracksAdded = ss.tracksAdded,
+                                            latestItem =
+                                                activeScanProgress.latestItem,
+                                            labels = labels,
+                                            onCancel = onCancelScan,
+                                        )
+                                    }
+                                }
+                            }
                             item {
-                                LibraryBrowseControls(
-                                    query = browseQuery,
+                                BrowseModePicker(
                                     browseMode = browseMode,
-                                    sourceOptions = sourceOptions,
-                                    onSortChange = onBrowseSortChange,
-                                    onSortDirectionChange =
-                                        onBrowseSortDirectionChange,
-                                    onFavoriteOnlyChange =
-                                        onBrowseFavoriteOnlyChange,
-                                    onArtworkOnlyChange =
-                                        onBrowseArtworkOnlyChange,
-                                    onSourceIdChange = onBrowseSourceIdChange,
+                                    compact = compact,
+                                    onModeChange = onBrowseModeChange,
                                 )
                             }
-                        }
-                        if (emptyBrowseMessage != null) {
-                            item {
-                                Text(
-                                    text = emptyBrowseMessage,
-                                    color = HausColors.current.textSecondary,
-                                    fontSize = 15.sp,
-                                    modifier =
-                                        Modifier.fillMaxWidth()
-                                            .padding(vertical = 24.dp),
-                                )
+                            if (browseMode.isFlatHomeBrowseMode()) {
+                                item {
+                                    LibraryBrowseControls(
+                                        query = browseQuery,
+                                        showHeading = false,
+                                        browseMode = browseMode,
+                                        sourceOptions = sourceOptions,
+                                        onSortChange = onBrowseSortChange,
+                                        onSortDirectionChange =
+                                            onBrowseSortDirectionChange,
+                                        onFavoriteOnlyChange =
+                                            onBrowseFavoriteOnlyChange,
+                                        onArtworkOnlyChange =
+                                            onBrowseArtworkOnlyChange,
+                                        onSourceIdChange =
+                                            onBrowseSourceIdChange,
+                                    )
+                                }
                             }
-                        }
-                        when (browseMode) {
-                            BrowseMode.Albums -> {
-                                val rowCount =
-                                    (albums.size + columns - 1) / columns
-                                items(
-                                    count = rowCount,
-                                    key = { row ->
-                                        val album = albums[row * columns]
-                                        "${album.album}\u0000${album.albumArtist}"
-                                    },
-                                    contentType = { "album-row" }) { row ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement =
-                                                Arrangement.spacedBy(
-                                                    albumGridGapDp(compact).dp),
-                                        ) {
-                                            repeat(columns) { column ->
-                                                val album =
-                                                    albums.getOrNull(
-                                                        row * columns + column)
-                                                if (album == null) {
-                                                    Spacer(Modifier.weight(1f))
-                                                } else {
-                                                    AlbumCard(
-                                                        album = album,
-                                                        labels = labels,
-                                                        artworkLoader =
-                                                            artworkLoader,
-                                                        modifier =
-                                                            Modifier.weight(1f),
-                                                        onClick = {
-                                                            onOpenAlbum(
-                                                                AlbumIdentity(
-                                                                    album.album,
-                                                                    album
-                                                                        .albumArtist))
-                                                        },
-                                                    )
+                            if (emptyBrowseMessage != null) {
+                                item {
+                                    Text(
+                                        text = emptyBrowseMessage,
+                                        color =
+                                            HausColors.current.textSecondary,
+                                        fontSize = 15.sp,
+                                        modifier =
+                                            Modifier.fillMaxWidth()
+                                                .padding(vertical = 24.dp),
+                                    )
+                                }
+                            }
+                            when (browseMode) {
+                                BrowseMode.Albums -> {
+                                    val rowCount =
+                                        (albums.size + columns - 1) / columns
+                                    items(
+                                        count = rowCount,
+                                        key = { row ->
+                                            val album = albums[row * columns]
+                                            "${album.album}\u0000${album.albumArtist}"
+                                        },
+                                        contentType = { "album-row" }) { row ->
+                                            Row(
+                                                modifier =
+                                                    Modifier.fillMaxWidth(),
+                                                horizontalArrangement =
+                                                    Arrangement.spacedBy(
+                                                        albumGridGapDp(compact)
+                                                            .dp),
+                                            ) {
+                                                repeat(columns) { column ->
+                                                    val album =
+                                                        albums.getOrNull(
+                                                            row * columns +
+                                                                column)
+                                                    if (album == null) {
+                                                        Spacer(
+                                                            Modifier.weight(1f))
+                                                    } else {
+                                                        AlbumCard(
+                                                            album = album,
+                                                            labels = labels,
+                                                            artworkLoader =
+                                                                artworkLoader,
+                                                            modifier =
+                                                                Modifier.weight(
+                                                                    1f),
+                                                            onClick = {
+                                                                onOpenAlbum(
+                                                                    AlbumIdentity(
+                                                                        album
+                                                                            .album,
+                                                                        album
+                                                                            .albumArtist))
+                                                            },
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
-                            }
-
-                            BrowseMode.Artists -> {
-                                items(artists, key = { it.artist }) {
-                                    artistGroup ->
-                                    ArtistRow(
-                                        artist = artistGroup,
-                                        labels = labels,
-                                        artworkLoader = artworkLoader,
-                                        onClick = {
-                                            onOpenArtist(artistGroup.artist)
-                                        },
-                                    )
                                 }
-                            }
 
-                            BrowseMode.Songs,
-                            BrowseMode.Favorites,
-                            BrowseMode.RecentlyPlayed,
-                            BrowseMode.RecentlyAdded,
-                            -> {
-                                items(visibleTracks, key = { it.id }) { track ->
-                                    TrackRow(
-                                        track = track,
-                                        isNowPlaying =
-                                            track.id == currentTrackId,
-                                        selectionModeActive =
-                                            selectionModeActive,
-                                        isSelected =
-                                            track.id in selectedTrackIds,
-                                        labels = labels,
-                                        artworkLoader = artworkLoader,
-                                        onPlay = {
-                                            onPlayTrack(visibleTracks, track)
-                                        },
-                                        onToggleSelection = {
-                                            onToggleSelection(track.id)
-                                        },
-                                        onStartSelection = {
-                                            onStartSelection(track.id)
-                                        },
-                                        favorite = track.id in favoriteTrackIds,
-                                        onSetFavorite = { favorite ->
-                                            onSetTrackFavorite(
-                                                track.id, favorite)
-                                        },
-                                        onEditMetadata =
-                                            onEditTrackMetadata?.let { edit ->
-                                                { edit(track.id) }
+                                BrowseMode.Artists -> {
+                                    items(artists, key = { it.artist }) {
+                                        artistGroup ->
+                                        ArtistRow(
+                                            artist = artistGroup,
+                                            labels = labels,
+                                            artworkLoader = artworkLoader,
+                                            onClick = {
+                                                onOpenArtist(artistGroup.artist)
                                             },
-                                    )
+                                        )
+                                    }
                                 }
+
+                                BrowseMode.Songs,
+                                BrowseMode.Favorites,
+                                BrowseMode.RecentlyPlayed,
+                                BrowseMode.RecentlyAdded,
+                                -> {
+                                    items(visibleTracks, key = { it.id }) {
+                                        track ->
+                                        TrackRow(
+                                            track = track,
+                                            isNowPlaying =
+                                                track.id == currentTrackId,
+                                            selectionModeActive =
+                                                selectionModeActive,
+                                            isSelected =
+                                                track.id in selectedTrackIds,
+                                            labels = labels,
+                                            artworkLoader = artworkLoader,
+                                            onPlay = {
+                                                onPlayTrack(
+                                                    visibleTracks, track)
+                                            },
+                                            onToggleSelection = {
+                                                onToggleSelection(track.id)
+                                            },
+                                            onStartSelection = {
+                                                onStartSelection(track.id)
+                                            },
+                                            favorite =
+                                                track.id in favoriteTrackIds,
+                                            onSetFavorite = { favorite ->
+                                                onSetTrackFavorite(
+                                                    track.id, favorite)
+                                            },
+                                            onEditMetadata =
+                                                onEditTrackMetadata?.let { edit
+                                                    ->
+                                                    { edit(track.id) }
+                                                },
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                Spacer(Modifier.height(bottomContentPadding))
                             }
                         }
-                        item { Spacer(Modifier.height(bottomContentPadding)) }
+                        if (supportsHausDesktopPointer &&
+                            LocalHausDesktopDensity.current &&
+                            browseMode.isFlatHomeBrowseMode()) {
+                            HausVerticalScrollbar(
+                                homeListState,
+                                Modifier.align(Alignment.CenterEnd))
+                        }
                     }
                 }
         }

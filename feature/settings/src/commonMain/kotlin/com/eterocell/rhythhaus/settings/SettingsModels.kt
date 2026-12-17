@@ -118,6 +118,7 @@ internal data class SettingsLayoutPolicy(
 
 internal val CompactSettingsLayoutPolicy =
     SettingsLayoutPolicy(16.dp, 8.dp, 12.dp, 8.dp, 0.dp, 0.dp, 0.dp, 16.dp)
+internal val SettingsContentMaxWidth = 720.dp
 internal const val SettingsPickerTestTag = "settings-picker"
 internal const val SettingsClearTestTag = "settings-clear"
 internal const val SettingsAboutTestTag = "settings-about"

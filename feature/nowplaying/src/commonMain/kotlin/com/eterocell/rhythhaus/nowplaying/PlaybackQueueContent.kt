@@ -67,6 +67,8 @@ import com.eterocell.rhythhaus.ui.FeatureDestination
 import com.eterocell.rhythhaus.ui.FeatureDismissal
 import com.eterocell.rhythhaus.ui.FeatureDismissalPublisher
 import com.eterocell.rhythhaus.ui.HausButton as Button
+import com.eterocell.rhythhaus.ui.HausControlIcon
+import com.eterocell.rhythhaus.ui.HausControlSymbol
 import com.eterocell.rhythhaus.ui.HausDialog
 import com.eterocell.rhythhaus.ui.HausIconButton as IconButton
 import com.eterocell.rhythhaus.ui.HausSongRow
@@ -945,11 +947,9 @@ private fun PlaybackQueueOccurrenceRow(
                     PlaybackQueueArtwork(row.occurrence.track, artworkLoader)
                 },
                 indicator = {
-                    Text(
-                        "▶",
-                        color = HausColors.current.primaryAction,
-                        fontSize = 14.sp,
-                    )
+                    HausControlIcon(
+                        HausControlSymbol.Play,
+                        HausColors.current.primaryAction)
                 },
                 trailing = {
                     if (layoutPolicy.actionPlacement ==
@@ -1108,7 +1108,13 @@ private fun PlaybackQueueMutationActions(
         modifier =
             Modifier.semantics { contentDescription = moveUpDescription },
     ) {
-        Text("↑", color = HausColors.current.textPrimary)
+        HausControlIcon(
+            symbol = HausControlSymbol.Up,
+            color =
+                if (QueueRowAction.MoveUp in row.availableActions)
+                    HausColors.current.textPrimary
+                else HausColors.current.disabledContent,
+        )
     }
     IconButton(
         onClick = { onMove(1) },
@@ -1119,7 +1125,13 @@ private fun PlaybackQueueMutationActions(
         modifier =
             Modifier.semantics { contentDescription = moveDownDescription },
     ) {
-        Text("↓", color = HausColors.current.textPrimary)
+        HausControlIcon(
+            symbol = HausControlSymbol.Down,
+            color =
+                if (QueueRowAction.MoveDown in row.availableActions)
+                    HausColors.current.textPrimary
+                else HausColors.current.disabledContent,
+        )
     }
     IconButton(
         onClick = onRemove,
@@ -1129,6 +1141,6 @@ private fun PlaybackQueueMutationActions(
         modifier =
             Modifier.semantics { contentDescription = removeDescription },
     ) {
-        Text("×", color = HausColors.current.error)
+        HausControlIcon(HausControlSymbol.Remove, HausColors.current.error)
     }
 }

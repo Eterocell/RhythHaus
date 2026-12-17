@@ -39,13 +39,15 @@ public fun HausButton(
     MiuixButton(
         onClick = onClick,
         modifier =
-            modifier.hausFocusIndicator(
-                color =
-                    if (enabled) colors.contentColor
-                    else colors.disabledContentColor,
-                shape = RoundedCornerShape(cornerRadius),
-                outerColor = HausColors.current.essentialBoundary,
-            ),
+            modifier
+                .hausDesktopHover(enabled)
+                .hausFocusIndicator(
+                    color =
+                        if (enabled) colors.contentColor
+                        else colors.disabledContentColor,
+                    shape = RoundedCornerShape(cornerRadius),
+                    outerColor = HausColors.current.essentialBoundary,
+                ),
         enabled = enabled,
         cornerRadius = cornerRadius,
         minWidth = minWidth,
@@ -86,6 +88,7 @@ public fun HausIconButton(
         modifier =
             modifier
                 .then(disabledSemantics)
+                .hausDesktopHover(enabled)
                 .hausFocusIndicator(
                     color = focusColor,
                     shape = RoundedCornerShape(cornerRadius),

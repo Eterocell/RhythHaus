@@ -31,7 +31,6 @@ import com.eterocell.rhythhaus.theme.LocalHausColors
 import com.eterocell.rhythhaus.theme.hausPalette
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private val lightHausPalette = hausPalette(HausPaletteId.Moss, isDark = false)
@@ -199,58 +198,63 @@ class HausSongRowJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun rowGrowsToKeepLongTitleReadableAt200PercentTextScale() =
-        runComposeUiTest {
-            val title =
-                "A long title that needs multiple lines to remain readable"
-            setContent {
-                val density = LocalDensity.current
-                CompositionLocalProvider(
-                    LocalDensity provides Density(density.density, 2f),
-                ) {
-                    Box(Modifier.width(240.dp)) {
-                        HausSongRow(
-                            title = title,
-                            subtitle = "",
-                            selectionMode = false,
-                            selected = false,
-                            playing = false,
-                            interactive = false,
-                            onActivate = {},
-                            onSelect = null,
-                            selectLabel = null,
-                            playingLabel = null,
-                            artwork = {},
-                            indicator = {},
-                            trailing = {},
-                            modifier = Modifier.testTag("haus-song-row"),
-                        )
-                    }
+    fun longTitleWrapsAndEllipsizesAt200PercentTextScale() = runComposeUiTest {
+        val title =
+            "A long title that needs multiple lines to remain readable. " +
+                "这首歌曲的标题特别长，必须为同行操作留出空间。"
+        val subtitle = "A long artist and album name · 非常长的专辑名称"
+        setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, 2f),
+            ) {
+                Box(Modifier.width(240.dp)) {
+                    HausSongRow(
+                        title = title,
+                        subtitle = subtitle,
+                        selectionMode = false,
+                        selected = false,
+                        playing = false,
+                        interactive = false,
+                        onActivate = {},
+                        onSelect = null,
+                        selectLabel = null,
+                        playingLabel = null,
+                        artwork = {},
+                        indicator = {},
+                        trailing = {},
+                        modifier = Modifier.testTag("haus-song-row"),
+                    )
                 }
             }
-
-            val titleNode = onNodeWithText(title, useUnmergedTree = true)
-            val layouts = mutableListOf<TextLayoutResult>()
-            titleNode.performSemanticsAction(
-                SemanticsActions.GetTextLayoutResult) {
-                    it(layouts)
-                }
-            val layout = layouts.single()
-            val titleBounds = titleNode.fetchSemanticsNode().boundsInRoot
-            val rowBounds =
-                onNodeWithTag("haus-song-row").fetchSemanticsNode().boundsInRoot
-
-            assertTrue(layout.lineCount > 1, "Scaled title must wrap")
-            assertFalse(
-                layout.hasVisualOverflow, "Scaled title must not be clipped")
-            assertTrue(
-                layout.getLineBottom(layout.lineCount - 1) <=
-                    titleBounds.height + 1f &&
-                    titleBounds.top >= rowBounds.top &&
-                    titleBounds.bottom <= rowBounds.bottom,
-                "The entire wrapped title must fit inside the row",
-            )
         }
+
+        val titleNode = onNodeWithText(title, useUnmergedTree = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        titleNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+            it(layouts)
+        }
+        val layout = layouts.single()
+        val titleBounds = titleNode.fetchSemanticsNode().boundsInRoot
+        val rowBounds =
+            onNodeWithTag("haus-song-row").fetchSemanticsNode().boundsInRoot
+
+        assertEquals(2, layout.lineCount, "Scaled title can wrap once")
+        assertTrue(layout.isLineEllipsized(1))
+        layouts.clear()
+        onNodeWithText(subtitle, useUnmergedTree = true).performSemanticsAction(
+            SemanticsActions.GetTextLayoutResult) {
+                it(layouts)
+            }
+        assertTrue(layouts.single().isLineEllipsized(0))
+        assertTrue(
+            layout.getLineBottom(layout.lineCount - 1) <=
+                titleBounds.height + 1f &&
+                titleBounds.top >= rowBounds.top &&
+                titleBounds.bottom <= rowBounds.bottom,
+            "The visible title lines must fit inside the row",
+        )
+    }
 
     @Test
     fun songArtistAlbumSubtitleOmitsBlankMetadata() {

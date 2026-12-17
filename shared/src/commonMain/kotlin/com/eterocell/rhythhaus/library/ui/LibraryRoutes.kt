@@ -22,6 +22,7 @@ import com.eterocell.rhythhaus.MarkAppStartupDrawn
 import com.eterocell.rhythhaus.PlaybackController
 import com.eterocell.rhythhaus.PlaybackState
 import com.eterocell.rhythhaus.ReplayGainMode
+import com.eterocell.rhythhaus.formatDuration
 import com.eterocell.rhythhaus.library.LibraryPlatformKind
 import com.eterocell.rhythhaus.library.LibrarySource
 import com.eterocell.rhythhaus.library.LibraryTrack
@@ -197,6 +198,8 @@ internal fun LibraryRouteScreen(
     searchFirstVisibleItemIndex: Int = 0,
     searchFirstVisibleItemScrollOffset: Int = 0,
     onEditTrackMetadata: ((String) -> Unit)? = null,
+    searchFavoriteTrackIds: Set<String> = emptySet(),
+    onSetSearchTrackFavorite: ((String, Boolean) -> Unit)? = null,
     safeContentPadding: PaddingValues = PaddingValues(),
 ) {
     val searchArtworkLoader = LocalTrackArtworkLoader.current
@@ -722,9 +725,17 @@ internal fun LibraryRouteScreen(
                     },
                     onDismiss = onDismiss,
                     onEditTrackMetadata = onEditTrackMetadata,
+                    favoriteTrackIds = searchFavoriteTrackIds,
+                    onSetTrackFavorite = onSetSearchTrackFavorite,
+                    durationLabel = { millis ->
+                        formatDuration(
+                            (millis / 1000)
+                                .coerceAtMost(Int.MAX_VALUE.toLong())
+                                .toInt())
+                    },
                     playingIndicator = {
                         Box(Modifier.testTag("shared-search-equalizer")) {
-                            EqualizerStrip(active = true)
+                            EqualizerStrip()
                         }
                     },
                     artworkLoader = { id -> searchArtworkLoader(id)?.bytes },

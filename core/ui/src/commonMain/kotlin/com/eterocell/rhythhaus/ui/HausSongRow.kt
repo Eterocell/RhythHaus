@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.theme.HausColors
 import com.eterocell.rhythhaus.theme.HausMetrics
@@ -106,7 +107,8 @@ public fun HausSongRow(
             modifier =
                 Modifier.fillMaxWidth()
                     .heightIn(min = rowHeight)
-                    .background(activeBackground),
+                    .background(activeBackground)
+                    .padding(end = HausSpacing.md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(HausSpacing.md),
         ) {
@@ -129,6 +131,7 @@ public fun HausSongRow(
                             if (!interactive) disabled()
                         }
                         .then(rowClickModifier)
+                        .hausDesktopHover(interactive)
                         .padding(
                             horizontal = HausSpacing.md,
                             vertical =
@@ -194,6 +197,8 @@ public fun HausSongRow(
                         text = title,
                         color = HausColors.current.textPrimary,
                         style = HausTypography.title,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     if (subtitle.isNotEmpty()) {
                         Text(
@@ -201,6 +206,7 @@ public fun HausSongRow(
                             color = HausColors.current.textSecondary,
                             style = HausTypography.secondary,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

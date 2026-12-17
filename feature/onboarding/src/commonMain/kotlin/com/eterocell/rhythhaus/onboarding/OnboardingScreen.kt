@@ -3,8 +3,8 @@ package com.eterocell.rhythhaus.onboarding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -139,169 +139,165 @@ public fun OnboardingScreen(
     Surface(
         color = HausColors.current.background,
         modifier = modifier.fillMaxSize().testTag(OnboardingRootTestTag)) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                // Content padding instead of an outer padding modifier: the
-                // final item must be able to scroll clear of system insets
-                // rather than being clipped by them.
-                contentPadding = contentPadding,
-                verticalArrangement = Arrangement.spacedBy(HausSpacing.lg),
-            ) {
-                item {
-                    RhythHausTopAppBar(
-                        title,
-                        // Keep the affordance visible so the header does not
-                        // jump, but never navigate away mid-save: the footer
-                        // Back is disabled for the same reason.
-                        onBack =
-                            onBack
-                                .takeIf { backAvailable }
-                                ?.let { navigateBack ->
-                                    { if (!saving) navigateBack() }
-                                },
-                    )
-                }
-                item {
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .padding(horizontal = HausSpacing.xl)
-                            .testTag(OnboardingPageTestTag)) {
-                            Text(
-                                stringResource(
-                                    Res.string.page_progress,
-                                    page + 1,
-                                    onboardingPages.size),
-                                Modifier.testTag(OnboardingProgressTestTag),
-                                color = HausColors.current.textSecondary,
-                                style = HausTypography.label)
-                            Text(
-                                pageHeading(page),
-                                Modifier.padding(top = HausSpacing.lg)
-                                    .testTag(OnboardingHeadingTestTag)
-                                    .semantics {
-                                        heading()
-                                        liveRegion = LiveRegionMode.Polite
-                                    },
-                                color = HausColors.current.textPrimary,
-                                style = HausTypography.pageTitle)
-                            Text(
-                                pageBody(page),
-                                Modifier.padding(top = HausSpacing.sm),
-                                color = HausColors.current.textPrimary,
-                                style = HausTypography.body)
-                            if (onboardingPages[page] ==
-                                OnboardingPage.AddMusic) {
-                                val guidance = platformGuidance(platform)
-                                Text(
-                                    guidance,
-                                    Modifier.fillMaxWidth()
-                                        .padding(top = HausSpacing.md)
-                                        .background(
-                                            HausColors.current.surface,
-                                            RoundedCornerShape(
-                                                HausShapes.group),
-                                        )
-                                        .padding(HausSpacing.md)
-                                        .testTag(OnboardingGuidanceTestTag),
-                                    color = HausColors.current.textSecondary,
-                                    style = HausTypography.secondary)
-                            }
-                        }
-                }
-                if (completionError != null) {
+            Column(Modifier.fillMaxSize().padding(contentPadding)) {
+                RhythHausTopAppBar(
+                    title,
+                    // Keep the affordance visible so the header does not
+                    // jump, but never navigate away mid-save: the footer
+                    // Back is disabled for the same reason.
+                    onBack =
+                        onBack
+                            .takeIf { backAvailable }
+                            ?.let { navigateBack ->
+                                { if (!saving) navigateBack() }
+                            },
+                )
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(HausSpacing.lg),
+                ) {
                     item {
                         Column(
                             Modifier.fillMaxWidth()
                                 .padding(horizontal = HausSpacing.xl)
-                                .background(
-                                    HausColors.current.errorContainer,
-                                    RoundedCornerShape(HausShapes.group),
-                                )
-                                .padding(HausSpacing.md)
-                                .testTag(OnboardingErrorTestTag)
-                                .semantics {
-                                    liveRegion = LiveRegionMode.Assertive
-                                }) {
+                                .testTag(OnboardingPageTestTag)) {
                                 Text(
-                                    stringResource(Res.string.error_save),
-                                    color = HausColors.current.error,
-                                    style = HausTypography.title)
+                                    stringResource(
+                                        Res.string.page_progress,
+                                        page + 1,
+                                        onboardingPages.size),
+                                    Modifier.testTag(OnboardingProgressTestTag),
+                                    color = HausColors.current.textSecondary,
+                                    style = HausTypography.label)
                                 Text(
-                                    completionError,
-                                    color = HausColors.current.error,
-                                    style = HausTypography.secondary)
-                                action(
-                                    onFinish,
-                                    !saving,
-                                    OnboardingRetryTestTag,
-                                    stringResource(Res.string.action_retry),
-                                    primary = true,
-                                    modifier = Modifier.fillMaxWidth())
+                                    pageHeading(page),
+                                    Modifier.padding(top = HausSpacing.lg)
+                                        .testTag(OnboardingHeadingTestTag)
+                                        .semantics {
+                                            heading()
+                                            liveRegion = LiveRegionMode.Polite
+                                        },
+                                    color = HausColors.current.textPrimary,
+                                    style = HausTypography.pageTitle)
+                                Text(
+                                    pageBody(page),
+                                    Modifier.padding(top = HausSpacing.sm),
+                                    color = HausColors.current.textPrimary,
+                                    style = HausTypography.body)
+                                if (onboardingPages[page] ==
+                                    OnboardingPage.AddMusic) {
+                                    val guidance = platformGuidance(platform)
+                                    Text(
+                                        guidance,
+                                        Modifier.fillMaxWidth()
+                                            .padding(top = HausSpacing.md)
+                                            .background(
+                                                HausColors.current.surface,
+                                                RoundedCornerShape(
+                                                    HausShapes.group),
+                                            )
+                                            .padding(HausSpacing.md)
+                                            .testTag(OnboardingGuidanceTestTag),
+                                        color =
+                                            HausColors.current.textSecondary,
+                                        style = HausTypography.secondary)
+                                }
                             }
                     }
-                }
-                item {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .padding(horizontal = HausSpacing.xl),
-                        horizontalArrangement =
-                            Arrangement.spacedBy(HausSpacing.sm),
-                    ) {
-                        if (reviewMode) {
-                            action(
-                                onClose,
-                                !saving,
-                                OnboardingCloseTestTag,
-                                stringResource(Res.string.action_close),
-                                primary = false)
-                            if (page > 0)
-                                action(
-                                    onBack,
-                                    !saving,
-                                    OnboardingBackTestTag,
-                                    stringResource(Res.string.action_back),
-                                    primary = false)
-                            if (page < onboardingPages.lastIndex)
-                                action(
-                                    onNext,
-                                    !saving,
-                                    OnboardingNextTestTag,
-                                    stringResource(Res.string.action_next),
-                                    primary = true)
-                        } else {
-                            if (page > 0)
-                                action(
-                                    onBack,
-                                    !saving,
-                                    OnboardingBackTestTag,
-                                    stringResource(Res.string.action_back),
-                                    primary = false)
-                            if (page < onboardingPages.lastIndex)
-                                action(
-                                    onNext,
-                                    !saving,
-                                    OnboardingNextTestTag,
-                                    stringResource(Res.string.action_next),
-                                    primary = true,
-                                    // The row must fit narrow screens and long
-                                    // localized labels: only the primary action
-                                    // grows, the rest size to their content.
-                                    modifier = Modifier.weight(1f))
-                            if (page == onboardingPages.lastIndex)
-                                action(
-                                    onFinish,
-                                    !saving,
-                                    OnboardingFinishTestTag,
-                                    stringResource(Res.string.action_finish),
-                                    primary = true,
-                                    modifier = Modifier.weight(1f))
-                            action(
-                                onSkip,
-                                !saving,
-                                OnboardingSkipTestTag,
-                                stringResource(Res.string.action_skip),
-                                primary = false)
+                    if (completionError != null) {
+                        item {
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .padding(horizontal = HausSpacing.xl)
+                                    .background(
+                                        HausColors.current.errorContainer,
+                                        RoundedCornerShape(HausShapes.group),
+                                    )
+                                    .padding(HausSpacing.md)
+                                    .testTag(OnboardingErrorTestTag)
+                                    .semantics {
+                                        liveRegion = LiveRegionMode.Assertive
+                                    }) {
+                                    Text(
+                                        stringResource(Res.string.error_save),
+                                        color = HausColors.current.error,
+                                        style = HausTypography.title)
+                                    Text(
+                                        completionError,
+                                        color = HausColors.current.error,
+                                        style = HausTypography.secondary)
+                                    action(
+                                        onFinish,
+                                        !saving,
+                                        OnboardingRetryTestTag,
+                                        stringResource(Res.string.action_retry),
+                                        primary = true,
+                                        modifier = Modifier.fillMaxWidth())
+                                }
                         }
+                    }
+                }
+                FlowRow(
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = HausSpacing.xl),
+                    horizontalArrangement =
+                        Arrangement.spacedBy(HausSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(HausSpacing.sm),
+                ) {
+                    if (reviewMode) {
+                        action(
+                            onClose,
+                            !saving,
+                            OnboardingCloseTestTag,
+                            stringResource(Res.string.action_close),
+                            primary = false)
+                        if (page > 0)
+                            action(
+                                onBack,
+                                !saving,
+                                OnboardingBackTestTag,
+                                stringResource(Res.string.action_back),
+                                primary = false)
+                        if (page < onboardingPages.lastIndex)
+                            action(
+                                onNext,
+                                !saving,
+                                OnboardingNextTestTag,
+                                stringResource(Res.string.action_next),
+                                primary = true)
+                    } else {
+                        if (page > 0)
+                            action(
+                                onBack,
+                                !saving,
+                                OnboardingBackTestTag,
+                                stringResource(Res.string.action_back),
+                                primary = false)
+                        if (page < onboardingPages.lastIndex)
+                            action(
+                                onNext,
+                                !saving,
+                                OnboardingNextTestTag,
+                                stringResource(Res.string.action_next),
+                                primary = true,
+                                // The row must fit narrow screens and long
+                                // localized labels: only the primary action
+                                // grows, the rest size to their content.
+                                modifier = Modifier.weight(1f))
+                        if (page == onboardingPages.lastIndex)
+                            action(
+                                onFinish,
+                                !saving,
+                                OnboardingFinishTestTag,
+                                stringResource(Res.string.action_finish),
+                                primary = true,
+                                modifier = Modifier.weight(1f))
+                        action(
+                            onSkip,
+                            !saving,
+                            OnboardingSkipTestTag,
+                            stringResource(Res.string.action_skip),
+                            primary = false)
                     }
                 }
             }

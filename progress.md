@@ -3,6 +3,19 @@
 - Canonical product priorities and release-evidence gates: [`roadmap.md`](roadmap.md).
 - Durable requirements and task status: [`openspec/changes/`](openspec/changes/). The dated handoffs below are newest first.
 
+## Handoff — 2026-12-10 UI Review Audit & Remediation Backlog
+
+- 从 Orca 交接材料保存了 [UI 实施计划](docs/superpowers/plans/2026-12-10-ui-audit-remediation.md) 和 [设计](docs/superpowers/specs/2026-12-10-ui-audit-remediation-design.md)。下方区分自动化证据与尚待验收的原生交互。
+- 顺序：P0 用 `systematic-debugging` 逐项取证 → P1 [设计系统](openspec/changes/ui-design-system-consistency/) → P2 [布局层级](openspec/changes/ui-layout-hierarchy-polish/) → P3 [桌面输入与密度](openspec/changes/desktop-ergonomics-polish/)。用户已授权开始实施。Liquid Glass 和应用内音量分别有产品决策门槛。
+- P0.1：Search 实际指示器测得宽 880dp，失败回归通过后限定为 24×24dp、取主题动作色；暂停或当前曲目不匹配时不显示。P0.2：双语长标题在 200% 字体实测 12 行；标题限制两行、辅助文字一行并省略，右侧增加间距；时长和收藏共用尾部列，菜单与收藏仍为 48dp。P0.3：Library 歌曲列表改为 4dp 间隔，保留非歌曲卡片及详情头部分组。P0.4：队列与列表禁用排序动作使用主题禁用色，未改变删除与排序行为。
+- 已通过 `SearchRouteAdapterJvmTest`、`SearchScreenJvmTest`、`HausSongRowJvmTest`、`LibraryHomeContentJvmTest`、`DrillDownViewJvmTest`、`PlaybackQueuePresentationJvmTest`、`PlaylistEditModeSemanticsJvmTest`、`PlaylistBackupDialogsSemanticsJvmTest`、受影响模块格式检查及 `:desktopApp:compileKotlin` 的对应批次。未执行实际窗口和主题矩阵。P0.5 核对发现当前无生产渲染调用，但 `docs/architecture.md` 仍将 `RhythHausBackdrop` 列入边界、且有既有玻璃规范；保留现状，不把删除或启用当作本轮已批准修复。
+- [Studio 原变更](openspec/changes/studio-ui-redesign/tasks.md) 的手动验收与关闭任务保持原状；这份计划不是其验收证据。Android compile SDK 37.0/37.2 是既有记录中的验证风险，不在本计划中改工具链。
+- P1：四处菜单调用迁至 Haus 主题控件，目标字符图标替换为矢量；Search 通过现有 Shared 收藏动作接收权威投影，显示已知时长而不填造未知值。定向 Library、Search、Now Playing、Playlists、Shared JVM 及 desktop 编译已过；真实菜单键盘/焦点验收未勾选。
+- P2：减少资料库顶部标题堆叠；播放器收藏与快捷操作同组，恢复操作可换行；引导标题、操作固定，正文独立滚动；Settings/About 共用最大正文宽度；macOS 投放提示采用 Haus 样式，未改导入命中或生命周期。引导含 200% 字体定向回归通过。
+- P3：macOS 主程序显式提供指针能力；Haus 可交互行和按钮反馈、Shell 快捷键、共享滚动条和桌面操作密度已接线。最后一次定向 Gradle 批次包括 Core UI、Library、Search、Playlists、Settings、Now Playing、Onboarding、Shared JVM、`:desktopApp:compileKotlin` 与 `architectureCheck`，均成功。三个 OpenSpec 草案通过严格校验；真实窗口快捷键、文件拖放与跨平台视觉矩阵依然是独立验收，不以 JVM 结果代替。
+- 原生冒烟：以临时 `user.home` 启动 `:desktopApp:run`，macOS 确认存在 800×600 的 RhythHaus 窗口；窗口捕获未取得可判读内容，进程在限时后结束。仅确认窗口创建，不作视觉、键盘、鼠标或 Finder 投放验收。
+- 快捷键回归：`LibraryAppShellJvmTest` 验证 Cmd+F 打开并聚焦 Search，输入含空格的查询时 Cmd+, 不会抢走编辑焦点；同时通过 Shared 的拖放相关用例、`AppNavigationChromeJvmTest`、`SearchRouteAdapterJvmTest`、desktop 编译及 `architectureCheck`。不以此替代原生快捷键矩阵。
+
 ## Handoff — 2026-12-02 Open Code Review triage
 
 - Parent-owned prototype corrections: route-aware headings, isolated sidebar/player styles, corrected scale and selection states, validated/recoverable token loading, operation-specific dialogs, pointer/keyboard queue operations and native-button semantics. Color roles now map inverse text correctly and separate numeric `scrimAlpha`; monochrome master geometry matches the shipped launcher. Headless Chrome passed all 51 routes, six device geometries, six dialogs, queue reorder/drag cancellation, dismissal, Monet restoration and malformed-token retry. Token validation covered all eight schemes and >=4.5:1 inverse text contrast. Screenshot: `/tmp/rhythhaus-review-preview.png`.

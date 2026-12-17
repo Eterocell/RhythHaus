@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
@@ -41,7 +42,10 @@ import com.eterocell.rhythhaus.ui.FeatureDismissalDispatch
 import com.eterocell.rhythhaus.ui.HausButton as Button
 import com.eterocell.rhythhaus.ui.HausDialog
 import com.eterocell.rhythhaus.ui.HausSongRow
+import com.eterocell.rhythhaus.ui.HausVerticalScrollbar
+import com.eterocell.rhythhaus.ui.LocalHausDesktopDensity
 import com.eterocell.rhythhaus.ui.songArtistAlbumSubtitle
+import com.eterocell.rhythhaus.ui.supportsHausDesktopPointer
 import org.jetbrains.compose.resources.stringResource
 import rhythhaus.feature.playlists.generated.resources.*
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -437,17 +441,24 @@ internal fun PlaylistScreenFrame(
                             beforeList()
                         }
                 }
-                LazyColumn(
-                    state = listState,
-                    verticalArrangement =
-                        Arrangement.spacedBy(
-                            PlaylistScreenLayoutPolicy.itemSpacing),
-                    modifier =
-                        Modifier.weight(1f)
-                            .fillMaxWidth()
-                            .testTag("playlist-list-viewport"),
-                    content = content,
-                )
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
+                        state = listState,
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                PlaylistScreenLayoutPolicy.itemSpacing),
+                        modifier =
+                            Modifier.fillMaxSize()
+                                .fillMaxWidth()
+                                .testTag("playlist-list-viewport"),
+                        content = content,
+                    )
+                    if (supportsHausDesktopPointer &&
+                        LocalHausDesktopDensity.current) {
+                        HausVerticalScrollbar(
+                            listState, Modifier.align(Alignment.CenterEnd))
+                    }
+                }
             }
         }
 }

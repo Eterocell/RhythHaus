@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -37,6 +36,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -45,11 +46,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.theme.HausColors
+import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.ui.ArtworkImage
 import com.eterocell.rhythhaus.ui.ArtworkImageRole
+import com.eterocell.rhythhaus.ui.HausControlIcon
+import com.eterocell.rhythhaus.ui.HausControlSymbol
 import com.eterocell.rhythhaus.ui.HausIconButton as IconButton
+import com.eterocell.rhythhaus.ui.HausMenu
+import com.eterocell.rhythhaus.ui.HausMenuItem
 import com.eterocell.rhythhaus.ui.HausSongRow
+import com.eterocell.rhythhaus.ui.HausVerticalScrollbar
+import com.eterocell.rhythhaus.ui.LocalHausDesktopDensity
 import com.eterocell.rhythhaus.ui.songArtistAlbumSubtitle
+import com.eterocell.rhythhaus.ui.supportsHausDesktopPointer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -57,6 +66,8 @@ import org.jetbrains.compose.resources.stringResource
 import rhythhaus.feature.search.generated.resources.Res
 import rhythhaus.feature.search.generated.resources.search_blank_query_guidance
 import rhythhaus.feature.search.generated.resources.search_edit_metadata_action_format
+import rhythhaus.feature.search.generated.resources.search_favorite_add
+import rhythhaus.feature.search.generated.resources.search_favorite_remove
 import rhythhaus.feature.search.generated.resources.search_more_actions_format
 import rhythhaus.feature.search.generated.resources.search_no_tracks_match_format
 import rhythhaus.feature.search.generated.resources.search_placeholder
@@ -138,6 +149,10 @@ public data class SearchSharedLabels(
  *   Callers that restore the screen without user intent (e.g. after a
  *   configuration change) pass false to avoid stealing focus; results remain
  *   fully interactive either way.
+ * @param favoriteTrackIds Authoritative favorite membership.
+ * @param onSetTrackFavorite Requests the desired state when mutations are
+ *   available.
+ * @param durationLabel Formats a known duration supplied in milliseconds.
  */
 @Composable
 public fun SearchContent(
@@ -166,6 +181,9 @@ public fun SearchContent(
     initialFirstVisibleItemScrollOffset: Int = 0,
     interactive: Boolean = true,
     onEditTrackMetadata: ((String) -> Unit)? = null,
+    favoriteTrackIds: Set<String> = emptySet(),
+    onSetTrackFavorite: ((String, Boolean) -> Unit)? = null,
+    durationLabel: ((Long) -> String)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
@@ -313,53 +331,76 @@ public fun SearchContent(
                                                     noMatch
                                             })
                             } else
-                                LazyColumn(
-                                    state = resultListState,
-                                    verticalArrangement =
-                                        Arrangement.spacedBy(4.dp)) {
-                                        itemsIndexed(
-                                            filtered,
-                                            key = { occurrenceIndex, track ->
-                                                searchOccurrenceKey(
-                                                    occurrenceIndex, track.id)
-                                            }) { _, track ->
-                                                SearchResultRow(
-                                                    track,
-                                                    track.id == currentTrackId,
-                                                    isPlaying,
-                                                    labels.nowPlaying,
-                                                    selectTrackLabel,
-                                                    selectionModeActive,
-                                                    track.id in
-                                                        selectedTrackIds,
-                                                    onPlay = {
-                                                        onPlayTrack(
-                                                            filtered, track)
-                                                    },
-                                                    onToggleSelection = {
-                                                        onToggleSelection(
-                                                            track.id)
-                                                    },
-                                                    onStartSelection = {
-                                                        onStartSelection(
-                                                            track.id)
-                                                    },
-                                                    onEditTrackMetadata =
-                                                        onEditTrackMetadata,
-                                                    playingIndicator =
-                                                        playingIndicator,
-                                                    artworkLoader =
-                                                        artworkLoader,
-                                                )
+                                Box {
+                                    LazyColumn(
+                                        state = resultListState,
+                                        verticalArrangement =
+                                            Arrangement.spacedBy(4.dp)) {
+                                            itemsIndexed(
+                                                filtered,
+                                                key = { occurrenceIndex, track
+                                                    ->
+                                                    searchOccurrenceKey(
+                                                        occurrenceIndex,
+                                                        track.id)
+                                                }) { _, track ->
+                                                    SearchResultRow(
+                                                        track,
+                                                        track.id ==
+                                                            currentTrackId,
+                                                        isPlaying,
+                                                        labels.nowPlaying,
+                                                        selectTrackLabel,
+                                                        selectionModeActive,
+                                                        track.id in
+                                                            selectedTrackIds,
+                                                        onPlay = {
+                                                            onPlayTrack(
+                                                                filtered, track)
+                                                        },
+                                                        onToggleSelection = {
+                                                            onToggleSelection(
+                                                                track.id)
+                                                        },
+                                                        onStartSelection = {
+                                                            onStartSelection(
+                                                                track.id)
+                                                        },
+                                                        onEditTrackMetadata =
+                                                            onEditTrackMetadata,
+                                                        playingIndicator =
+                                                            playingIndicator,
+                                                        artworkLoader =
+                                                            artworkLoader,
+                                                        favorite =
+                                                            track.id in
+                                                                favoriteTrackIds,
+                                                        onSetFavorite =
+                                                            onSetTrackFavorite,
+                                                        durationLabel =
+                                                            track.durationMillis
+                                                                ?.let {
+                                                                    durationLabel
+                                                                        ?.invoke(
+                                                                            it)
+                                                                },
+                                                    )
+                                                }
+                                            item {
+                                                Spacer(
+                                                    Modifier.height(
+                                                            bottomContentPadding)
+                                                        .testTag(
+                                                            SearchBottomSpacerTestTag))
                                             }
-                                        item {
-                                            Spacer(
-                                                Modifier.height(
-                                                        bottomContentPadding)
-                                                    .testTag(
-                                                        SearchBottomSpacerTestTag))
                                         }
+                                    if (supportsHausDesktopPointer &&
+                                        LocalHausDesktopDensity.current) {
+                                        HausVerticalScrollbar(
+                                            resultListState,
+                                            Modifier.align(Alignment.CenterEnd))
                                     }
+                                }
                         }
                     }
             }
@@ -407,6 +448,9 @@ internal fun SearchResultRow(
     onEditTrackMetadata: ((String) -> Unit)?,
     playingIndicator: @Composable () -> Unit,
     artworkLoader: suspend (String) -> ByteArray?,
+    favorite: Boolean = false,
+    onSetFavorite: ((String, Boolean) -> Unit)? = null,
+    durationLabel: String? = null,
 ) {
     val selectionLabel = selectTrackLabel(track.title)
     var moreActionsExpanded by remember(track.id) { mutableStateOf(false) }
@@ -446,18 +490,16 @@ internal fun SearchResultRow(
                         minHeight = 48.dp,
                         minWidth = 48.dp,
                     ) {
-                        Text(
-                            text = "⋮",
-                            color = HausColors.current.textSecondary,
-                            fontSize = 20.sp,
-                        )
+                        HausControlIcon(
+                            HausControlSymbol.More,
+                            HausColors.current.textSecondary)
                     }
-                    DropdownMenu(
+                    HausMenu(
                         expanded = moreActionsExpanded,
                         onDismissRequest = { moreActionsExpanded = false },
                     ) {
                         if (!selectionModeActive) {
-                            DropdownMenuItem(
+                            HausMenuItem(
                                 text = { Text(selectionLabel) },
                                 onClick = {
                                     moreActionsExpanded = false
@@ -468,7 +510,7 @@ internal fun SearchResultRow(
                             )
                         }
                         onEditTrackMetadata?.let { editTrackMetadata ->
-                            DropdownMenuItem(
+                            HausMenuItem(
                                 text = {
                                     Text(
                                         stringResource(
@@ -486,6 +528,44 @@ internal fun SearchResultRow(
                                         "search-result-edit-metadata"),
                             )
                         }
+                    }
+                }
+            }
+            if (!selectionModeActive) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (onSetFavorite != null) {
+                        val favoriteLabel =
+                            stringResource(
+                                if (favorite) Res.string.search_favorite_remove
+                                else Res.string.search_favorite_add,
+                                track.title,
+                            )
+                        IconButton(
+                            onClick = { onSetFavorite(track.id, !favorite) },
+                            minWidth = 48.dp,
+                            minHeight = 48.dp,
+                            backgroundColor = Color.Transparent,
+                            modifier =
+                                Modifier.testTag("search-favorite-${track.id}")
+                                    .semantics {
+                                        contentDescription = favoriteLabel
+                                        toggleableState =
+                                            if (favorite) ToggleableState.On
+                                            else ToggleableState.Off
+                                    },
+                        ) {
+                            HausControlIcon(
+                                if (favorite) HausControlSymbol.Favorite
+                                else HausControlSymbol.NotFavorite,
+                                HausColors.current.textPrimary,
+                            )
+                        }
+                    }
+                    if (durationLabel != null) {
+                        Text(
+                            durationLabel,
+                            color = HausColors.current.textSecondary,
+                            style = HausTypography.label)
                     }
                 }
             }

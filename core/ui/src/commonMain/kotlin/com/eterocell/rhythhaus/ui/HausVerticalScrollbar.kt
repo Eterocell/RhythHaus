@@ -1,4 +1,4 @@
-package com.eterocell.rhythhaus.library.ui
+package com.eterocell.rhythhaus.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -6,6 +6,9 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,9 +39,10 @@ import kotlinx.coroutines.ensureActive
 
 private const val ThumbProportion = 0.15f
 
+/** Pointer-operated scrollbar for an overflowing vertical lazy list. */
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-internal fun DrillDownScrollbar(
+public fun HausVerticalScrollbar(
     listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {
@@ -50,6 +54,8 @@ internal fun DrillDownScrollbar(
         }
     if (!canScroll) return
 
+    val hoverSource = remember { MutableInteractionSource() }
+    val hovered by hoverSource.collectIsHoveredAsState()
     val scrollTargets =
         remember(listState) { Channel<Float>(Channel.CONFLATED) }
     val scrollFraction by
@@ -74,6 +80,7 @@ internal fun DrillDownScrollbar(
                 .fillMaxHeight()
                 .padding(vertical = 4.dp)
                 .width(24.dp)
+                .hoverable(hoverSource)
                 .pointerInput(listState) {
                     detectTapGestures { offset ->
                         val thumbHeight = size.height * ThumbProportion
@@ -118,11 +125,14 @@ internal fun DrillDownScrollbar(
             modifier =
                 Modifier.align(Alignment.TopCenter)
                     .offset(y = thumbOffset)
-                    .width(6.dp)
+                    .width(if (hovered) 10.dp else 6.dp)
                     .height(thumbHeight)
                     .clip(RoundedCornerShape(3.dp))
                     .background(
-                        HausColors.current.textSecondary.copy(alpha = 0.42f)),
+                        if (hovered) HausColors.current.textSecondary
+                        else
+                            HausColors.current.textSecondary.copy(
+                                alpha = 0.42f)),
         )
     }
 }

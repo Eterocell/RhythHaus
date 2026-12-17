@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,9 +39,11 @@ import com.eterocell.rhythhaus.theme.HausShapes
 import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.ui.ArtworkImage
 import com.eterocell.rhythhaus.ui.ArtworkImageRole
+import com.eterocell.rhythhaus.ui.HausVerticalScrollbar
 import com.eterocell.rhythhaus.ui.leftEdgeSwipeBack
 import com.eterocell.rhythhaus.ui.recordRhythHausBackdrop
 import com.eterocell.rhythhaus.ui.rememberRhythHausBackdrop
+import com.eterocell.rhythhaus.ui.supportsHausDesktopPointer
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.jetbrains.compose.resources.stringResource
 import rhythhaus.feature.library.generated.resources.Res
@@ -203,11 +206,11 @@ public fun DrillDownView(
                             androidx.compose.foundation.layout.PaddingValues(
                                 bottom = bottomContentPadding,
                             ),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         item(key = "detail-artwork") {
                             BoxWithConstraints(
-                                Modifier.fillMaxWidth(),
+                                Modifier.fillMaxWidth().padding(bottom = 14.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 val artworkSize = maxWidth.coerceAtMost(360.dp)
@@ -252,7 +255,9 @@ public fun DrillDownView(
                             }
                         }
                         item(key = "detail-summary") {
-                            SectionLabel(title = subtitle, subtitle = null)
+                            Box(Modifier.padding(bottom = 14.dp)) {
+                                SectionLabel(title = subtitle, subtitle = null)
+                            }
                         }
                         items(tracks, key = { it.id }) { track ->
                             key(selectionPage) {
@@ -283,10 +288,12 @@ public fun DrillDownView(
                     }
                 }
         }
-        DrillDownScrollbar(
-            listState = listState,
-            modifier = Modifier.align(Alignment.CenterEnd),
-        )
+        if (supportsHausDesktopPointer) {
+            HausVerticalScrollbar(
+                listState = listState,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
     }
 }
 

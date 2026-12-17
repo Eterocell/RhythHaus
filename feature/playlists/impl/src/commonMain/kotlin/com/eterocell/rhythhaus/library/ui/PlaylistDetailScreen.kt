@@ -38,6 +38,8 @@ import com.eterocell.rhythhaus.library.PlaylistEntry
 import com.eterocell.rhythhaus.library.PlaylistSummary
 import com.eterocell.rhythhaus.theme.HausColors
 import com.eterocell.rhythhaus.ui.FeatureDismissal
+import com.eterocell.rhythhaus.ui.HausControlIcon
+import com.eterocell.rhythhaus.ui.HausControlSymbol
 import com.eterocell.rhythhaus.ui.HausIconButton as IconButton
 import com.eterocell.rhythhaus.ui.HausSongRow
 import com.eterocell.rhythhaus.ui.LocalHausDesktopDensity
@@ -575,7 +577,12 @@ private fun PlaylistEntryMutationActions(
                 if (!availability.canMoveUp) disabled()
             },
     ) {
-        Text("↑", color = HausColors.current.textPrimary)
+        HausControlIcon(
+            symbol = HausControlSymbol.Up,
+            color =
+                if (availability.canMoveUp) HausColors.current.textPrimary
+                else HausColors.current.disabledContent,
+        )
     }
     IconButton(
         onClick = { onMove(1) },
@@ -589,7 +596,12 @@ private fun PlaylistEntryMutationActions(
                 if (!availability.canMoveDown) disabled()
             },
     ) {
-        Text("↓", color = HausColors.current.textPrimary)
+        HausControlIcon(
+            symbol = HausControlSymbol.Down,
+            color =
+                if (availability.canMoveDown) HausColors.current.textPrimary
+                else HausColors.current.disabledContent,
+        )
     }
     IconButton(
         onClick = onRemove,
@@ -597,6 +609,6 @@ private fun PlaylistEntryMutationActions(
         minHeight = targetSize,
         backgroundColor = Color.Transparent,
         modifier = Modifier.semantics { contentDescription = remove }) {
-            Text("×", color = HausColors.current.error)
+            HausControlIcon(HausControlSymbol.Remove, HausColors.current.error)
         }
 }

@@ -643,6 +643,42 @@ class LibraryAppShellJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun desktopSearchShortcutKeepsSpaceInTheEditor() = runComposeUiTest {
+        mount(
+            width = { 1000.dp },
+            source = source(),
+            scanSession =
+                ScanSession(
+                    id = "desktop-shortcut",
+                    sourceId = "source",
+                    status = ScanStatus.Completed,
+                    startedAtEpochMillis = 1L,
+                ),
+            picker = CountingPicker(),
+            callbacks = CallbackRecorder(),
+            desktopPointer = true,
+        )
+        onRoot().performKeyInput {
+            keyDown(Key.Tab)
+            keyUp(Key.Tab)
+            keyDown(Key.MetaLeft)
+            keyDown(Key.F)
+            keyUp(Key.F)
+            keyUp(Key.MetaLeft)
+        }
+        val editor = onNode(hasSetTextAction())
+        editor.assertIsFocused().performTextInput("two words")
+        editor.performKeyInput {
+            keyDown(Key.MetaLeft)
+            keyDown(Key.Comma)
+            keyUp(Key.Comma)
+            keyUp(Key.MetaLeft)
+        }
+        editor.assertIsFocused().assertTextContains("two words")
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun activeShellDoesNotReenableAnExitingRouteFocusTarget() =
         runComposeUiTest {
             val routeFocusRequester = FocusRequester()
@@ -4640,6 +4676,7 @@ class LibraryAppShellJvmTest {
     private fun androidx.compose.ui.test.ComposeUiTest.mount(
         width: () -> Dp,
         height: Dp = 900.dp,
+        desktopPointer: Boolean = false,
         source: LibrarySource,
         scanSession: ScanSession,
         scanErrors: List<ScanError> = emptyList(),
@@ -4691,6 +4728,8 @@ class LibraryAppShellJvmTest {
                 }
             }
             CompositionLocalProvider(
+                com.eterocell.rhythhaus.ui.LocalHausDesktopPointer provides
+                    desktopPointer,
                 LocalNavigationEventDispatcherOwner provides
                     TestNavigationOwner,
             ) {

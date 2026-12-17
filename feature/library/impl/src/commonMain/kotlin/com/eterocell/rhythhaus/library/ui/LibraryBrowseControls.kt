@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +33,9 @@ import com.eterocell.rhythhaus.theme.HausShapes
 import com.eterocell.rhythhaus.theme.HausSpacing
 import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.ui.HausButton as Button
+import com.eterocell.rhythhaus.ui.HausMenu
+import com.eterocell.rhythhaus.ui.HausMenuItem
+import com.eterocell.rhythhaus.ui.hausActionTarget
 import org.jetbrains.compose.resources.stringResource
 import rhythhaus.feature.library.generated.resources.Res
 import rhythhaus.feature.library.generated.resources.browse_controls_direction_value_format
@@ -152,7 +153,7 @@ internal fun BrowseModePicker(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                DropdownMenu(
+                HausMenu(
                     expanded = moreExpanded,
                     onDismissRequest = { moreExpanded = false },
                 ) {
@@ -164,7 +165,7 @@ internal fun BrowseModePicker(
                                     Res.string.browse_selected_state
                                 else Res.string.browse_unselected_state,
                             )
-                        DropdownMenuItem(
+                        HausMenuItem(
                             text = {
                                 Text(
                                     label,
@@ -216,6 +217,7 @@ internal fun BrowseModePicker(
  */
 @Composable
 internal fun LibraryBrowseControls(
+    showHeading: Boolean = true,
     query: LibraryBrowseQuery,
     browseMode: BrowseMode,
     sourceOptions: List<LibraryBrowseSourceOption>,
@@ -254,11 +256,13 @@ internal fun LibraryBrowseControls(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(HausSpacing.xs),
     ) {
-        Text(
-            text = stringResource(Res.string.browse_controls_heading),
-            color = HausColors.current.textPrimary,
-            style = HausTypography.section,
-        )
+        if (showHeading) {
+            Text(
+                text = stringResource(Res.string.browse_controls_heading),
+                color = HausColors.current.textPrimary,
+                style = HausTypography.section,
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(HausSpacing.xs),
@@ -456,7 +460,7 @@ private fun BrowseControlMenuButton(
             onClick = { onExpandedChange(!expanded) },
             modifier =
                 Modifier.fillMaxWidth()
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = hausActionTarget)
                     .testTag(testTag)
                     .semantics { this.contentDescription = contentDescription },
             cornerRadius = HausShapes.control,
@@ -474,7 +478,7 @@ private fun BrowseControlMenuButton(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        DropdownMenu(
+        HausMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
             content = content,
@@ -495,7 +499,7 @@ private fun BrowseControlMenuItem(
             if (selected) Res.string.browse_selected_state
             else Res.string.browse_unselected_state,
         )
-    DropdownMenuItem(
+    HausMenuItem(
         text = {
             Text(
                 text = label,
@@ -526,7 +530,7 @@ private fun BrowseControlToggleItem(
             if (checked) Res.string.browse_selected_state
             else Res.string.browse_unselected_state,
         )
-    DropdownMenuItem(
+    HausMenuItem(
         text = {
             Text(
                 text = label,

@@ -14,8 +14,10 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
@@ -30,6 +33,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.FakePlaybackEngine
 import com.eterocell.rhythhaus.LibrarySnapshot
@@ -202,7 +206,49 @@ class SearchRouteAdapterJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun equalizerSlotIsSharedOwned() = runComposeUiTest {
+    fun searchFavoriteUsesTheAuthoritativeStateAndOnlyFormatsKnownDuration() =
+        runComposeUiTest {
+            val favoriteIds = mutableStateOf(emptySet<String>())
+            val requests = mutableListOf<Pair<String, Boolean>>()
+            setContent {
+                searchOverlay(
+                    TrackSelectionState(),
+                    mutableListOf(),
+                    tracks =
+                        listOf(
+                            track("selected")
+                                .copy(
+                                    title = "song selected",
+                                    durationMillis = 74_000L),
+                            track("unknown")
+                                .copy(
+                                    title = "song unknown",
+                                    durationMillis = null)),
+                    favoriteTrackIds = favoriteIds.value,
+                    onSetFavorite = { id, desired ->
+                        requests += id to desired
+                    },
+                )
+            }
+            onNode(hasSetTextAction()).performTextInput("song")
+            waitForIdle()
+            onNodeWithText("1:14", useUnmergedTree = true).assertExists()
+            onNodeWithText("0:00", useUnmergedTree = true).assertDoesNotExist()
+            val add =
+                onNodeWithTag(
+                    "search-favorite-selected", useUnmergedTree = true)
+            add.performClick()
+            assertEquals(listOf("selected" to true), requests)
+            add.assertExists()
+            favoriteIds.value = setOf("selected")
+            add.assertIsOn().performClick()
+            assertEquals(
+                listOf("selected" to true, "selected" to false), requests)
+        }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun compactIndicatorAppearsOnlyForPlayingResult() = runComposeUiTest {
         val playbackState = mutableStateOf(playingState("selected"))
         setContent {
             searchOverlay(
@@ -213,7 +259,8 @@ class SearchRouteAdapterJvmTest {
         onNode(hasSetTextAction()).performTextInput("selected")
         waitForIdle()
         onNodeWithTag("shared-search-equalizer", useUnmergedTree = true)
-            .assertExists()
+            .assertWidthIsEqualTo(24.dp)
+            .assertHeightIsEqualTo(24.dp)
 
         playbackState.value =
             playbackState.value.copy(status = PlaybackStatus.Paused)
@@ -450,11 +497,15 @@ class SearchRouteAdapterJvmTest {
         tracks: List<LibraryTrack> =
             listOf(track("selected"), track("duplicate"), track("duplicate")),
         playbackState: PlaybackState = PlaybackState(),
+        favoriteTrackIds: Set<String> = emptySet(),
+        onSetFavorite: ((String, Boolean) -> Unit)? = null,
         playbackController: PlaybackController =
             PlaybackController(FakePlaybackEngine()),
     ) {
         LibraryRouteScreen(
             route = LibraryRoute.Search,
+            searchFavoriteTrackIds = favoriteTrackIds,
+            onSetSearchTrackFavorite = onSetFavorite,
             snapshot = LibrarySnapshot("Library", "", emptyList(), null),
             libraryTracks = tracks,
             playbackController = playbackController,

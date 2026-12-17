@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +29,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.theme.HausColors
 import com.eterocell.rhythhaus.ui.HausIconButton
+import com.eterocell.rhythhaus.ui.HausMenu
+import com.eterocell.rhythhaus.ui.HausMenuItem
 import org.jetbrains.compose.resources.stringResource
 import rhythhaus.core.ui.generated.resources.Res as CoreUiRes
 import rhythhaus.core.ui.generated.resources.back
@@ -148,7 +148,7 @@ internal fun AppShellHeader(
                     tint = HausColors.current.textPrimary,
                 )
             }
-            DropdownMenu(
+            HausMenu(
                 modifier = Modifier.semantics { paneTitle = moreActionsLabel },
                 expanded = overflowExpanded,
                 onDismissRequest = { overflowExpanded = false },
@@ -156,7 +156,7 @@ internal fun AppShellHeader(
                 for (index in
                     VisibleHeaderActionCount until model.actions.size) {
                     val action = model.actions[index]
-                    DropdownMenuItem(
+                    HausMenuItem(
                         text = { Text(action.label) },
                         enabled = action.enabled,
                         onClick = {

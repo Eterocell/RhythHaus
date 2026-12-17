@@ -5,6 +5,7 @@ import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -40,6 +42,15 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -77,6 +88,8 @@ import com.eterocell.rhythhaus.playlistbackup.PlaylistDocumentFormat
 import com.eterocell.rhythhaus.settings.SettingsAppearanceState
 import com.eterocell.rhythhaus.theme.HausColors
 import com.eterocell.rhythhaus.theme.HausPaletteId
+import com.eterocell.rhythhaus.theme.HausShapes
+import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.theme.RhythHausThemeMode
 import com.eterocell.rhythhaus.toPlayableTrack
 import com.eterocell.rhythhaus.ui.HausButton
@@ -87,6 +100,7 @@ import com.eterocell.rhythhaus.ui.recordRhythHausBackdrop
 import com.eterocell.rhythhaus.ui.rememberHausReducedMotion
 import com.eterocell.rhythhaus.ui.rememberRhythHausBackdrop
 import com.eterocell.rhythhaus.ui.songArtistAlbumSubtitle
+import com.eterocell.rhythhaus.ui.supportsHausDesktopPointer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -836,6 +850,9 @@ fun LibraryHomeScreen(
             onTrackSelectionAction = ::dispatchTrackSelection,
             bottomContentPadding = bottomContentPadding,
             onEditTrackMetadata = editAction,
+            searchFavoriteTrackIds = favoriteTrackIds,
+            onSetSearchTrackFavorite =
+                onSetTrackFavorite.takeIf { coordinatorMutationsEnabled },
             safeContentPadding = safeContentPadding,
         )
     }
@@ -1196,8 +1213,49 @@ fun LibraryHomeScreen(
                 )
             }
 
+            val overlayVisible = LocalHausWindowOverlayVisible.current
+            val desktopShortcuts =
+                if (supportsHausDesktopPointer &&
+                    appShellInteractive &&
+                    !overlayVisible &&
+                    trackSelectionState.selectedTrackIds.isEmpty() &&
+                    currentRoute != LibraryRoute.Search &&
+                    currentRoute !is LibraryRoute.Onboarding) {
+                    Modifier.onKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyUp ||
+                            event.isAltPressed ||
+                            event.isCtrlPressed ||
+                            event.isShiftPressed) {
+                            return@onKeyEvent false
+                        }
+                        when {
+                            event.isMetaPressed && event.key == Key.F -> {
+                                pushRoute(LibraryRoute.Search)
+                                true
+                            }
+                            event.isMetaPressed &&
+                                event.key == Key.Comma &&
+                                currentRoute != LibraryRoute.Settings -> {
+                                pushRoute(LibraryRoute.Settings)
+                                true
+                            }
+                            !event.isMetaPressed &&
+                                event.key == Key.Spacebar &&
+                                playbackState.currentTrack != null &&
+                                (currentRoute == LibraryRoute.Home ||
+                                    currentRoute is LibraryRoute.AlbumDetail ||
+                                    currentRoute is
+                                        LibraryRoute.ArtistDetail) -> {
+                                playbackController.togglePlayPause()
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+                } else Modifier
             Box(
                 Modifier.fillMaxSize()
+                    .then(desktopShortcuts)
                     .padding(
                         top =
                             if (desktopDropSurfaceVisible)
@@ -1407,6 +1465,7 @@ fun LibraryHomeScreen(
                 val choose =
                     stringResource(Res.string.desktop_drop_choose_folder)
                 val feedback = desktopDropTarget.feedback
+                val dropShape = RoundedCornerShape(HausShapes.group)
                 val statusDescription =
                     feedback?.let {
                         if (desktopDropTarget.isActive) "$hint $it" else it
@@ -1417,62 +1476,75 @@ fun LibraryHomeScreen(
                             .onSizeChanged {
                                 desktopDropSurfaceHeight = it.height.toFloat()
                             }
-                            .padding(8.dp)) {
-                        Column(
-                            modifier =
-                                Modifier.padding(12.dp).semantics {
-                                    if (desktopDropBannerVisible) {
-                                        contentDescription = "$title $hint"
-                                        stateDescription = hint
-                                    } else {
-                                        // An inactive, feedback-free target has
-                                        // no status to announce; degrading to
-                                        // "no label" beats crashing on an
-                                        // invariant the UI cannot enforce.
-                                        statusDescription?.let { status ->
-                                            contentDescription = status
-                                            stateDescription = status
-                                        }
-                                    }
-                                }) {
+                            .padding(8.dp)
+                            .border(
+                                1.dp,
+                                if (desktopDropTarget.isActive)
+                                    HausColors.current.primaryAction
+                                else HausColors.current.divider,
+                                dropShape),
+                    shape = dropShape,
+                    color = HausColors.current.raisedSurface,
+                ) {
+                    Column(
+                        modifier =
+                            Modifier.padding(12.dp).semantics {
                                 if (desktopDropBannerVisible) {
-                                    Text(title)
-                                    Text(hint)
+                                    contentDescription = "$title $hint"
+                                    stateDescription = hint
+                                } else {
+                                    // An inactive, feedback-free target has
+                                    // no status to announce; degrading to
+                                    // "no label" beats crashing on an
+                                    // invariant the UI cannot enforce.
+                                    statusDescription?.let { status ->
+                                        contentDescription = status
+                                        stateDescription = status
+                                    }
                                 }
-                                if (!desktopDropBannerVisible &&
-                                    desktopDropTarget.isActive) {
-                                    Text(
-                                        hint,
-                                        modifier =
-                                            Modifier.semantics {
-                                                liveRegion =
-                                                    LiveRegionMode.Polite
-                                            })
-                                }
-                                feedback?.let { message ->
-                                    Text(
-                                        message,
+                            }) {
+                            if (desktopDropBannerVisible) {
+                                Text(
+                                    title,
+                                    color = HausColors.current.textPrimary,
+                                    style = HausTypography.title)
+                                Text(
+                                    hint,
+                                    color = HausColors.current.textSecondary,
+                                    style = HausTypography.secondary)
+                            }
+                            if (!desktopDropBannerVisible &&
+                                desktopDropTarget.isActive) {
+                                Text(
+                                    hint,
+                                    modifier =
                                         Modifier.semantics {
                                             liveRegion = LiveRegionMode.Polite
                                         })
-                                }
-                                if (desktopDropBannerVisible) {
-                                    HausButton(
-                                        onClick = folderPickerLauncher::launch,
-                                        enabled =
-                                            coordinatorMutationsEnabled &&
-                                                folderPickerLauncher
-                                                    .isAvailable,
-                                        modifier =
-                                            Modifier.semantics {
-                                                contentDescription = choose
-                                            },
-                                    ) {
-                                        Text(choose)
-                                    }
+                            }
+                            feedback?.let { message ->
+                                Text(
+                                    message,
+                                    Modifier.semantics {
+                                        liveRegion = LiveRegionMode.Polite
+                                    })
+                            }
+                            if (desktopDropBannerVisible) {
+                                HausButton(
+                                    onClick = folderPickerLauncher::launch,
+                                    enabled =
+                                        coordinatorMutationsEnabled &&
+                                            folderPickerLauncher.isAvailable,
+                                    modifier =
+                                        Modifier.semantics {
+                                            contentDescription = choose
+                                        },
+                                ) {
+                                    Text(choose)
                                 }
                             }
-                    }
+                        }
+                }
             }
 
             // Now Playing expand overlay (outside AnimatedContent)

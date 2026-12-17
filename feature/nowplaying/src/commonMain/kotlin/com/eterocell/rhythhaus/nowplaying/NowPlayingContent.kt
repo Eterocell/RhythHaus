@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -472,10 +473,10 @@ private fun NowPlayingControlsPane(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium)
             }
-            Row(
+            FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (!track.lyrics.isNullOrBlank()) {
                     PanelActionButton(
@@ -499,6 +500,35 @@ private fun NowPlayingControlsPane(
                     onClick = onOpenQueue,
                     modifier = Modifier.testTag(NowPlayingQueueButtonTestTag),
                 )
+                if (isCurrentTrackAvailableInLibrary) {
+                    val checked = track.id in favoriteTrackIds
+                    val actionLabel = stringResource(Res.string.favorite_action)
+                    val stateLabel =
+                        if (checked)
+                            stringResource(Res.string.favorite_selected)
+                        else stringResource(Res.string.favorite_unselected)
+                    Box(
+                        Modifier.size(48.dp)
+                            .testTag(NowPlayingFavoriteTestTag)
+                            .semantics {
+                                contentDescription = actionLabel
+                                stateDescription = stateLabel
+                                toggleableState =
+                                    if (checked) ToggleableState.On
+                                    else ToggleableState.Off
+                            }
+                            .hausClickable {
+                                onSetTrackFavorite(track.id, !checked)
+                            },
+                        contentAlignment = Alignment.Center) {
+                            Icon(
+                                if (checked) Icons.Filled.Favorite
+                                else Icons.Filled.FavoriteBorder,
+                                null,
+                                tint = HausColors.current.primaryAction,
+                                modifier = Modifier.size(26.dp))
+                        }
+                }
             }
             timerSummary?.let { summary ->
                 Text(
@@ -507,34 +537,6 @@ private fun NowPlayingControlsPane(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                 )
-            }
-            if (isCurrentTrackAvailableInLibrary) {
-                val checked = track.id in favoriteTrackIds
-                val actionLabel = stringResource(Res.string.favorite_action)
-                val stateLabel =
-                    if (checked) stringResource(Res.string.favorite_selected)
-                    else stringResource(Res.string.favorite_unselected)
-                Box(
-                    Modifier.size(48.dp)
-                        .testTag(NowPlayingFavoriteTestTag)
-                        .semantics {
-                            contentDescription = actionLabel
-                            stateDescription = stateLabel
-                            toggleableState =
-                                if (checked) ToggleableState.On
-                                else ToggleableState.Off
-                        }
-                        .hausClickable {
-                            onSetTrackFavorite(track.id, !checked)
-                        },
-                    contentAlignment = Alignment.Center) {
-                        Icon(
-                            if (checked) Icons.Filled.Favorite
-                            else Icons.Filled.FavoriteBorder,
-                            null,
-                            tint = HausColors.current.primaryAction,
-                            modifier = Modifier.size(26.dp))
-                    }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -557,10 +559,10 @@ private fun NowPlayingControlsPane(
                 overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(10.dp))
             val scope = rememberCoroutineScope()
-            Row(
+            FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     RecoveryActionButton(
                         stringResource(Res.string.recovery_retry),
                         playbackController::retryFailedTrack,

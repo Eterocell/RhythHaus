@@ -1,6 +1,7 @@
 package com.eterocell.rhythhaus
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
@@ -17,6 +18,7 @@ import com.eterocell.rhythhaus.preferences.OnboardingPreferenceStore
 import com.eterocell.rhythhaus.preferences.ThemePreferenceOwner
 import com.eterocell.rhythhaus.preferences.ThemePreferenceStore
 import com.eterocell.rhythhaus.session.PlaybackSessionReconciler
+import com.eterocell.rhythhaus.ui.LocalHausDesktopPointer
 import kotlinx.coroutines.flow.Flow
 import org.koin.compose.koinInject
 
@@ -29,6 +31,7 @@ fun App(
         UnavailableMediaStoreAudioPermissionController,
     desktopDropEvents: Flow<List<String>>? = null,
     desktopDropActive: Boolean = false,
+    desktopPointerAvailable: Boolean = false,
     onDesktopDropAvailabilityChanged: (Boolean) -> Unit = {},
 ): Unit = WithAppStartupDrawReporter {
     val controller = koinInject<PlaybackController>()
@@ -55,41 +58,46 @@ fun App(
     val onboardingPreferenceStore = koinInject<OnboardingPreferenceStore>()
     val playbackReconciler = koinInject<PlaybackSessionReconciler>()
     val playlistStateOwner = koinInject<PlaylistStateOwner>()
-    AppLibraryContentHost(
-        library =
-            AppLibraryServices(
-                repository = repository,
-                playlistRepository = playlistRepository,
-                platformAccess = platformAccess,
-                scanner = scanner,
-                processState = processState,
-                playbackReconciler = playbackReconciler,
-                playlistStateOwner = playlistStateOwner,
-            ),
-        playback =
-            AppPlaybackServices(
-                controller = controller,
-                outputStatusProvider = outputStatusProvider,
-                replayGainPreferenceOwner = replayGainPreferenceOwner,
-                crossfadePreferenceOwner = crossfadePreferenceOwner,
-                gaplessPreferenceOwner = gaplessPreferenceOwner,
-                automaticResumePreferenceOwner = automaticResumePreferenceOwner,
-            ),
-        preferences =
-            AppPreferenceServices(
-                themePreferenceStore = themePreferenceStore,
-                themePreferenceOwner = themePreferenceOwner,
-                onboardingPreferenceStore = onboardingPreferenceStore,
-            ),
-        platform =
-            AppPlatformServices(
-                notificationPermissionController =
-                    notificationPermissionController,
-                mediaStorePermissionController = mediaStorePermissionController,
-                desktopDropEvents = desktopDropEvents,
-                desktopDropActive = desktopDropActive,
-                onDesktopDropAvailabilityChanged =
-                    onDesktopDropAvailabilityChanged,
-            ),
-    )
+    CompositionLocalProvider(
+        LocalHausDesktopPointer provides desktopPointerAvailable) {
+            AppLibraryContentHost(
+                library =
+                    AppLibraryServices(
+                        repository = repository,
+                        playlistRepository = playlistRepository,
+                        platformAccess = platformAccess,
+                        scanner = scanner,
+                        processState = processState,
+                        playbackReconciler = playbackReconciler,
+                        playlistStateOwner = playlistStateOwner,
+                    ),
+                playback =
+                    AppPlaybackServices(
+                        controller = controller,
+                        outputStatusProvider = outputStatusProvider,
+                        replayGainPreferenceOwner = replayGainPreferenceOwner,
+                        crossfadePreferenceOwner = crossfadePreferenceOwner,
+                        gaplessPreferenceOwner = gaplessPreferenceOwner,
+                        automaticResumePreferenceOwner =
+                            automaticResumePreferenceOwner,
+                    ),
+                preferences =
+                    AppPreferenceServices(
+                        themePreferenceStore = themePreferenceStore,
+                        themePreferenceOwner = themePreferenceOwner,
+                        onboardingPreferenceStore = onboardingPreferenceStore,
+                    ),
+                platform =
+                    AppPlatformServices(
+                        notificationPermissionController =
+                            notificationPermissionController,
+                        mediaStorePermissionController =
+                            mediaStorePermissionController,
+                        desktopDropEvents = desktopDropEvents,
+                        desktopDropActive = desktopDropActive,
+                        onDesktopDropAvailabilityChanged =
+                            onDesktopDropAvailabilityChanged,
+                    ),
+            )
+        }
 }

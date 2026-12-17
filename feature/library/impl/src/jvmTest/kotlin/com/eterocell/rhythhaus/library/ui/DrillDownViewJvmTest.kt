@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.Track
 import com.eterocell.rhythhaus.TrackAccent
+import com.eterocell.rhythhaus.ui.HausVerticalScrollbar
 import com.eterocell.rhythhaus.ui.LocalHausDesktopDensity
 import java.util.Locale
 import kotlin.test.AfterTest
@@ -465,7 +466,7 @@ class DrillDownViewJvmTest {
                                 .testTag("row"))
                     }
                 }
-                DrillDownScrollbar(
+                HausVerticalScrollbar(
                     listState, Modifier.align(Alignment.CenterEnd))
             }
         }
@@ -486,7 +487,7 @@ class DrillDownViewJvmTest {
                 LazyColumn(Modifier.fillMaxSize(), state = listState) {
                     item { Box(Modifier.height(500.dp)) }
                 }
-                DrillDownScrollbar(
+                HausVerticalScrollbar(
                     listState,
                     Modifier.align(Alignment.CenterEnd).testTag("scrollbar"))
             }
@@ -527,7 +528,7 @@ class DrillDownViewJvmTest {
                     LazyColumn(Modifier.fillMaxSize(), state = listState) {
                         items(10) { Box(Modifier.height(100.dp)) }
                     }
-                    DrillDownScrollbar(
+                    HausVerticalScrollbar(
                         listState,
                         Modifier.align(Alignment.CenterEnd)
                             .testTag("scrollbar"))

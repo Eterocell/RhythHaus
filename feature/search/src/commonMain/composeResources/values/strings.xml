@@ -6,5 +6,7 @@
     <string name="search_no_tracks_match_format">No tracks match \"%1$s\"</string>
     <string name="search_blank_query_guidance">Search across titles, artists, and albums.</string>
     <string name="search_more_actions_format">More actions for %1$s</string>
+    <string name="search_favorite_add">Add %1$s to favorites</string>
+    <string name="search_favorite_remove">Remove %1$s from favorites</string>
     <string name="search_edit_metadata_action_format">Edit metadata for %1$s</string>
 </resources>

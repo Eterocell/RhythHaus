@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -67,9 +69,13 @@ import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.theme.RhythHausThemeMode
 import com.eterocell.rhythhaus.ui.ArtworkCacheClearResult
 import com.eterocell.rhythhaus.ui.HausButton as Button
+import com.eterocell.rhythhaus.ui.HausVerticalScrollbar
+import com.eterocell.rhythhaus.ui.LocalHausDesktopDensity
 import com.eterocell.rhythhaus.ui.RhythHausTopAppBar
+import com.eterocell.rhythhaus.ui.hausActionTarget
 import com.eterocell.rhythhaus.ui.hausFocusIndicator
 import com.eterocell.rhythhaus.ui.rememberArtworkCacheClearAction
+import com.eterocell.rhythhaus.ui.supportsHausDesktopPointer
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import rhythhaus.feature.settings.generated.resources.Res
@@ -343,503 +349,558 @@ public fun SettingsScreen(
                         modifier = Modifier.fillMaxSize(),
                         containerColor = HausColors.current.background,
                         contentWindowInsets = WindowInsets(0.dp)) {
-                            LazyColumn(
-                                state = effectiveListState,
-                                modifier =
-                                    Modifier.fillMaxSize()
-                                        .testTag(SettingsListTestTag)
-                                        .padding(top = topContentPadding)
-                                        .padding(
-                                            horizontal =
-                                                policy.horizontalPagePadding,
-                                            vertical =
-                                                policy.verticalPagePadding),
-                                contentPadding =
-                                    PaddingValues(
-                                        bottom = policy.bottomContentPadding),
-                                verticalArrangement =
-                                    Arrangement.spacedBy(policy.itemSpacing),
-                            ) {
-                                if (showRouteHeader) {
-                                    item {
-                                        RhythHausTopAppBar(
-                                            labels.title,
-                                            onDismiss,
-                                            titlePadding =
-                                                policy.topBarTitlePadding,
-                                            navigationIconPadding =
-                                                policy
-                                                    .topBarNavigationIconPadding)
-                                    }
-                                }
-                                item(key = SettingsSectionAppearanceTag) {
-                                    SettingsSectionHeading(
-                                        stringResource(
-                                            Res.string
-                                                .settings_section_appearance),
-                                        SettingsSectionAppearanceTag)
-                                }
-                                item {
-                                    AppearancePreferences(
-                                        appearance = appearance,
-                                        onThemeModeSelected =
-                                            onThemeModeSelected,
-                                        onPaletteSelected = onPaletteSelected,
-                                        onDynamicColorSelected =
-                                            onDynamicColorSelected,
-                                        onRetryAppearanceSave =
-                                            onRetryAppearanceSave,
-                                        modalVisible =
-                                            clearLibraryDialog != null ||
-                                                sourcePendingRemoval != null,
-                                        policy
-                                            .appearanceHorizontalInsidePadding,
-                                        policy.appearanceVerticalInsidePadding)
-                                }
-                                item(key = SettingsSectionPlaybackTag) {
-                                    SettingsSectionHeading(
-                                        stringResource(
-                                            Res.string
-                                                .settings_section_playback),
-                                        SettingsSectionPlaybackTag)
-                                }
-                                notificationRecovery?.let { variant ->
-                                    item {
-                                        MediaNotificationRecoveryCard(
-                                            variant,
-                                            onRequestNotificationPermission,
-                                            onOpenNotificationSettings)
-                                    }
-                                }
-                                item {
-                                    ReplayGainPreference(
-                                        current = replayGainMode,
-                                        busy = replayGainBusy,
-                                        modalVisible =
-                                            clearLibraryDialog != null ||
-                                                sourcePendingRemoval != null,
-                                        saveFailed = replayGainError,
-                                        onSelected = onReplayGainModeSelected)
-                                }
-                                item {
-                                    CrossfadePreference(
-                                        current = crossfadeDuration,
-                                        busy = crossfadeBusy,
-                                        modalVisible =
-                                            clearLibraryDialog != null ||
-                                                sourcePendingRemoval != null,
-                                        saveFailed = crossfadeError,
-                                        onSelected =
-                                            onCrossfadeDurationSelected)
-                                }
-                                item {
-                                    GaplessPreference(
-                                        current = gaplessMode,
-                                        busy = gaplessBusy,
-                                        modalVisible =
-                                            clearLibraryDialog != null ||
-                                                sourcePendingRemoval != null,
-                                        saveFailed = gaplessError,
-                                        onSelected = onGaplessModeSelected)
-                                }
-                                item {
-                                    AutomaticResumePreference(
-                                        sectionTitle = labels.outputSettings,
-                                        current = automaticResumePolicy,
-                                        busy = automaticResumeBusy,
-                                        modalVisible =
-                                            clearLibraryDialog != null ||
-                                                sourcePendingRemoval != null,
-                                        saveFailed = automaticResumeError,
-                                        onSelected =
-                                            onAutomaticResumePolicySelected,
-                                    )
-                                }
-                                item {
-                                    Column(
+                            Box {
+                                LazyColumn(
+                                    state = effectiveListState,
+                                    modifier =
                                         Modifier.fillMaxWidth()
-                                            .padding(horizontal = 2.dp),
-                                        verticalArrangement =
-                                            Arrangement.spacedBy(4.dp)) {
-                                            Text(
-                                                labels.outputStatusTitle,
-                                                color =
-                                                    HausColors.current
-                                                        .textPrimary,
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold)
-                                            Text(
-                                                outputStatus
-                                                    ?: labels
-                                                        .outputStatusUnavailable,
-                                                modifier =
-                                                    Modifier.testTag(
-                                                        "settings-output-status"),
-                                                color =
-                                                    HausColors.current
-                                                        .textSecondary,
-                                                fontSize = 13.sp)
+                                            .wrapContentWidth(
+                                                Alignment.CenterHorizontally)
+                                            .widthIn(
+                                                max = SettingsContentMaxWidth)
+                                            .fillMaxSize()
+                                            .testTag(SettingsListTestTag)
+                                            .padding(top = topContentPadding)
+                                            .padding(
+                                                horizontal =
+                                                    policy
+                                                        .horizontalPagePadding,
+                                                vertical =
+                                                    policy.verticalPagePadding),
+                                    contentPadding =
+                                        PaddingValues(
+                                            bottom =
+                                                policy.bottomContentPadding),
+                                    verticalArrangement =
+                                        Arrangement.spacedBy(
+                                            policy.itemSpacing),
+                                ) {
+                                    if (showRouteHeader) {
+                                        item {
+                                            RhythHausTopAppBar(
+                                                labels.title,
+                                                onDismiss,
+                                                titlePadding =
+                                                    policy.topBarTitlePadding,
+                                                navigationIconPadding =
+                                                    policy
+                                                        .topBarNavigationIconPadding)
                                         }
-                                }
-                                item(key = SettingsSectionSourcesTag) {
-                                    SettingsSectionHeading(
-                                        stringResource(
-                                            Res.string
-                                                .settings_section_sources),
-                                        SettingsSectionSourcesTag)
-                                }
-                                mediaStoreAudioRecovery?.let { variant ->
+                                    }
+                                    item(key = SettingsSectionAppearanceTag) {
+                                        SettingsSectionHeading(
+                                            stringResource(
+                                                Res.string
+                                                    .settings_section_appearance),
+                                            SettingsSectionAppearanceTag)
+                                    }
                                     item {
-                                        MediaStoreAudioRecoveryCard(
-                                            variant = variant,
-                                            enabled = mutationsEnabled,
-                                            onRequest =
-                                                onRequestMediaStoreAudio,
-                                            onOpenSettings =
-                                                onOpenMediaStoreSettings,
-                                            onAdd = onAddMediaStoreAudio,
+                                        AppearancePreferences(
+                                            appearance = appearance,
+                                            onThemeModeSelected =
+                                                onThemeModeSelected,
+                                            onPaletteSelected =
+                                                onPaletteSelected,
+                                            onDynamicColorSelected =
+                                                onDynamicColorSelected,
+                                            onRetryAppearanceSave =
+                                                onRetryAppearanceSave,
+                                            modalVisible =
+                                                clearLibraryDialog != null ||
+                                                    sourcePendingRemoval !=
+                                                        null,
+                                            policy
+                                                .appearanceHorizontalInsidePadding,
+                                            policy
+                                                .appearanceVerticalInsidePadding)
+                                    }
+                                    item(key = SettingsSectionPlaybackTag) {
+                                        SettingsSectionHeading(
+                                            stringResource(
+                                                Res.string
+                                                    .settings_section_playback),
+                                            SettingsSectionPlaybackTag)
+                                    }
+                                    notificationRecovery?.let { variant ->
+                                        item {
+                                            MediaNotificationRecoveryCard(
+                                                variant,
+                                                onRequestNotificationPermission,
+                                                onOpenNotificationSettings)
+                                        }
+                                    }
+                                    item {
+                                        ReplayGainPreference(
+                                            current = replayGainMode,
+                                            busy = replayGainBusy,
+                                            modalVisible =
+                                                clearLibraryDialog != null ||
+                                                    sourcePendingRemoval !=
+                                                        null,
+                                            saveFailed = replayGainError,
+                                            onSelected =
+                                                onReplayGainModeSelected)
+                                    }
+                                    item {
+                                        CrossfadePreference(
+                                            current = crossfadeDuration,
+                                            busy = crossfadeBusy,
+                                            modalVisible =
+                                                clearLibraryDialog != null ||
+                                                    sourcePendingRemoval !=
+                                                        null,
+                                            saveFailed = crossfadeError,
+                                            onSelected =
+                                                onCrossfadeDurationSelected)
+                                    }
+                                    item {
+                                        GaplessPreference(
+                                            current = gaplessMode,
+                                            busy = gaplessBusy,
+                                            modalVisible =
+                                                clearLibraryDialog != null ||
+                                                    sourcePendingRemoval !=
+                                                        null,
+                                            saveFailed = gaplessError,
+                                            onSelected = onGaplessModeSelected)
+                                    }
+                                    item {
+                                        AutomaticResumePreference(
+                                            sectionTitle =
+                                                labels.outputSettings,
+                                            current = automaticResumePolicy,
+                                            busy = automaticResumeBusy,
+                                            modalVisible =
+                                                clearLibraryDialog != null ||
+                                                    sourcePendingRemoval !=
+                                                        null,
+                                            saveFailed = automaticResumeError,
+                                            onSelected =
+                                                onAutomaticResumePolicySelected,
                                         )
                                     }
-                                }
-                                activeScanContent?.let { content ->
-                                    item { content() }
-                                }
-                                scanOutcomeContent?.let { item { it() } }
-                                if (sources.isNotEmpty()) {
                                     item {
-                                        Text(
-                                            stringResource(
-                                                Res.string.configured_folders),
-                                            color =
-                                                HausColors.current
-                                                    .textSecondary,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold)
-                                    }
-                                    items(
-                                        sources,
-                                        key = SettingsSourceItem::id) { source
-                                            ->
-                                            ConfiguredSourceRow(
-                                                source,
-                                                mutationsEnabled,
-                                                { onRescanSource(source.id) },
-                                                onRecover = {
-                                                    onRecoverSource(source.id)
-                                                }) {
-                                                    if (currentMutationsEnabled) {
-                                                        sourceRemovalInFlight =
-                                                            false
-                                                        sourceRemovalConfirmationToken =
-                                                            Any()
-                                                        sourcePendingRemoval =
-                                                            source
-                                                    }
-                                                }
-                                        }
-                                }
-                                if (sourcePickerActionVisible)
-                                    item {
-                                        val pickerEnabled =
-                                            sourcePickerAvailable &&
-                                                mutationsEnabled
-                                        val pickerLabel =
-                                            if (sourcePickerAvailable) {
-                                                labels.addMusicFolder
-                                            } else {
-                                                labels.folderPickerUnavailable
+                                        Column(
+                                            Modifier.fillMaxWidth()
+                                                .padding(horizontal = 2.dp),
+                                            verticalArrangement =
+                                                Arrangement.spacedBy(4.dp)) {
+                                                Text(
+                                                    labels.outputStatusTitle,
+                                                    color =
+                                                        HausColors.current
+                                                            .textPrimary,
+                                                    fontSize = 14.sp,
+                                                    fontWeight =
+                                                        FontWeight.Bold)
+                                                Text(
+                                                    outputStatus
+                                                        ?: labels
+                                                            .outputStatusUnavailable,
+                                                    modifier =
+                                                        Modifier.testTag(
+                                                            "settings-output-status"),
+                                                    color =
+                                                        HausColors.current
+                                                            .textSecondary,
+                                                    fontSize = 13.sp)
                                             }
-                                        val pickerModifier =
-                                            Modifier.fillMaxWidth()
-                                                .height(48.dp)
-                                        if (!pickerEnabled) {
-                                            Box(
-                                                pickerModifier
-                                                    .testTag(
-                                                        SettingsPickerTestTag)
-                                                    .clearAndSetSemantics {
-                                                        contentDescription =
-                                                            pickerLabel
-                                                        disabled()
-                                                    }) {
-                                                    Button(
-                                                        onClick =
-                                                            onAddMusicFolder,
-                                                        enabled = false,
-                                                        modifier =
-                                                            pickerModifier,
-                                                        cornerRadius = 16.dp,
-                                                        colors =
-                                                            ButtonDefaults
-                                                                .buttonColors(
-                                                                    color =
-                                                                        HausColors
-                                                                            .current
-                                                                            .textPrimary,
-                                                                    contentColor =
-                                                                        HausColors
-                                                                            .current
-                                                                            .background,
-                                                                    disabledColor =
-                                                                        HausColors
-                                                                            .current
-                                                                            .textSecondary
-                                                                            .copy(
-                                                                                alpha =
-                                                                                    .28f),
-                                                                    disabledContentColor =
-                                                                        HausColors
-                                                                            .current
-                                                                            .textSecondary)) {
-                                                            Text(
-                                                                pickerLabel,
-                                                                fontSize =
-                                                                    14.sp,
-                                                                fontWeight =
-                                                                    FontWeight
-                                                                        .Bold)
-                                                        }
-                                                }
-                                        } else
-                                            Button(
-                                                onClick = onAddMusicFolder,
-                                                enabled = true,
-                                                modifier =
-                                                    pickerModifier.testTag(
-                                                        SettingsPickerTestTag),
-                                                cornerRadius = 16.dp,
-                                                colors =
-                                                    ButtonDefaults.buttonColors(
-                                                        color =
-                                                            HausColors.current
-                                                                .textPrimary,
-                                                        contentColor =
-                                                            HausColors.current
-                                                                .background,
-                                                        disabledColor =
-                                                            HausColors.current
-                                                                .textSecondary
-                                                                .copy(
-                                                                    alpha =
-                                                                        .28f),
-                                                        disabledContentColor =
-                                                            HausColors.current
-                                                                .textSecondary)) {
-                                                    Text(
-                                                        pickerLabel,
-                                                        fontSize = 14.sp,
-                                                        fontWeight =
-                                                            FontWeight.Bold)
-                                                }
                                     }
-                                importMessage?.let { message ->
-                                    item {
-                                        Text(
-                                            message,
-                                            color =
-                                                HausColors.current
-                                                    .textSecondary,
-                                            fontSize = 13.sp,
-                                            lineHeight = 18.sp,
-                                            fontWeight = FontWeight.Medium)
+                                    item(key = SettingsSectionSourcesTag) {
+                                        SettingsSectionHeading(
+                                            stringResource(
+                                                Res.string
+                                                    .settings_section_sources),
+                                            SettingsSectionSourcesTag)
                                     }
-                                }
-                                item(key = SettingsSectionMaintenanceTag) {
-                                    SettingsSectionHeading(
-                                        stringResource(
-                                            Res.string
-                                                .settings_section_maintenance),
-                                        SettingsSectionMaintenanceTag)
-                                }
-                                item { playlistBackupContent() }
-
-                                if (hasImportedTracks || sources.isNotEmpty())
-                                    item {
-                                        val clearModifier =
-                                            Modifier.fillMaxWidth()
-                                                .height(48.dp)
-                                        if (!mutationsEnabled) {
-                                            Box(
-                                                clearModifier
-                                                    .testTag(
-                                                        SettingsClearTestTag)
-                                                    .clearAndSetSemantics {
-                                                        contentDescription =
-                                                            labels.clearLibrary
-                                                        disabled()
-                                                    }) {
-                                                    Button(
-                                                        onClick =
-                                                            onRequestClearLibrary,
-                                                        enabled = false,
-                                                        modifier =
-                                                            clearModifier,
-                                                        cornerRadius = 16.dp,
-                                                        colors =
-                                                            ButtonDefaults
-                                                                .buttonColors(
-                                                                    color =
-                                                                        HausColors
-                                                                            .current
-                                                                            .errorContainer,
-                                                                    contentColor =
-                                                                        HausColors
-                                                                            .current
-                                                                            .error,
-                                                                    disabledColor =
-                                                                        HausColors
-                                                                            .current
-                                                                            .errorContainer,
-                                                                    disabledContentColor =
-                                                                        HausColors
-                                                                            .current
-                                                                            .error)) {
-                                                            Text(
-                                                                labels
-                                                                    .clearLibrary,
-                                                                fontSize =
-                                                                    14.sp,
-                                                                fontWeight =
-                                                                    FontWeight
-                                                                        .Bold)
-                                                        }
-                                                }
-                                        } else
-                                            Button(
-                                                onClick = onRequestClearLibrary,
-                                                enabled = true,
-                                                modifier =
-                                                    clearModifier.testTag(
-                                                        SettingsClearTestTag),
-                                                cornerRadius = 16.dp,
-                                                colors =
-                                                    ButtonDefaults.buttonColors(
-                                                        color =
-                                                            HausColors.current
-                                                                .errorContainer,
-                                                        contentColor =
-                                                            HausColors.current
-                                                                .error)) {
-                                                    Text(
-                                                        labels.clearLibrary,
-                                                        fontSize = 14.sp,
-                                                        fontWeight =
-                                                            FontWeight.Bold)
-                                                }
+                                    mediaStoreAudioRecovery?.let { variant ->
+                                        item {
+                                            MediaStoreAudioRecoveryCard(
+                                                variant = variant,
+                                                enabled = mutationsEnabled,
+                                                onRequest =
+                                                    onRequestMediaStoreAudio,
+                                                onOpenSettings =
+                                                    onOpenMediaStoreSettings,
+                                                onAdd = onAddMediaStoreAudio,
+                                            )
+                                        }
                                     }
-                                item {
-                                    Column(
-                                        Modifier.fillMaxWidth()
-                                            .background(
-                                                HausColors.current.surface.copy(
-                                                    alpha = .54f),
-                                                RoundedCornerShape(16.dp))
-                                            .border(
-                                                1.dp,
-                                                HausColors.current.divider,
-                                                RoundedCornerShape(16.dp))
-                                            .padding(14.dp),
-                                        verticalArrangement =
-                                            Arrangement.spacedBy(8.dp)) {
+                                    activeScanContent?.let { content ->
+                                        item { content() }
+                                    }
+                                    scanOutcomeContent?.let { item { it() } }
+                                    if (sources.isNotEmpty()) {
+                                        item {
                                             Text(
                                                 stringResource(
                                                     Res.string
-                                                        .clear_artwork_cache),
-                                                color =
-                                                    HausColors.current
-                                                        .textPrimary,
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold)
-                                            Text(
-                                                stringResource(
-                                                    Res.string
-                                                        .clear_artwork_cache_explanation),
+                                                        .configured_folders),
                                                 color =
                                                     HausColors.current
                                                         .textSecondary,
-                                                fontSize = 12.sp)
-                                            Button(
-                                                onClick = {
-                                                    if (!cacheBusy) {
-                                                        cacheBusy = true
-                                                        cacheMessage = null
-                                                        cacheScope.launch {
-                                                            try {
-                                                                cacheMessage =
-                                                                    when (clearArtworkCache()) {
-                                                                        ArtworkCacheClearResult
-                                                                            .Success ->
-                                                                            cacheSuccessMessage
-                                                                        ArtworkCacheClearResult
-                                                                            .Failure ->
-                                                                            cacheFailureMessage
-                                                                    }
-                                                            } finally {
-                                                                // An exception,
-                                                                // or a
-                                                                // cancellation
-                                                                // that escapes
-                                                                // the
-                                                                // action, must
-                                                                // not leave the
-                                                                // control
-                                                                // disabled for
-                                                                // the rest of
-                                                                // the route's
-                                                                // lifetime.
-                                                                cacheBusy =
-                                                                    false
-                                                            }
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold)
+                                        }
+                                        items(
+                                            sources,
+                                            key = SettingsSourceItem::id) {
+                                                source ->
+                                                ConfiguredSourceRow(
+                                                    source,
+                                                    mutationsEnabled,
+                                                    {
+                                                        onRescanSource(
+                                                            source.id)
+                                                    },
+                                                    onRecover = {
+                                                        onRecoverSource(
+                                                            source.id)
+                                                    }) {
+                                                        if (currentMutationsEnabled) {
+                                                            sourceRemovalInFlight =
+                                                                false
+                                                            sourceRemovalConfirmationToken =
+                                                                Any()
+                                                            sourcePendingRemoval =
+                                                                source
                                                         }
                                                     }
-                                                },
-                                                enabled =
-                                                    !cacheBusy &&
-                                                        clearLibraryDialog ==
-                                                            null &&
-                                                        sourcePendingRemoval ==
-                                                            null,
-                                                modifier =
-                                                    Modifier.fillMaxWidth()
-                                                        .height(48.dp)) {
-                                                    Text(
-                                                        if (cacheBusy)
-                                                            cacheBusyLabel
-                                                        else
-                                                            stringResource(
-                                                                Res.string
-                                                                    .clear_artwork_cache),
-                                                        fontWeight =
-                                                            FontWeight.Bold)
+                                            }
+                                    }
+                                    if (sourcePickerActionVisible)
+                                        item {
+                                            val pickerEnabled =
+                                                sourcePickerAvailable &&
+                                                    mutationsEnabled
+                                            val pickerLabel =
+                                                if (sourcePickerAvailable) {
+                                                    labels.addMusicFolder
+                                                } else {
+                                                    labels
+                                                        .folderPickerUnavailable
                                                 }
-                                            cacheMessage?.let { message ->
-                                                Text(
-                                                    message,
+                                            val pickerModifier =
+                                                Modifier.fillMaxWidth()
+                                                    .height(48.dp)
+                                            if (!pickerEnabled) {
+                                                Box(
+                                                    pickerModifier
+                                                        .testTag(
+                                                            SettingsPickerTestTag)
+                                                        .clearAndSetSemantics {
+                                                            contentDescription =
+                                                                pickerLabel
+                                                            disabled()
+                                                        }) {
+                                                        Button(
+                                                            onClick =
+                                                                onAddMusicFolder,
+                                                            enabled = false,
+                                                            modifier =
+                                                                pickerModifier,
+                                                            cornerRadius =
+                                                                16.dp,
+                                                            colors =
+                                                                ButtonDefaults
+                                                                    .buttonColors(
+                                                                        color =
+                                                                            HausColors
+                                                                                .current
+                                                                                .textPrimary,
+                                                                        contentColor =
+                                                                            HausColors
+                                                                                .current
+                                                                                .background,
+                                                                        disabledColor =
+                                                                            HausColors
+                                                                                .current
+                                                                                .textSecondary
+                                                                                .copy(
+                                                                                    alpha =
+                                                                                        .28f),
+                                                                        disabledContentColor =
+                                                                            HausColors
+                                                                                .current
+                                                                                .textSecondary)) {
+                                                                Text(
+                                                                    pickerLabel,
+                                                                    fontSize =
+                                                                        14.sp,
+                                                                    fontWeight =
+                                                                        FontWeight
+                                                                            .Bold)
+                                                            }
+                                                    }
+                                            } else
+                                                Button(
+                                                    onClick = onAddMusicFolder,
+                                                    enabled = true,
                                                     modifier =
-                                                        Modifier.semantics {
-                                                            liveRegion =
-                                                                LiveRegionMode
-                                                                    .Polite
-                                                        },
+                                                        pickerModifier.testTag(
+                                                            SettingsPickerTestTag),
+                                                    cornerRadius = 16.dp,
+                                                    colors =
+                                                        ButtonDefaults
+                                                            .buttonColors(
+                                                                color =
+                                                                    HausColors
+                                                                        .current
+                                                                        .textPrimary,
+                                                                contentColor =
+                                                                    HausColors
+                                                                        .current
+                                                                        .background,
+                                                                disabledColor =
+                                                                    HausColors
+                                                                        .current
+                                                                        .textSecondary
+                                                                        .copy(
+                                                                            alpha =
+                                                                                .28f),
+                                                                disabledContentColor =
+                                                                    HausColors
+                                                                        .current
+                                                                        .textSecondary)) {
+                                                        Text(
+                                                            pickerLabel,
+                                                            fontSize = 14.sp,
+                                                            fontWeight =
+                                                                FontWeight.Bold)
+                                                    }
+                                        }
+                                    importMessage?.let { message ->
+                                        item {
+                                            Text(
+                                                message,
+                                                color =
+                                                    HausColors.current
+                                                        .textSecondary,
+                                                fontSize = 13.sp,
+                                                lineHeight = 18.sp,
+                                                fontWeight = FontWeight.Medium)
+                                        }
+                                    }
+                                    item(key = SettingsSectionMaintenanceTag) {
+                                        SettingsSectionHeading(
+                                            stringResource(
+                                                Res.string
+                                                    .settings_section_maintenance),
+                                            SettingsSectionMaintenanceTag)
+                                    }
+                                    item { playlistBackupContent() }
+
+                                    if (hasImportedTracks ||
+                                        sources.isNotEmpty())
+                                        item {
+                                            val clearModifier =
+                                                Modifier.fillMaxWidth()
+                                                    .height(48.dp)
+                                            if (!mutationsEnabled) {
+                                                Box(
+                                                    clearModifier
+                                                        .testTag(
+                                                            SettingsClearTestTag)
+                                                        .clearAndSetSemantics {
+                                                            contentDescription =
+                                                                labels
+                                                                    .clearLibrary
+                                                            disabled()
+                                                        }) {
+                                                        Button(
+                                                            onClick =
+                                                                onRequestClearLibrary,
+                                                            enabled = false,
+                                                            modifier =
+                                                                clearModifier,
+                                                            cornerRadius =
+                                                                16.dp,
+                                                            colors =
+                                                                ButtonDefaults
+                                                                    .buttonColors(
+                                                                        color =
+                                                                            HausColors
+                                                                                .current
+                                                                                .errorContainer,
+                                                                        contentColor =
+                                                                            HausColors
+                                                                                .current
+                                                                                .error,
+                                                                        disabledColor =
+                                                                            HausColors
+                                                                                .current
+                                                                                .errorContainer,
+                                                                        disabledContentColor =
+                                                                            HausColors
+                                                                                .current
+                                                                                .error)) {
+                                                                Text(
+                                                                    labels
+                                                                        .clearLibrary,
+                                                                    fontSize =
+                                                                        14.sp,
+                                                                    fontWeight =
+                                                                        FontWeight
+                                                                            .Bold)
+                                                            }
+                                                    }
+                                            } else
+                                                Button(
+                                                    onClick =
+                                                        onRequestClearLibrary,
+                                                    enabled = true,
+                                                    modifier =
+                                                        clearModifier.testTag(
+                                                            SettingsClearTestTag),
+                                                    cornerRadius = 16.dp,
+                                                    colors =
+                                                        ButtonDefaults
+                                                            .buttonColors(
+                                                                color =
+                                                                    HausColors
+                                                                        .current
+                                                                        .errorContainer,
+                                                                contentColor =
+                                                                    HausColors
+                                                                        .current
+                                                                        .error)) {
+                                                        Text(
+                                                            labels.clearLibrary,
+                                                            fontSize = 14.sp,
+                                                            fontWeight =
+                                                                FontWeight.Bold)
+                                                    }
+                                        }
+                                    item {
+                                        Column(
+                                            Modifier.fillMaxWidth()
+                                                .background(
+                                                    HausColors.current.surface
+                                                        .copy(alpha = .54f),
+                                                    RoundedCornerShape(16.dp))
+                                                .border(
+                                                    1.dp,
+                                                    HausColors.current.divider,
+                                                    RoundedCornerShape(16.dp))
+                                                .padding(14.dp),
+                                            verticalArrangement =
+                                                Arrangement.spacedBy(8.dp)) {
+                                                Text(
+                                                    stringResource(
+                                                        Res.string
+                                                            .clear_artwork_cache),
+                                                    color =
+                                                        HausColors.current
+                                                            .textPrimary,
+                                                    fontSize = 14.sp,
+                                                    fontWeight =
+                                                        FontWeight.Bold)
+                                                Text(
+                                                    stringResource(
+                                                        Res.string
+                                                            .clear_artwork_cache_explanation),
                                                     color =
                                                         HausColors.current
                                                             .textSecondary,
                                                     fontSize = 12.sp)
+                                                Button(
+                                                    onClick = {
+                                                        if (!cacheBusy) {
+                                                            cacheBusy = true
+                                                            cacheMessage = null
+                                                            cacheScope.launch {
+                                                                try {
+                                                                    cacheMessage =
+                                                                        when (clearArtworkCache()) {
+                                                                            ArtworkCacheClearResult
+                                                                                .Success ->
+                                                                                cacheSuccessMessage
+                                                                            ArtworkCacheClearResult
+                                                                                .Failure ->
+                                                                                cacheFailureMessage
+                                                                        }
+                                                                } finally {
+                                                                    // An
+                                                                    // exception,
+                                                                    // or a
+                                                                    // cancellation
+                                                                    // that
+                                                                    // escapes
+                                                                    // the
+                                                                    // action,
+                                                                    // must
+                                                                    // not leave
+                                                                    // the
+                                                                    // control
+                                                                    // disabled
+                                                                    // for
+                                                                    // the rest
+                                                                    // of
+                                                                    // the
+                                                                    // route's
+                                                                    // lifetime.
+                                                                    cacheBusy =
+                                                                        false
+                                                                }
+                                                            }
+                                                        }
+                                                    },
+                                                    enabled =
+                                                        !cacheBusy &&
+                                                            clearLibraryDialog ==
+                                                                null &&
+                                                            sourcePendingRemoval ==
+                                                                null,
+                                                    modifier =
+                                                        Modifier.fillMaxWidth()
+                                                            .height(48.dp)) {
+                                                        Text(
+                                                            if (cacheBusy)
+                                                                cacheBusyLabel
+                                                            else
+                                                                stringResource(
+                                                                    Res.string
+                                                                        .clear_artwork_cache),
+                                                            fontWeight =
+                                                                FontWeight.Bold)
+                                                    }
+                                                cacheMessage?.let { message ->
+                                                    Text(
+                                                        message,
+                                                        modifier =
+                                                            Modifier.semantics {
+                                                                liveRegion =
+                                                                    LiveRegionMode
+                                                                        .Polite
+                                                            },
+                                                        color =
+                                                            HausColors.current
+                                                                .textSecondary,
+                                                        fontSize = 12.sp)
+                                                }
                                             }
-                                        }
+                                    }
+                                    item(key = SettingsSectionInformationTag) {
+                                        SettingsSectionHeading(
+                                            stringResource(
+                                                Res.string
+                                                    .settings_section_information),
+                                            SettingsSectionInformationTag)
+                                    }
+                                    item {
+                                        ReviewOnboardingRow(onReviewOnboarding)
+                                    }
+                                    item {
+                                        val aboutTitle =
+                                            stringResource(Res.string.about)
+                                        AboutRow { onAboutClick(aboutTitle) }
+                                    }
                                 }
-                                item(key = SettingsSectionInformationTag) {
-                                    SettingsSectionHeading(
-                                        stringResource(
-                                            Res.string
-                                                .settings_section_information),
-                                        SettingsSectionInformationTag)
-                                }
-                                item { ReviewOnboardingRow(onReviewOnboarding) }
-                                item {
-                                    val aboutTitle =
-                                        stringResource(Res.string.about)
-                                    AboutRow { onAboutClick(aboutTitle) }
+                                if (supportsHausDesktopPointer &&
+                                    LocalHausDesktopDensity.current) {
+                                    HausVerticalScrollbar(
+                                        effectiveListState,
+                                        Modifier.align(Alignment.CenterEnd))
                                 }
                             }
                         }
@@ -907,7 +968,7 @@ private fun ReviewOnboardingRow(onClick: () -> Unit) {
     val label = stringResource(Res.string.review_onboarding)
     Row(
         Modifier.fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = hausActionTarget)
             .hausFocusIndicator(shape = RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .testTag(SettingsReviewOnboardingTestTag)
@@ -942,7 +1003,7 @@ private fun ReviewOnboardingRow(onClick: () -> Unit) {
 private fun AboutRow(onClick: () -> Unit) =
     Row(
         Modifier.fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = hausActionTarget)
             .hausFocusIndicator(shape = RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .testTag(SettingsAboutTestTag)
