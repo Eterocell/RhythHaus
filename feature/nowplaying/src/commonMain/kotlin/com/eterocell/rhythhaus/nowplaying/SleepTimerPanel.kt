@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -269,7 +270,7 @@ private fun SleepTimerFadeToggle(
         } else Modifier
     Box(
         Modifier.fillMaxWidth()
-            .height(44.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(
                 if (fadeEnabled) HausColors.current.primaryAction
@@ -308,7 +309,7 @@ private fun SleepTimerActionButton(
 ) {
     Box(
         modifier
-            .height(44.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(
                 if (destructive) HausColors.current.errorContainer

@@ -50,6 +50,8 @@ public class NowPlayingAdaptiveLayoutTest {
 
     @Test
     public fun compactShortHeightPrioritizesControlsOverArtwork(): Unit {
+        assertEquals(96f, nowPlayingCompactArtworkSideFor(640f, 360f, 1f))
+        assertEquals(170f, nowPlayingCompactArtworkSideFor(360f, 640f, 2f))
         assertEquals(
             NowPlayingAdaptiveLayoutMode.Compact,
             nowPlayingAdaptiveLayoutModeFor(360f, 640f),

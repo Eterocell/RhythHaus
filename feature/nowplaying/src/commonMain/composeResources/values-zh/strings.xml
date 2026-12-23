@@ -7,6 +7,7 @@
     <string name="favorite_unselected">未选中</string>
     <string name="lyrics_action">歌词</string>
     <string name="lyrics_title">歌词</string>
+    <string name="lyrics_resume">回到当前歌词</string>
     <string name="lyrics_close">关闭歌词</string>
     <string name="lyrics_current_line">当前歌词</string>
     <string name="panel_queue_action">播放队列</string>
@@ -78,6 +79,7 @@
     <string name="queue_remove_format">从队列移除 %1$s</string>
     <string name="queue_move_up_format">在队列中将 %1$s 上移</string>
     <string name="queue_move_down_format">在队列中将 %1$s 下移</string>
+    <string name="queue_actions_format">%1$s 的队列操作</string>
     <string name="queue_drag_format">在队列中重新排序 %1$s</string>
     <string name="queue_clear_confirm">清除即将播放</string>
     <string name="queue_clear_confirmation">要清除所有即将播放的曲目吗？当前曲目将继续播放。</string>

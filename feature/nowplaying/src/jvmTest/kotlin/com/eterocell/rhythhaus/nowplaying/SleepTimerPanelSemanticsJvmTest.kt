@@ -15,6 +15,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
@@ -351,7 +353,7 @@ public class SleepTimerPanelSemanticsJvmTest {
         withLocale(Locale.ENGLISH) {
             listOf(
                     TimerViewport(
-                        width = 390.dp,
+                        width = 320.dp,
                         height = 400.dp,
                         panelTag = NowPlayingTimerPanelTestTag,
                     ),
@@ -367,12 +369,16 @@ public class SleepTimerPanelSemanticsJvmTest {
                             controller = controller,
                             width = viewport.width,
                             height = viewport.height,
+                            fontScale = 2f,
                         )
                         onNodeWithTag(NowPlayingTimerButtonTestTag)
                             .performScrollTo()
                             .performClick()
                         waitForIdle()
                         onNodeWithTag(viewport.panelTag).assertIsDisplayed()
+                        for (tag in listOf(NowPlayingSleepTimerFadeTestTag, NowPlayingSleepTimer15MinutesTestTag)) {
+                            onNodeWithTag(tag).performScrollTo().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+                        }
 
                         listOf(
                                 NowPlayingSleepTimer15MinutesTestTag to
@@ -540,11 +546,15 @@ private fun ComposeUiTest.mountSleepTimer(
     width: Dp = 390.dp,
     height: Dp = 844.dp,
     timerState: SleepTimerState? = null,
+    fontScale: Float = 1f,
 ): Unit {
     val panel = mutableStateOf(NowPlayingPanel.Controls)
     setContent {
         val playbackState by controller.state.collectAsState()
         val controllerTimerState by controller.sleepTimerState.collectAsState()
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, fontScale),
+        ) {
         Box(Modifier.size(width, height)) {
             NowPlayingContent(
                 track = sleepTimerTrack(),
@@ -562,6 +572,7 @@ private fun ComposeUiTest.mountSleepTimer(
                 onPanelChange = { panel.value = it },
                 queueContent = { TestQueueContent {} },
             )
+        }
         }
     }
     waitForIdle()

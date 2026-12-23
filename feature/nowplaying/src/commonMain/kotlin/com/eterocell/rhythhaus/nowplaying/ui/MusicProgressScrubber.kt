@@ -267,7 +267,7 @@ internal fun MusicProgressScrubber(
         Box(
             modifier =
                 Modifier.fillMaxWidth()
-                    .height(44.dp)
+                    .height(48.dp)
                     .onSizeChanged { widthPx = it.width.toFloat() }
                     .pointerInput(Unit) {
                         awaitEachGesture {

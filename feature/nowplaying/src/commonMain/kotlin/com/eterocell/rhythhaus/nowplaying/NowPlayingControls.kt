@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +20,26 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.focusable
+import com.eterocell.rhythhaus.ui.hausFocusIndicator
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import com.eterocell.rhythhaus.ui.rememberHausReducedMotion
+import rhythhaus.feature.nowplaying.generated.resources.lyrics_resume
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,7 +118,7 @@ internal fun TransportButton(
 }
 
 /**
- * Recovery action in the error-only failure section: 44dp tall, 14dp corner
+ * Recovery action in the error-only failure section: 48dp minimum, 14dp corner
  * radius, 14sp bold label. Primary uses ink/paper, destructive uses the shared
  * danger tint, and neutral uses the shared panel surface.
  */
@@ -133,7 +153,7 @@ internal fun RecoveryActionButton(
         else null
     Box(
         modifier
-            .height(44.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(background)
             .hausClickable(
@@ -182,8 +202,30 @@ internal fun LyricsPanel(
         }
     val activeIndex = activeTimedLyricIndex(visibleLines, positionMillis)
     val listState = rememberLazyListState()
-    LaunchedEffect(activeIndex) {
-        if (activeIndex >= 0) listState.animateScrollToItem(activeIndex)
+    var following by remember(rawLyrics) { mutableStateOf(true) }
+    var viewport by remember { mutableStateOf(0) }
+    val reducedMotion = rememberHausReducedMotion()
+    val scope = rememberCoroutineScope()
+    val browsing = remember(rawLyrics) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y != 0f) following = false
+                return Offset.Zero
+            }
+        }
+    }
+    LaunchedEffect(activeIndex, following, viewport, reducedMotion) {
+        if (!following || activeIndex < 0 || viewport == 0) return@LaunchedEffect
+        fun activeItem() = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }
+        val current = activeItem()
+        val offset = ((current?.size ?: 0) - viewport) / 2
+        if (reducedMotion || current == null) listState.scrollToItem(activeIndex, offset)
+        else listState.animateScrollToItem(activeIndex, offset)
+        // A newly composed line can wrap. Correct using its measured height.
+        activeItem()?.let { line ->
+            val correction = line.offset + (line.size - viewport) / 2
+            if (correction != 0) listState.scrollBy(correction.toFloat())
+        }
     }
     Card(
         modifier =
@@ -218,10 +260,37 @@ internal fun LyricsPanel(
                             },
                 )
             }
+            if (!following && activeIndex >= 0) {
+                PanelActionButton(
+                    stringResource(Res.string.lyrics_resume),
+                    onClick = { following = true },
+                    modifier = Modifier.testTag("LyricsResume"),
+                )
+            }
             LazyColumn(
                 modifier =
                     Modifier.fillMaxWidth()
                         .weight(1f)
+                        .nestedScroll(browsing)
+                        .onPreviewKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            val step = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 0
+                            val distance = when (event.key) {
+                                Key.DirectionDown -> step
+                                Key.DirectionUp -> -step
+                                Key.PageDown -> viewport
+                                Key.PageUp -> -viewport
+                                else -> return@onPreviewKeyEvent false
+                            }
+                            if (distance > 0 && !listState.canScrollForward ||
+                                distance < 0 && !listState.canScrollBackward) return@onPreviewKeyEvent false
+                            following = false
+                            scope.launch { listState.scrollBy(distance.toFloat()) }
+                            true
+                        }
+                        .hausFocusIndicator()
+                        .focusable()
+                        .onSizeChanged { viewport = it.height }
                         .testTag(NowPlayingLyricsListTestTag),
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -243,9 +312,8 @@ internal fun LyricsPanel(
                         color =
                             if (active) HausColors.current.primaryAction
                             else HausColors.current.textPrimary,
-                        fontSize = if (active) 18.sp else 16.sp,
-                        fontWeight =
-                            if (active) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }
@@ -292,7 +360,7 @@ internal fun PanelActionButton(
 ) {
     Box(
         modifier
-            .height(44.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(HausColors.current.surface)
             .hausClickable(onClick)
@@ -326,7 +394,7 @@ internal fun PlaybackModeButton(
 ) {
     Box(
         modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(
                 if (selected) HausColors.current.primaryAction

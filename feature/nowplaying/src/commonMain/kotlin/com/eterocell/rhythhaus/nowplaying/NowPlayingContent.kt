@@ -309,7 +309,6 @@ public fun NowPlayingContent(
                                 onPanelChange(NowPlayingPanel.Queue)
                             },
                             queueContent = queueSidebar,
-                            artworkMaximumSide = null,
                             controlsDismissGestureModifier =
                                 controlsDismissGestureModifier,
                         )
@@ -348,14 +347,16 @@ public fun NowPlayingContent(
                                         controlsDismissGestureModifier,
                                 )
                             NowPlayingPanel.Lyrics ->
-                                LyricsPanel(
-                                    lines = lyrics,
-                                    rawLyrics = checkNotNull(lyricsText),
-                                    positionMillis = uiState.positionMillis,
-                                    onDismiss = {
-                                        onPanelChange(NowPlayingPanel.Controls)
-                                    },
-                                )
+                                androidx.compose.runtime.key(track.id, playbackState.currentOccurrenceId) {
+                                    LyricsPanel(
+                                        lines = lyrics,
+                                        rawLyrics = checkNotNull(lyricsText),
+                                        positionMillis = uiState.positionMillis,
+                                        onDismiss = {
+                                            onPanelChange(NowPlayingPanel.Controls)
+                                        },
+                                    )
+                                }
                             NowPlayingPanel.Timer ->
                                 PlayerSubpanel(
                                     title =
@@ -765,7 +766,6 @@ private fun WideNowPlayingLayout(
     onOpenTimer: () -> Unit,
     onOpenQueue: () -> Unit,
     queueContent: (@Composable () -> Unit)? = null,
-    artworkMaximumSide: androidx.compose.ui.unit.Dp? = null,
     controlsDismissGestureModifier: Modifier,
 ) {
     Row(
@@ -782,13 +782,7 @@ private fun WideNowPlayingLayout(
                         labels,
                         artworkLoader,
                         brush,
-                        Modifier.fillMaxWidth()
-                            .then(
-                                artworkMaximumSide?.let {
-                                    Modifier.widthIn(max = it)
-                                } ?: Modifier,
-                            )
-                            .aspectRatio(1f)
+                        Modifier.aspectRatio(1f)
                             .then(controlsDismissGestureModifier))
                 }
             Box(

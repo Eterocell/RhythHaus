@@ -241,10 +241,13 @@ public class NowPlayingArtworkRenderingJvmTest {
             secondResult.await()
         }
         waitUntil { secondLoadStarted.isCompleted }
+        val cover = onNodeWithTag(NowPlayingArtworkPaneTestTag)
+        val reserved = cover.fetchSemanticsNode().boundsInRoot
         onNodeWithContentDescription("Album art").assertDoesNotExist()
         secondResult.complete(validPng())
         waitForIdle()
         onNodeWithContentDescription("Album art").assertExists()
+        assertEquals(reserved, cover.fetchSemanticsNode().boundsInRoot)
     }
 
     @OptIn(ExperimentalTestApi::class)

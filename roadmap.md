@@ -180,7 +180,7 @@ Extend the December UI remediation without reopening completed fixes or replacin
 
 1. [Core listening interactions](openspec/changes/refine-core-listening-interactions/proposal.md): compact player, transport availability and search position implemented. Focused JVM checks passed; broader verification and native acceptance remain open.
 2. [Library controls and collection hierarchy](openspec/changes/simplify-library-visual-hierarchy/proposal.md): compact menus and responsive grids implemented; native acceptance pending.
-3. Expanded playback, queue and lyrics.
+3. [Expanded playback, queue and lyrics](openspec/changes/enhance-playback-presentation/proposal.md): implemented; native acceptance pending.
 4. Grouped local search, discovery and first playback.
 5. macOS browsing workspace, inspector and keyboard selection.
 6. Management, accessibility, motion and cross-platform evidence.

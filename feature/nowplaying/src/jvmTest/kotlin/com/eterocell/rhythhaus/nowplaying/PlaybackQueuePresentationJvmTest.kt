@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -205,33 +206,39 @@ class PlaybackQueuePresentationJvmTest {
         var closeCalls = 0
         val destination = FeatureDestination("queue-rows")
         setContent {
-            Box(Modifier.size(360.dp, 640.dp)) {
-                PlaybackQueueContent(
-                    playbackState = playbackState,
-                    destination = destination,
-                    modifier = Modifier.fillMaxSize().testTag("queue-rows"),
-                    appearanceSource =
-                        rememberFeatureAppearanceSource(destination),
-                    dismissalPublisher = silentPublisher(),
-                    windowOverlayPublisher = null,
-                    onClose = { closeCalls++ },
-                    onSaveQueueAsPlaylist = { _, _, _ -> },
-                    onReorderUpcoming = { occurrenceId, targetIndex ->
-                        reordered = occurrenceId to targetIndex
-                        QueueMutationResult.Applied
-                    },
-                    onRemoveUpcoming = { occurrenceId ->
-                        removedOccurrenceId = occurrenceId
-                        QueueMutationResult.Applied
-                    },
-                    onClearUpcoming = { QueueMutationResult.Applied },
-                    artworkLoader = { null },
-                )
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, 2f),
+            ) {
+                Box(Modifier.size(320.dp, 900.dp)) {
+                    PlaybackQueueContent(
+                        playbackState = playbackState,
+                        destination = destination,
+                        modifier = Modifier.fillMaxSize().testTag("queue-rows"),
+                        appearanceSource =
+                            rememberFeatureAppearanceSource(destination),
+                        dismissalPublisher = silentPublisher(),
+                        windowOverlayPublisher = null,
+                        onClose = { closeCalls++ },
+                        onSaveQueueAsPlaylist = { _, _, _ -> },
+                        onReorderUpcoming = { occurrenceId, targetIndex ->
+                            reordered = occurrenceId to targetIndex
+                            QueueMutationResult.Applied
+                        },
+                        onRemoveUpcoming = { occurrenceId ->
+                            removedOccurrenceId = occurrenceId
+                            QueueMutationResult.Applied
+                        },
+                        onClearUpcoming = { QueueMutationResult.Applied },
+                        artworkLoader = { null },
+                    )
+                }
             }
         }
         waitForIdle()
 
         onNodeWithTag("queue-rows").assertExists()
+        onNode(hasContentDescription("Clear upcoming"))
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         onAllNodes(hasText("Track")).assertCountEquals(4)
         onAllNodes(
                 SemanticsMatcher.expectValue(
@@ -247,8 +254,9 @@ class PlaybackQueuePresentationJvmTest {
                 ),
             )
             .assertCountEquals(1)
+        onAllNodes(hasContentDescription("Remove Track from queue")).assertCountEquals(0)
         val removeActions =
-            onAllNodes(hasContentDescription("Remove Track from queue"))
+            onAllNodes(hasContentDescription("Queue actions for Track"))
         removeActions.assertCountEquals(2)
         removeActions[0]
             .assertWidthIsAtLeast(48.dp)
@@ -260,12 +268,16 @@ class PlaybackQueuePresentationJvmTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
 
+        removeActions[0].performClick()
+        onNode(hasContentDescription("Move Track up in queue")).assertIsNotEnabled()
         onAllNodes(hasContentDescription("Move Track down in queue"))[0]
             .performClick()
         waitForIdle()
         assertEquals("up-1" to 1, reordered)
 
-        onAllNodes(hasContentDescription("Remove Track from queue"))[1]
+        removeActions[1].performClick()
+        onNode(hasContentDescription("Move Track down in queue")).assertIsNotEnabled()
+        onNode(hasContentDescription("Remove Track from queue"))
             .performClick()
         waitForIdle()
         assertEquals("up-2", removedOccurrenceId)

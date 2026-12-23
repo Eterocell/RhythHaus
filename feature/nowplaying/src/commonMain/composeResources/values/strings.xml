@@ -7,6 +7,7 @@
     <string name="favorite_unselected">Not selected</string>
     <string name="lyrics_action">Lyrics</string>
     <string name="lyrics_title">Lyrics</string>
+    <string name="lyrics_resume">Return to current line</string>
     <string name="lyrics_close">Close lyrics</string>
     <string name="lyrics_current_line">Current line</string>
     <string name="panel_queue_action">Queue</string>
@@ -81,6 +82,7 @@
     <string name="queue_remove_format">Remove %1$s from queue</string>
     <string name="queue_move_up_format">Move %1$s up in queue</string>
     <string name="queue_move_down_format">Move %1$s down in queue</string>
+    <string name="queue_actions_format">Queue actions for %1$s</string>
     <string name="queue_drag_format">Reorder %1$s in queue</string>
     <string name="queue_clear_upcoming">Clear upcoming</string>
     <string name="queue_clear_confirmation">Clear all upcoming tracks? The current track will keep playing.</string>

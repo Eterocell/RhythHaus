@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
@@ -31,6 +33,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -195,6 +200,69 @@ public class NowPlayingContentSemanticsJvmTest {
             onNodeWithTag(NowPlayingLyricsButtonTestTag).assertDoesNotExist()
             onNodeWithTag(NowPlayingLyricsDialogTestTag).assertDoesNotExist()
         }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    public fun keyboardLyricsUseLocalizedResumeUnderReducedMotion() {
+        val locale = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE)
+            runComposeUiTest(effectContext = object : androidx.compose.ui.MotionDurationScale {
+                override val scaleFactor = 0f
+            }) {
+                val lines = List(60) { com.eterocell.rhythhaus.LyricLine(it * 1000L, "歌词 $it") }
+                setContent { LyricsPanel(lines, "歌词", 20000L) {} }
+                val list = onNodeWithTag(NowPlayingLyricsListTestTag)
+                list.performSemanticsAction(SemanticsActions.RequestFocus)
+                list.performKeyInput { pressKey(Key.PageDown) }
+                onNodeWithContentDescription("回到当前歌词").performClick()
+                onNodeWithTag("$NowPlayingLyricLineTestTag-20").assertIsDisplayed()
+            }
+        } finally {
+            java.util.Locale.setDefault(locale)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    public fun manualLyricsStayPutUntilResumeOrAnotherOccurrence(): Unit = runComposeUiTest {
+        val playback = mutableStateOf(PlaybackState(currentOccurrenceId = "one", positionMillis = 20000L, durationMillis = 60000L))
+        val track = displayTrack().copy(lyrics = (0..59).joinToString("\n") { "[00:${it.toString().padStart(2, '0')}.00]Line $it" })
+        val controller = PlaybackController(ImmediatePlaybackEngine())
+        setContent {
+            Box(Modifier.size(390.dp, 500.dp)) {
+                NowPlayingContent(
+                    track = track, playbackState = playback.value,
+                    playbackController = controller, labels = recoveryLabels,
+                    artworkLoader = { null }, onBack = {}, sleepTimerState = SleepTimerState(),
+                    onArmSleepTimer = { _, _ -> }, onArmSleepTimerAfterCompletions = { _, _ -> },
+                    onCancelSleepTimer = {}, activePanel = NowPlayingPanel.Lyrics,
+                    onPanelChange = {}, queueContent = { TestQueueContent {} },
+                )
+            }
+        }
+        val list = onNodeWithTag(NowPlayingLyricsListTestTag)
+        fun centered(index: Int) {
+            waitForIdle()
+            val line = onNodeWithTag("$NowPlayingLyricLineTestTag-$index").fetchSemanticsNode().boundsInRoot
+            assertTrue(kotlin.math.abs(line.center.y - list.fetchSemanticsNode().boundsInRoot.center.y) < 3f)
+        }
+        centered(20)
+        fun browse() {
+            list.performTouchInput { swipe(Offset(center.x, height * .8f), Offset(center.x, height * .2f), 800) }
+            waitForIdle()
+        }
+        browse()
+        runOnIdle { playback.value = playback.value.copy(positionMillis = 45000L) }
+        onNodeWithTag("$NowPlayingLyricLineTestTag-45").assertDoesNotExist()
+        onNodeWithTag("LyricsResume").performClick()
+        centered(45)
+        browse()
+        runOnIdle { playback.value = playback.value.copy(currentOccurrenceId = "two", positionMillis = 10000L) }
+        centered(10)
+        onNodeWithTag("LyricsResume").assertDoesNotExist()
+        controller.release()
+    }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
@@ -615,7 +683,7 @@ public class NowPlayingContentSemanticsJvmTest {
             }
         waitForIdle()
         onNodeWithTag(NowPlayingProgressTestTag).performTouchInput {
-            click(Offset(width.toFloat(), center.y))
+            swipe(center, Offset(width.toFloat(), center.y))
         }
         waitForIdle()
         onNodeWithTag(NowPlayingContentRootTestTag).performTouchInput {
@@ -1035,7 +1103,7 @@ public class NowPlayingContentSemanticsJvmTest {
                     playbackState = controller.state.collectAsState().value,
                     controller = controller,
                     width = 800.dp,
-                    height = 600.dp,
+                    height = 416.dp,
                 )
             }
             waitUntil(timeoutMillis = 5_000) {
@@ -1043,6 +1111,9 @@ public class NowPlayingContentSemanticsJvmTest {
             }
             waitForIdle()
             onNodeWithTag(NowPlayingSplitLayoutTestTag).assertExists()
+            val cover = onNodeWithTag(NowPlayingArtworkPaneTestTag).fetchSemanticsNode().boundsInRoot
+            assertEquals(cover.width, cover.height)
+            assertTrue(cover.height <= 416 - 48 - 48)
             onNodeWithTag(NowPlayingRetryFailureTestTag)
                 .performScrollTo()
                 .assertHasClickAction()
@@ -1328,13 +1399,18 @@ public class NowPlayingContentSemanticsJvmTest {
             retryController.setQueue(
                 playableTracks(), selectedTrackId = "second")
             setContent {
-                mountedRecoveryNowPlaying(
-                    track = displayTrack(),
-                    playbackState =
-                        retryController.state.collectAsState().value,
-                    controller = retryController,
-                    height = 700.dp,
-                )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, 2f),
+                ) {
+                    mountedRecoveryNowPlaying(
+                        track = displayTrack(),
+                        playbackState =
+                            retryController.state.collectAsState().value,
+                        controller = retryController,
+                        width = 320.dp,
+                        height = 700.dp,
+                    )
+                }
             }
             waitUntil(timeoutMillis = 5_000) {
                 retryController.state.value.status == PlaybackStatus.Error
@@ -1349,6 +1425,11 @@ public class NowPlayingContentSemanticsJvmTest {
             onNodeWithTag(NowPlayingRemoveFailureTestTag)
                 .performScrollTo()
                 .assertHasClickAction()
+            for (tag in listOf(NowPlayingRetryFailureTestTag, NowPlayingSkipFailureTestTag,
+                NowPlayingRemoveFailureTestTag, NowPlayingTimerButtonTestTag,
+                NowPlayingShuffleTestTag, NowPlayingRepeatTestTag)) {
+                onNodeWithTag(tag).performScrollTo().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            }
             retryEngine.failLoadWith = null
             onNodeWithTag(NowPlayingRetryFailureTestTag)
                 .performScrollTo()
@@ -1439,7 +1520,7 @@ public class NowPlayingContentSemanticsJvmTest {
             onNodeWithTag(NowPlayingProgressTestTag)
                 .performScrollTo()
                 .performTouchInput {
-                    click(Offset(width.toFloat(), center.y))
+                    swipe(center, Offset(width.toFloat(), center.y))
                 }
             waitUntil(timeoutMillis = 5_000) {
                 scrubEngine.seekPositions.isNotEmpty()

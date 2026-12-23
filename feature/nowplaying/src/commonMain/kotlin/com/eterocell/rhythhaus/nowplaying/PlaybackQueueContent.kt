@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -69,6 +70,8 @@ import com.eterocell.rhythhaus.ui.FeatureDismissalPublisher
 import com.eterocell.rhythhaus.ui.HausButton as Button
 import com.eterocell.rhythhaus.ui.HausControlIcon
 import com.eterocell.rhythhaus.ui.HausControlSymbol
+import com.eterocell.rhythhaus.ui.HausMenu
+import com.eterocell.rhythhaus.ui.HausMenuItem
 import com.eterocell.rhythhaus.ui.HausDialog
 import com.eterocell.rhythhaus.ui.HausIconButton as IconButton
 import com.eterocell.rhythhaus.ui.HausSongRow
@@ -88,6 +91,7 @@ import rhythhaus.feature.nowplaying.generated.resources.queue_current
 import rhythhaus.feature.nowplaying.generated.resources.queue_current_state
 import rhythhaus.feature.nowplaying.generated.resources.queue_drag_format
 import rhythhaus.feature.nowplaying.generated.resources.queue_empty
+import rhythhaus.feature.nowplaying.generated.resources.queue_actions_format
 import rhythhaus.feature.nowplaying.generated.resources.queue_move_down_format
 import rhythhaus.feature.nowplaying.generated.resources.queue_move_up_format
 import rhythhaus.feature.nowplaying.generated.resources.queue_played
@@ -135,6 +139,7 @@ internal enum class QueueActionPlacement {
     None,
     Inline,
     SecondaryRow,
+    Menu,
 }
 
 internal data class QueueRowLayoutPolicy(
@@ -151,6 +156,7 @@ internal fun queueRowLayoutPolicy(
         actionPlacement =
             when {
                 !isEditable -> QueueActionPlacement.None
+                !desktopDensity -> QueueActionPlacement.Menu
                 availableWidth < 520.dp -> QueueActionPlacement.SecondaryRow
                 else -> QueueActionPlacement.Inline
             },
@@ -697,7 +703,7 @@ private fun QueueCompactAction(
         onClick = onClick,
         enabled = enabled,
         modifier =
-            modifier.heightIn(min = 44.dp).semantics {
+            modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics {
                 contentDescription = text
             },
         cornerRadius = 14.dp,
@@ -964,6 +970,9 @@ private fun PlaybackQueueOccurrenceRow(
                             onRemove,
                         )
                     }
+                    if (layoutPolicy.actionPlacement == QueueActionPlacement.Menu) {
+                        QueueOccurrenceMenu(row, actionTrackTitle, moveUp, moveDown, remove, onMove, onRemove)
+                    }
                     if (QueueRowAction.Drag in row.availableActions) {
                         PlaybackQueueDragHandle(
                             row,
@@ -994,6 +1003,47 @@ private fun PlaybackQueueOccurrenceRow(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun QueueOccurrenceMenu(
+    row: QueueRowPresentation,
+    title: String,
+    up: String,
+    down: String,
+    remove: String,
+    onMove: (Int) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var expanded by remember(row.occurrence.id) { mutableStateOf(false) }
+    val label = stringResource(Res.string.queue_actions_format, title)
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier.size(48.dp).semantics { contentDescription = label },
+            backgroundColor = Color.Transparent,
+        ) { HausControlIcon(HausControlSymbol.More, HausColors.current.textPrimary) }
+        HausMenu(expanded, onDismissRequest = { expanded = false }) {
+            @Composable
+            fun action(description: String, kind: QueueRowAction, perform: () -> Unit) {
+                val available = kind in row.availableActions
+                HausMenuItem(
+                    text = { Text(description) },
+                    modifier = Modifier.semantics { contentDescription = description },
+                    enabled = available,
+                    onClick = {
+                        if (available) {
+                            expanded = false
+                            perform()
+                        }
+                    },
+                )
+            }
+            action(up, QueueRowAction.MoveUp) { onMove(-1) }
+            action(down, QueueRowAction.MoveDown) { onMove(1) }
+            action(remove, QueueRowAction.Remove, onRemove)
         }
     }
 }

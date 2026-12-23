@@ -11,6 +11,9 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
@@ -90,15 +93,22 @@ public class MusicProgressScrubberSemanticsJvmTest {
         runComposeUiTest {
             val seeks = mutableListOf<Long>()
             setContent {
-                MusicProgressScrubber(
-                    positionMillis = 10_000L,
-                    durationMillis = 100_000L,
-                    onSeek = seeks::add,
-                    modifier = Modifier.testTag(ScrubberTestTag),
-                )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, 2f),
+                ) {
+                    MusicProgressScrubber(
+                        positionMillis = 10_000L,
+                        durationMillis = 100_000L,
+                        onSeek = seeks::add,
+                        modifier = Modifier.width(320.dp).testTag(ScrubberTestTag),
+                    )
+                }
             }
             val scrubber = onNodeWithTag(ScrubberTestTag)
-
+            scrubber.performTouchInput { click(Offset(center.x, 47.dp.toPx())) }
+            waitForIdle()
+            assertEquals(listOf(50_000L), seeks)
+            seeks.clear()
             scrubber.performSemanticsAction(SemanticsActions.SetProgress) {
                 it(0.5f)
             }

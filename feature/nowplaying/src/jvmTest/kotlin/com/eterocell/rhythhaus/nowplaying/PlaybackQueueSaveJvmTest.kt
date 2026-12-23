@@ -381,9 +381,8 @@ class PlaybackQueueSaveJvmTest {
                 }
             }
 
-            onNode(hasContentDescription("Move b down in queue"))
-                .performScrollTo()
-                .performClick()
+            onNode(hasContentDescription("Queue actions for b")).performScrollTo().performClick()
+            onNode(hasContentDescription("Move b down in queue")).performClick()
             waitForIdle()
             assertEquals(listOf("next-b" to 1), moves)
             assertTrue(
@@ -391,9 +390,8 @@ class PlaybackQueueSaveJvmTest {
                     onNode(hasText("b")).fetchSemanticsNode().boundsInRoot.top,
             )
 
-            onNode(hasContentDescription("Move b up in queue"))
-                .performScrollTo()
-                .performClick()
+            onNode(hasContentDescription("Queue actions for b")).performScrollTo().performClick()
+            onNode(hasContentDescription("Move b up in queue")).performClick()
             waitForIdle()
             assertEquals(listOf("next-b" to 1, "next-b" to 0), moves)
             assertTrue(
@@ -438,9 +436,8 @@ class PlaybackQueueSaveJvmTest {
                     },
                 )
             }
-            onNode(hasContentDescription("Move b down in queue"))
-                .performScrollTo()
-                .performClick()
+            onNode(hasContentDescription("Queue actions for b")).performScrollTo().performClick()
+            onNode(hasContentDescription("Move b down in queue")).performClick()
             waitForIdle()
             runOnIdle { playback = playback.copy(positionMillis = 100) }
             waitForIdle()
@@ -488,6 +485,7 @@ class PlaybackQueueSaveJvmTest {
                     )
                 }
             }
+            onNode(hasContentDescription("Queue actions for b")).performScrollTo().performClick()
             onNode(hasContentDescription("Move b down in queue")).performClick()
             waitForIdle()
             val handle = onNode(hasContentDescription("Reorder c in queue"))
@@ -584,9 +582,8 @@ class PlaybackQueueSaveJvmTest {
             )
         }
 
-        onNode(hasContentDescription("Move b down in queue"))
-            .performScrollTo()
-            .performClick()
+        onNode(hasContentDescription("Queue actions for b")).performScrollTo().performClick()
+        onNode(hasContentDescription("Move b down in queue")).performClick()
         withTimeout(5_000) { reorderPublished.await() }
         assertTrue(
             onNode(hasText("c")).fetchSemanticsNode().boundsInRoot.top <
@@ -622,9 +619,8 @@ class PlaybackQueueSaveJvmTest {
                 )
             }
 
-            onNode(hasContentDescription("Remove b from queue"))
-                .performScrollTo()
-                .performClick()
+            onNode(hasContentDescription("Queue actions for b")).performScrollTo().performClick()
+            onNode(hasContentDescription("Remove b from queue")).performClick()
             onNode(hasText("b")).assertDoesNotExist()
             onNodeWithText("The queue changed. Review it and try again.")
                 .assertExists()
@@ -714,9 +710,10 @@ class PlaybackQueueSaveJvmTest {
                 }
 
                 val removeActions =
-                    onAllNodes(hasContentDescription("Remove a from queue"))
+                    onAllNodes(hasContentDescription("Queue actions for a"))
                 removeActions.assertCountEquals(2)
                 removeActions[1].performScrollTo().performClick()
+                onNode(hasContentDescription("Remove a from queue")).performClick()
                 waitForIdle()
 
                 assertEquals(listOf("second-a"), removed)
