@@ -5,6 +5,8 @@
 
 ## Handoff — 2026-12-23 App-wide Studio refinement
 
+- Desktop ergonomics 1.2: fixed shortcut loss when no shell child is focused. Compose Window now offers unconsumed events to the mounted shell after focused controls, not in preview. Re-ran `:desktopApp:run` in an isolated home (exit 0). Without Tab, ⌘, opened Settings, ⌘F opened Search, and Chinese query input stayed in Search on ⌘, (`/tmp/rh-keys-final.jpg`). Supersedes the focus failure below. LibraryAppShellJvmTest covers host-only commands, Space pause/resume and modal queue isolation. AppNavigationChromeJvmTest, DesktopDropTargetTest, MusicProgressScrubberSemanticsJvmTest, desktop compilation, shared Android compilation and shared iOS simulator tests passed. Physical inputs and Finder drop acceptance remain separate.
+
 - Follow-up macOS `:desktopApp:run` with isolated user.home, 800×600, Chinese/dark: focused Tab then ⌘, opened Settings; ⌘F without control focus stayed on Settings; Tab then ⌘F opened Search. Chinese IME text reached the query and ⌘, did not navigate away while editing. Escape changed composition, not the route. This does not verify Space playback, focus-independent shortcuts, or physical keyboard behavior. Closed normally (Gradle exit 0). Local captures `/tmp/rh-interaction.jpg`, `/tmp/rh-find.jpg`, `/tmp/rh-input.jpg`.
 
 - OMP / OpenSpec + Superpowers: [design](docs/superpowers/specs/2026-12-23-app-wide-ui-design.md), [plan](docs/superpowers/plans/2026-12-23-app-wide-ui.md), [change](openspec/changes/finish-app-wide-ui-experience/tasks.md). Extended the listening work to themed actions, management/details, status surfaces, player cover transitions and host input. No host dependency or SDK changes.

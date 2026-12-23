@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +17,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -640,6 +643,33 @@ class LibraryAppShellJvmTest {
                 }
             }
         }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun windowCommandsDoNotRequireTabAndYieldToSearch() = runComposeUiTest {
+        val keys = DesktopWindowKeys()
+        mount(
+            width = { 1000.dp }, desktopPointer = true, windowKeys = keys,
+            source = source(),
+            scanSession = ScanSession(id = "window", sourceId = "source", status = ScanStatus.Completed, startedAtEpochMillis = 1L),
+            picker = CountingPicker(), callbacks = CallbackRecorder(),
+        )
+        fun command(key: Key) = onRoot().performKeyInput {
+            keyDown(Key.MetaLeft)
+            keyDown(key)
+            keyUp(key)
+            keyUp(Key.MetaLeft)
+        }
+        val host = onNodeWithTag("window-key-source")
+        host.performSemanticsAction(SemanticsActions.RequestFocus)
+        command(Key.Comma)
+        onNodeWithTag("settings-list").assertIsDisplayed()
+        host.performSemanticsAction(SemanticsActions.RequestFocus)
+        command(Key.F)
+        onNode(hasSetTextAction()).assertIsFocused().performTextInput("two words")
+        command(Key.Comma)
+        onNode(hasSetTextAction()).assertTextContains("two words")
+    }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
@@ -3556,6 +3586,7 @@ class LibraryAppShellJvmTest {
                 mount(
                     width = { paneWidth },
                     desktopPointer = true,
+                    windowKeys = DesktopWindowKeys(),
                     height = 800.dp,
                     source = source(),
                     scanSession =
@@ -3571,6 +3602,16 @@ class LibraryAppShellJvmTest {
                     playbackController = controller,
                 )
 
+                val window = onNodeWithTag("window-key-source")
+                window.performSemanticsAction(SemanticsActions.RequestFocus)
+                fun space() = onRoot().performKeyInput {
+                    keyDown(Key.Spacebar)
+                    keyUp(Key.Spacebar)
+                }
+                space()
+                waitUntil { controller.state.value.status == PlaybackStatus.Paused }
+                space()
+                waitUntil { controller.state.value.status == PlaybackStatus.Playing }
                 onNodeWithContentDescription("Queue").performClick()
                 waitForIdle()
                 for (width in listOf(1000, 999, 720, 719, 1200)) {
@@ -4841,6 +4882,7 @@ class LibraryAppShellJvmTest {
         width: () -> Dp,
         height: Dp = 900.dp,
         desktopPointer: Boolean = false,
+        windowKeys: DesktopWindowKeys? = null,
         source: LibrarySource,
         scanSession: ScanSession,
         scanErrors: List<ScanError> = emptyList(),
@@ -4892,12 +4934,16 @@ class LibraryAppShellJvmTest {
                 }
             }
             CompositionLocalProvider(
+                LocalDesktopWindowKeys provides windowKeys,
                 com.eterocell.rhythhaus.ui.LocalHausDesktopPointer provides
                     desktopPointer,
                 LocalNavigationEventDispatcherOwner provides
                     TestNavigationOwner,
             ) {
-                Box(Modifier.size(width(), height)) {
+                val window = if (windowKeys != null) {
+                    Modifier.testTag("window-key-source").onKeyEvent(windowKeys::dispatch).focusable()
+                } else Modifier
+                Box(Modifier.size(width(), height).then(window)) {
                     val displayedPlaylistState = playlistStateProvider()
                     val settingsAppearance =
                         settingsAppearanceProvider?.invoke()

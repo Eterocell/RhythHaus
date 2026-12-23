@@ -1,7 +1,7 @@
 ## 1. 指针、键盘和密度
 
 - [x] 1.1 经批准并完成前序阶段后，为 Haus 按钮和歌曲行接入桌面指针/hover 状态；保留禁用、焦点、触屏及选择语义。
-- [ ] 1.2 在实际窗口/Shared 壳层接入 Space、Cmd+F、Cmd+,；覆盖编辑输入、scrubber、弹窗、已消费事件和不可用操作。
+- [x] 1.2 在实际窗口/Shared 壳层接入 Space、Cmd+F、Cmd+,；覆盖编辑输入、scrubber、弹窗、已消费事件和不可用操作。
 - [x] 1.3 在 `LibraryBrowseControls.kt`、`TrackRow`、Settings 复用 `LocalHausDesktopDensity`，不缩减触屏目标。
 
 ## 2. 滚动条与验证

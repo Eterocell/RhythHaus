@@ -1260,7 +1260,8 @@ fun LibraryHomeScreen(
             }
 
             val overlayVisible = LocalHausWindowOverlayVisible.current
-            val desktopShortcuts =
+            val windowKeys = LocalDesktopWindowKeys.current
+            val desktopShortcuts: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? =
                 if (supportsHausDesktopPointer &&
                     !modalQueue &&
                     appShellInteractive &&
@@ -1268,12 +1269,12 @@ fun LibraryHomeScreen(
                     trackSelectionState.selectedTrackIds.isEmpty() &&
                     currentRoute != LibraryRoute.Search &&
                     currentRoute !is LibraryRoute.Onboarding) {
-                    Modifier.onKeyEvent { event ->
+                    handle@{ event ->
                         if (event.type != KeyEventType.KeyUp ||
                             event.isAltPressed ||
                             event.isCtrlPressed ||
                             event.isShiftPressed) {
-                            return@onKeyEvent false
+                            return@handle false
                         }
                         when {
                             event.isMetaPressed && event.key == Key.F -> {
@@ -1299,10 +1300,17 @@ fun LibraryHomeScreen(
                             else -> false
                         }
                     }
-                } else Modifier
+                } else null
+            if (windowKeys != null) {
+                val latest by androidx.compose.runtime.rememberUpdatedState(desktopShortcuts)
+                DisposableEffect(windowKeys) {
+                    windowKeys.handler = { event -> latest?.invoke(event) ?: false }
+                    onDispose { windowKeys.handler = null }
+                }
+            }
             Box(
                 Modifier.fillMaxSize()
-                    .then(desktopShortcuts)
+                    .then(if (windowKeys == null && desktopShortcuts != null) Modifier.onKeyEvent(desktopShortcuts) else Modifier)
                     .padding(
                         top =
                             if (desktopDropSurfaceVisible)

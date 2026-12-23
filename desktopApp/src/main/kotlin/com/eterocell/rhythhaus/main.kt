@@ -3,7 +3,10 @@ package com.eterocell.rhythhaus
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import com.eterocell.rhythhaus.library.ui.DesktopWindowKeys
+import com.eterocell.rhythhaus.library.ui.LocalDesktopWindowKeys
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,7 +26,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 fun main() {
     startRhythHausKoin()
     application {
+        val windowKeys = remember { DesktopWindowKeys() }
         Window(
+            onKeyEvent = windowKeys::dispatch,
             onCloseRequest = ::exitApplication,
             title = "RhythHaus",
         ) {
@@ -90,15 +95,17 @@ fun main() {
                             target = dropTarget,
                         ),
             ) {
-                App(
-                    desktopDropEvents = events,
-                    desktopPointerAvailable = true,
-                    desktopDropActive = desktopDropAvailable && dropActive,
-                    onDesktopDropAvailabilityChanged = { available ->
-                        desktopDropAvailable = available
-                        if (!available) dropActive = false
-                    },
-                )
+                CompositionLocalProvider(LocalDesktopWindowKeys provides windowKeys) {
+                    App(
+                        desktopDropEvents = events,
+                        desktopPointerAvailable = true,
+                        desktopDropActive = desktopDropAvailable && dropActive,
+                        onDesktopDropAvailabilityChanged = { available ->
+                            desktopDropAvailable = available
+                            if (!available) dropActive = false
+                        },
+                    )
+                }
             }
         }
     }
