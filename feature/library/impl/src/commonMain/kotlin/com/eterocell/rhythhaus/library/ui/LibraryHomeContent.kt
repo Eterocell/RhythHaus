@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -208,6 +209,26 @@ public fun LibraryHomeContent(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val compact = maxWidth.value < WIDE_LIBRARY_BREAKPOINT_DP
         val columns = albumGridColumnsForWidth(maxWidth.value, compact)
+        if (albums.isNotEmpty() || artists.isNotEmpty()) {
+            // A row's first collection can move inside another row after resize,
+            // so LazyColumn's normal first-key restoration is not sufficient.
+            val anchor = remember(columns, browseMode) {
+                homeListState.layoutInfo.visibleItemsInfo.firstOrNull()
+                    ?.takeIf { it.contentType == "collection-row" }
+            }
+            LaunchedEffect(columns, browseMode) {
+                if (anchor == null) return@LaunchedEffect
+                val index = if (browseMode == BrowseMode.Albums) {
+                    albums.indexOfFirst { it.collectionKey() == anchor.key }
+                } else {
+                    artists.indexOfFirst { it.collectionKey() == anchor.key }
+                }
+                if (index >= 0) {
+                    // Nonempty grouped lists start with the count and mode picker.
+                    homeListState.scrollToItem(2 + index / columns, -anchor.offset)
+                }
+            }
+        }
         Box(
             modifier =
                 Modifier.fillMaxSize().recordRhythHausBackdrop(homeBackdrop),
@@ -232,7 +253,7 @@ public fun LibraryHomeContent(
                         ) {
                             item {
                                 Text(
-                                    text = trackCountString(tracks.size),
+                                    text = trackCountString(visibleTracks.size),
                                     color = HausColors.current.textSecondary,
                                     style = HausTypography.secondary,
                                     modifier =
@@ -318,68 +339,19 @@ public fun LibraryHomeContent(
                                 }
                             }
                             when (browseMode) {
-                                BrowseMode.Albums -> {
-                                    val rowCount =
-                                        (albums.size + columns - 1) / columns
-                                    items(
-                                        count = rowCount,
-                                        key = { row ->
-                                            val album = albums[row * columns]
-                                            "${album.album}\u0000${album.albumArtist}"
-                                        },
-                                        contentType = { "album-row" }) { row ->
-                                            Row(
-                                                modifier =
-                                                    Modifier.fillMaxWidth(),
-                                                horizontalArrangement =
-                                                    Arrangement.spacedBy(
-                                                        albumGridGapDp(compact)
-                                                            .dp),
-                                            ) {
-                                                repeat(columns) { column ->
-                                                    val album =
-                                                        albums.getOrNull(
-                                                            row * columns +
-                                                                column)
-                                                    if (album == null) {
-                                                        Spacer(
-                                                            Modifier.weight(1f))
-                                                    } else {
-                                                        AlbumCard(
-                                                            album = album,
-                                                            labels = labels,
-                                                            artworkLoader =
-                                                                artworkLoader,
-                                                            modifier =
-                                                                Modifier.weight(
-                                                                    1f),
-                                                            onClick = {
-                                                                onOpenAlbum(
-                                                                    AlbumIdentity(
-                                                                        album
-                                                                            .album,
-                                                                        album
-                                                                            .albumArtist))
-                                                            },
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                }
-
-                                BrowseMode.Artists -> {
-                                    items(artists, key = { it.artist }) {
-                                        artistGroup ->
-                                        ArtistRow(
-                                            artist = artistGroup,
-                                            labels = labels,
-                                            artworkLoader = artworkLoader,
-                                            onClick = {
-                                                onOpenArtist(artistGroup.artist)
-                                            },
-                                        )
+                                BrowseMode.Albums -> collectionRows(
+                                    albums, columns, compact,
+                                    key = AlbumGroup::collectionKey,
+                                ) { album, slot ->
+                                    AlbumCard(album, labels, artworkLoader, slot) {
+                                        onOpenAlbum(AlbumIdentity(album.album, album.albumArtist))
                                     }
+                                }
+                                BrowseMode.Artists -> collectionRows(
+                                    artists, columns, compact,
+                                    key = ArtistGroup::collectionKey,
+                                ) { artist, slot ->
+                                    ArtistCard(artist, artworkLoader, slot) { onOpenArtist(artist.artist) }
                                 }
 
                                 BrowseMode.Songs,
@@ -451,6 +423,35 @@ public fun LibraryHomeContent(
     }
     LaunchedEffect(visibleTracks) {
         latestVisibleTrackIdsChanged(visibleTracks.map { it.id })
+    }
+}
+
+private fun AlbumGroup.collectionKey() = "album:$album\u0000$albumArtist"
+
+private fun ArtistGroup.collectionKey() = "artist:$artist"
+
+private fun <T : Any> LazyListScope.collectionRows(
+    groups: List<T>,
+    columns: Int,
+    compact: Boolean,
+    key: (T) -> String,
+    card: @Composable (T, Modifier) -> Unit,
+) {
+    items(
+        count = (groups.size + columns - 1) / columns,
+        key = { key(groups[it * columns]) },
+        contentType = { "collection-row" },
+    ) { row ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(albumGridGapDp(compact).dp),
+        ) {
+            repeat(columns) { column ->
+                val group = groups.getOrNull(row * columns + column)
+                if (group == null) Spacer(Modifier.weight(1f))
+                else card(group, Modifier.weight(1f))
+            }
+        }
     }
 }
 

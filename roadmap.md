@@ -179,7 +179,7 @@ The active [`replace-shared-back-with-miuix-nav`](openspec/changes/replace-share
 Extend the December UI remediation without reopening completed fixes or replacing release closure. [Design](docs/superpowers/specs/2026-12-23-listening-experience-design.md) · [Delivery plan](docs/superpowers/plans/2026-12-23-listening-experience.md).
 
 1. [Core listening interactions](openspec/changes/refine-core-listening-interactions/proposal.md): compact player, transport availability and search position implemented. Focused JVM checks passed; broader verification and native acceptance remain open.
-2. Library controls, collection browsing and visual hierarchy.
+2. [Library controls and collection hierarchy](openspec/changes/simplify-library-visual-hierarchy/proposal.md): compact menus and responsive grids implemented; native acceptance pending.
 3. Expanded playback, queue and lyrics.
 4. Grouped local search, discovery and first playback.
 5. macOS browsing workspace, inspector and keyboard selection.

@@ -1199,8 +1199,11 @@ class LibraryHomeContentJvmTest {
         onNode(hasScrollToIndexAction()).performScrollToIndex(501)
         waitUntil { "0999" in loaded }
         onNodeWithText("Release 0999").assertIsDisplayed()
+        onNode(hasScrollToIndexAction()).performScrollToIndex(102)
+        onNodeWithText("Release 0200").assertIsDisplayed()
         width = 480.dp
         waitForIdle()
+        onNodeWithText("Release 0200").assertIsDisplayed()
         onNode(hasScrollToIndexAction()).performScrollToIndex(335)
         onNodeWithText("Release 0999").assertIsDisplayed()
     }
@@ -1258,6 +1261,10 @@ class LibraryHomeContentJvmTest {
 
         onAllNodes(hasContentDescription("Artist Artist")).assertCountEquals(1)
         onAllNodes(hasContentDescription("Artist Soloist")).assertCountEquals(1)
+        val first = onNode(hasContentDescription("Artist Artist")).fetchSemanticsNode().boundsInRoot
+        val second = onNode(hasContentDescription("Artist Soloist")).fetchSemanticsNode().boundsInRoot
+        assertEquals(first.top, second.top)
+        assertTrue(first.right < second.left)
         onAllNodes(hasText("1 album · 3 tracks")).assertCountEquals(1)
         onAllNodes(hasText("1 album · 1 track")).assertCountEquals(1)
 

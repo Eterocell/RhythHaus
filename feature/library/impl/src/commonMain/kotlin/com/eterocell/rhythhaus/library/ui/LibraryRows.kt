@@ -2,7 +2,6 @@ package com.eterocell.rhythhaus.library.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -490,14 +489,60 @@ internal fun AlbumCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val albumContentDescription =
-        stringResource(Res.string.album_accessibility_format, album.album)
+    val count = trackCountString(album.tracks.size)
+    CollectionCard(
+        title = album.album,
+        subtitle = album.artist?.let {
+            stringResource(Res.string.artist_album_tracks_format, it, count)
+        } ?: count,
+        description = stringResource(Res.string.album_accessibility_format, album.album),
+        artworkDescription = labels.albumArtwork,
+        artworkTrack = album.tracks.firstOrNull(),
+        artworkLoader = artworkLoader,
+        modifier = modifier,
+        onClick = onClick,
+    )
+}
+
+@Composable
+internal fun ArtistCard(
+    artist: ArtistGroup,
+    artworkLoader: suspend (String) -> ByteArray?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    CollectionCard(
+        title = artist.artist,
+        subtitle = stringResource(
+            Res.string.album_track_count_format,
+            albumCountString(artist.albumCount),
+            trackCountString(artist.tracks.size)),
+        description = stringResource(Res.string.artist_accessibility_format, artist.artist),
+        artworkDescription = stringResource(Res.string.artist_artwork),
+        artworkTrack = artist.tracks.firstOrNull(),
+        artworkLoader = artworkLoader,
+        modifier = modifier,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun CollectionCard(
+    title: String,
+    subtitle: String,
+    description: String,
+    artworkDescription: String,
+    artworkTrack: Track?,
+    artworkLoader: suspend (String) -> ByteArray?,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
     Card(
         modifier =
             modifier
                 .clip(RoundedCornerShape(HausShapes.group))
                 .hausClickable(onClick = onClick)
-                .semantics { contentDescription = albumContentDescription },
+                .semantics { contentDescription = description },
         cornerRadius = HausShapes.group,
         colors = CardDefaults.defaultColors(color = HausColors.current.surface),
     ) {
@@ -505,8 +550,7 @@ internal fun AlbumCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val albumArtworkTrack =
-                remember(album.tracks) { album.tracks.firstOrNull() }
+
             Box(
                 modifier =
                     Modifier.fillMaxWidth()
@@ -522,16 +566,16 @@ internal fun AlbumCard(
                 contentAlignment = Alignment.Center,
             ) {
                 LazyTrackArtworkImage(
-                    trackId = albumArtworkTrack?.id,
-                    eagerArtworkBytes = albumArtworkTrack?.artworkBytes,
-                    contentDescription = labels.albumArtwork,
+                    trackId = artworkTrack?.id,
+                    eagerArtworkBytes = artworkTrack?.artworkBytes,
+                    contentDescription = artworkDescription,
                     role = ArtworkImageRole.Card,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                     artworkLoader = artworkLoader,
                 ) {
                     Text(
-                        text = album.album.take(2).uppercase(),
+                        text = title.take(2).uppercase().ifBlank { "♪" },
                         color = Color.White.copy(alpha = 0.72f),
                         fontSize = 36.sp,
                         fontWeight = FontWeight.Black,
@@ -539,107 +583,19 @@ internal fun AlbumCard(
                 }
             }
             Text(
-                text = album.album,
+                text = title,
                 color = HausColors.current.textPrimary,
                 style = HausTypography.title,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text =
-                    if (album.artist != null)
-                        stringResource(
-                            Res.string.artist_album_tracks_format,
-                            album.artist,
-                            trackCountString(album.tracks.size))
-                    else trackCountString(album.tracks.size),
+                text = subtitle,
                 color = HausColors.current.textSecondary,
                 style = HausTypography.label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-    }
-}
-
-@Composable
-internal fun ArtistRow(
-    artist: ArtistGroup,
-    labels: LibrarySharedLabels,
-    artworkLoader: suspend (String) -> ByteArray?,
-    onClick: () -> Unit,
-) {
-    val artistContentDescription =
-        stringResource(Res.string.artist_accessibility_format, artist.artist)
-    Row(
-        modifier =
-            Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(HausShapes.group))
-                .background(HausColors.current.surface.copy(alpha = 0.54f))
-                .border(
-                    1.dp,
-                    HausColors.current.divider,
-                    RoundedCornerShape(HausShapes.group),
-                )
-                .hausClickable(onClick = onClick)
-                .semantics { contentDescription = artistContentDescription }
-                .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        val artistArtworkTrack =
-            remember(artist.tracks) { artist.tracks.firstOrNull() }
-        Box(
-            modifier =
-                Modifier.size(54.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                HausColors.current.textPrimary,
-                                HausColors.current.primaryAction),
-                        ),
-                    ),
-            contentAlignment = Alignment.Center,
-        ) {
-            LazyTrackArtworkImage(
-                trackId = artistArtworkTrack?.id,
-                eagerArtworkBytes = artistArtworkTrack?.artworkBytes,
-                contentDescription = stringResource(Res.string.artist_artwork),
-                role = ArtworkImageRole.Card,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-                artworkLoader = artworkLoader,
-            ) {
-                Text(
-                    text = artist.artist.firstOrNull()?.uppercase() ?: "♪",
-                    color = Color.White,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 20.sp,
-                )
-            }
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = artist.artist,
-                    color = HausColors.current.textPrimary,
-                    style = HausTypography.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text =
-                        stringResource(
-                            Res.string.album_track_count_format,
-                            albumCountString(artist.albumCount),
-                            trackCountString(artist.tracks.size)),
-                    color = HausColors.current.textSecondary,
-                    style = HausTypography.secondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
     }
 }

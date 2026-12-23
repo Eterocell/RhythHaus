@@ -456,12 +456,9 @@ class LibraryBrowseControlsJvmTest {
             }
         }
         waitForIdle()
-        listOf(
-                "browse-controls-sort",
-                "browse-controls-direction",
-                "browse-controls-filters",
-                "browse-controls-source",
-            )
+        onNodeWithTag("browse-controls-direction").assertDoesNotExist()
+        onNodeWithTag("browse-controls-source").assertDoesNotExist()
+        listOf("browse-controls-sort", "browse-controls-filters")
             .forEach { tag ->
                 val control = onNodeWithTag(tag).fetchSemanticsNode()
                 val minimumHeight =
@@ -482,12 +479,11 @@ class LibraryBrowseControlsJvmTest {
             favoriteControl.boundsInRoot.height >= minimumHeight,
             "favorites-only target must be at least 48dp tall",
         )
-        onNodeWithTag("browse-controls-filters").performClick()
-        waitForIdle()
-        onNodeWithTag("browse-controls-source").performClick()
-        waitForIdle()
         onNode(hasText("Long-form listening archive", substring = false))
             .assertIsDisplayed()
+            .performClick()
+        onNodeWithTag("browse-controls-sort").performClick()
+        onNodeWithTag("browse-direction-descending").performClick()
     }
 
     @OptIn(ExperimentalTestApi::class)

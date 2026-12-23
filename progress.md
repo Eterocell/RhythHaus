@@ -3,6 +3,11 @@
 - Canonical product priorities and release-evidence gates: [`roadmap.md`](roadmap.md).
 - Durable requirements and task status: [`openspec/changes/`](openspec/changes/). The dated handoffs below are newest first.
 
+## Handoff — 2026-12-23 Library hierarchy
+
+- OMP executed listening plan 2A–B via OpenSpec. Compact menus group sort/order and filters/source. Both collection grids reuse square covers. Resizing from two to three columns lost Release 0200 before the anchor fix.
+- Strict validation and the plan's LibraryBrowseControlsJvmTest, LibraryHomeContentJvmTest, DrillDownViewJvmTest, LibraryBrowseQueryStateTest and HausSongRowJvmTest checks passed. Native visual acceptance stays open. Next: OMP playback presentation.
+
 ## Handoff — 2026-12-23 Core listening interactions
 
 - OMP executed plan 1A–C via OpenSpec and executing-plans. Regression failures: Queue at 399 dp; unavailable Previous/Next enabled; a new query retained (20,0). The allocated dock now uses Track.artist, transport reads controller traversal and search resets on effective edits only.

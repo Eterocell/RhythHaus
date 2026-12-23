@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -210,10 +211,8 @@ internal fun BrowseModePicker(
 /**
  * Renders the ephemeral Home sorting and filtering controls.
  *
- * Each control row scrolls horizontally so the complete choice set remains
- * reachable at compact widths without forcing the Home list to measure an
- * unbounded row. Choice buttons expose selected semantics, while filter buttons
- * expose checked semantics through [ToggleableState].
+ * Compact menus group sort with direction and filters with source. Active
+ * filters scroll independently of the menu anchors.
  */
 @Composable
 internal fun LibraryBrowseControls(
@@ -263,53 +262,9 @@ internal fun LibraryBrowseControls(
                 style = HausTypography.section,
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(HausSpacing.xs),
-        ) {
-            BrowseControlMenuButton(
-                label =
-                    if (sortIsActive)
-                        stringResource(
-                            Res.string.browse_controls_sort_value_format,
-                            sortLabel,
-                        )
-                    else sortLabel,
-                contentDescription =
-                    stringResource(
-                        Res.string.browse_controls_sort_value_format,
-                        sortLabel,
-                    ),
-                testTag = "browse-controls-sort",
-                expanded = sortExpanded,
-                onExpandedChange = { sortExpanded = it },
-                modifier = Modifier.weight(1f),
-            ) {
-                LibrarySort.entries.forEach { sort ->
-                    val itemLabel = stringResource(sort.labelResource())
-                    BrowseControlMenuItem(
-                        label = itemLabel,
-                        selected = sortIsActive && query.sort == sort,
-                        testTag = "browse-sort-${sort.name.lowercase()}",
-                        onClick = {
-                            sortExpanded = false
-                            onSortChange(sort)
-                        },
-                    )
-                }
-            }
-            BrowseControlMenuButton(
-                label = directionLabel,
-                contentDescription =
-                    stringResource(
-                        Res.string.browse_controls_direction_value_format,
-                        directionLabel,
-                    ),
-                testTag = "browse-controls-direction",
-                expanded = directionExpanded,
-                onExpandedChange = { directionExpanded = it },
-                modifier = Modifier.weight(1f),
-            ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth.value < WIDE_LIBRARY_BREAKPOINT_DP
+            val directions: @Composable ColumnScope.() -> Unit = {
                 LibrarySortDirection.entries.forEach { direction ->
                     val itemLabel = stringResource(direction.labelResource())
                     BrowseControlMenuItem(
@@ -319,45 +274,13 @@ internal fun LibraryBrowseControls(
                             "browse-direction-${direction.name.lowercase()}",
                         onClick = {
                             directionExpanded = false
+                            sortExpanded = false
                             onSortDirectionChange(direction)
                         },
                     )
                 }
             }
-            BrowseControlMenuButton(
-                label = stringResource(Res.string.browse_controls_filters),
-                contentDescription =
-                    stringResource(Res.string.browse_controls_filters),
-                testTag = "browse-controls-filters",
-                expanded = filtersExpanded,
-                onExpandedChange = { filtersExpanded = it },
-                modifier = Modifier.weight(1f),
-            ) {
-                BrowseControlToggleItem(
-                    label = stringResource(Res.string.browse_filter_favorite),
-                    checked = query.favoriteOnly,
-                    testTag = "browse-filter-favorite",
-                    onClick = { onFavoriteOnlyChange(!query.favoriteOnly) },
-                )
-                BrowseControlToggleItem(
-                    label = stringResource(Res.string.browse_filter_artwork),
-                    checked = query.artworkOnly,
-                    testTag = "browse-filter-artwork",
-                    onClick = { onArtworkOnlyChange(!query.artworkOnly) },
-                )
-            }
-            BrowseControlMenuButton(
-                label = stringResource(Res.string.browse_controls_source),
-                contentDescription =
-                    stringResource(
-                        Res.string.browse_controls_source_value_format,
-                        sourceLabel,
-                    ),
-                testTag = "browse-controls-source",
-                expanded = sourceExpanded,
-                onExpandedChange = { sourceExpanded = it },
-                modifier = Modifier.weight(1f),
-            ) {
+            val sources: @Composable ColumnScope.() -> Unit = {
                 val allSourcesLabel =
                     stringResource(Res.string.browse_filter_all_sources)
                 BrowseControlMenuItem(
@@ -366,6 +289,7 @@ internal fun LibraryBrowseControls(
                     testTag = "browse-source-all",
                     onClick = {
                         sourceExpanded = false
+                        filtersExpanded = false
                         onSourceIdChange(null)
                     },
                 )
@@ -382,10 +306,97 @@ internal fun LibraryBrowseControls(
                         testTag = "browse-source-${sourceOption.id}",
                         onClick = {
                             sourceExpanded = false
+                        filtersExpanded = false
                             onSourceIdChange(sourceOption.id)
                         },
                     )
                 }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(HausSpacing.xs),
+            ) {
+                BrowseControlMenuButton(
+                    label =
+                        if (sortIsActive)
+                            stringResource(
+                                Res.string.browse_controls_sort_value_format,
+                                sortLabel,
+                            )
+                        else sortLabel,
+                    contentDescription =
+                        stringResource(
+                            Res.string.browse_controls_sort_value_format,
+                            sortLabel,
+                        ),
+                    testTag = "browse-controls-sort",
+                    expanded = sortExpanded,
+                    onExpandedChange = { sortExpanded = it },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    LibrarySort.entries.forEach { sort ->
+                        val itemLabel = stringResource(sort.labelResource())
+                        BrowseControlMenuItem(
+                            label = itemLabel,
+                            selected = sortIsActive && query.sort == sort,
+                            testTag = "browse-sort-${sort.name.lowercase()}",
+                            onClick = {
+                                sortExpanded = false
+                                onSortChange(sort)
+                            },
+                        )
+                    }
+                    if (compact) directions()
+                }
+                if (!compact) BrowseControlMenuButton(
+                    label = directionLabel,
+                    contentDescription =
+                        stringResource(
+                            Res.string.browse_controls_direction_value_format,
+                            directionLabel,
+                        ),
+                    testTag = "browse-controls-direction",
+                    expanded = directionExpanded,
+                    onExpandedChange = { directionExpanded = it },
+                    modifier = Modifier.weight(1f),
+                    content = directions,
+                )
+                BrowseControlMenuButton(
+                    label = stringResource(Res.string.browse_controls_filters),
+                    contentDescription =
+                        stringResource(Res.string.browse_controls_filters),
+                    testTag = "browse-controls-filters",
+                    expanded = filtersExpanded,
+                    onExpandedChange = { filtersExpanded = it },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    BrowseControlToggleItem(
+                        label = stringResource(Res.string.browse_filter_favorite),
+                        checked = query.favoriteOnly,
+                        testTag = "browse-filter-favorite",
+                        onClick = { onFavoriteOnlyChange(!query.favoriteOnly) },
+                    )
+                    BrowseControlToggleItem(
+                        label = stringResource(Res.string.browse_filter_artwork),
+                        checked = query.artworkOnly,
+                        testTag = "browse-filter-artwork",
+                        onClick = { onArtworkOnlyChange(!query.artworkOnly) },
+                    )
+                    if (compact) sources()
+                }
+                if (!compact) BrowseControlMenuButton(
+                    label = stringResource(Res.string.browse_controls_source),
+                    contentDescription =
+                        stringResource(
+                            Res.string.browse_controls_source_value_format,
+                            sourceLabel,
+                        ),
+                    testTag = "browse-controls-source",
+                    expanded = sourceExpanded,
+                    onExpandedChange = { sourceExpanded = it },
+                    modifier = Modifier.weight(1f),
+                    content = sources,
+                )
             }
         }
         if (activeFilterCount > 0) {
