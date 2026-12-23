@@ -586,7 +586,7 @@ private fun ActiveBrowseFilter(
     }
 }
 
-private fun LibrarySort.labelResource() =
+internal fun LibrarySort.labelResource() =
     when (this) {
         LibrarySort.Title -> Res.string.browse_sort_title
         LibrarySort.Artist -> Res.string.browse_sort_artist
@@ -597,7 +597,7 @@ private fun LibrarySort.labelResource() =
         LibrarySort.Favorite -> Res.string.browse_sort_favorite
     }
 
-private fun LibrarySortDirection.labelResource() =
+internal fun LibrarySortDirection.labelResource() =
     when (this) {
         LibrarySortDirection.Ascending -> Res.string.browse_sort_ascending
         LibrarySortDirection.Descending -> Res.string.browse_sort_descending

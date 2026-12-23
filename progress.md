@@ -3,6 +3,10 @@
 - Canonical product priorities and release-evidence gates: [`roadmap.md`](roadmap.md).
 - Durable requirements and task status: [`openspec/changes/`](openspec/changes/). The dated handoffs below are newest first.
 
+## Handoff — 2026-12-23 Desktop workspace
+
+- OMP / OpenSpec `enhance-desktop-music-workspace`: Responsive inspector and pointer-only table implemented. Strict validation, LibraryHomeContentJvmTest, LibraryBrowseControlsJvmTest, LibraryAppShellJvmTest, AppNavigationChromeJvmTest and desktop compilation passed. Native pointer, Finder and VoiceOver checks remain open. Next: management and accessible transitions.
+
 ## Handoff — 2026-12-23 Local discovery
 
 - OMP implemented `enhance-local-music-discovery`: grouped identities, accessible recents, import entry, two first-run pages with full review, and scan outcomes. Focused JVM search, route, onboarding, shell review, library and resource tests plus strict validation passed. Fixed stale scroll requests on fixed review actions. Native picker cancellation, denial, disconnected source and real first playback remain unverified. Next: desktop workspace.

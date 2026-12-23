@@ -1001,6 +1001,10 @@ fun LibraryHomeScreen(
                             TrackSelectionAction.Toggle(
                                 TrackSelectionPageKey.HomeSongs, id))
                     },
+                    onSelectRange = { ids ->
+                        dispatchTrackSelection(
+                            TrackSelectionAction.SelectAll(TrackSelectionPageKey.HomeSongs, ids))
+                    },
                     onStartSelection = { id ->
                         dispatchTrackSelection(
                             TrackSelectionAction.Start(
@@ -1180,7 +1184,46 @@ fun LibraryHomeScreen(
                             else 0.dp,
                     )
                 }
-            val windowWidthDp = safeBounds.widthDp
+            var inspectQueue by remember { mutableStateOf(false) }
+            val inspectorOpen = inspectQueue && selectedTrack != null && !appState.showNowPlaying &&
+                currentRoute !is LibraryRoute.Onboarding
+            val canInspect = supportsHausDesktopPointer && safeBounds.widthDp >= 1000f
+            val beside = inspectorOpen && canInspect
+            val inspectorWidth = if (beside) 336.dp else 0.dp
+            val windowWidthDp = safeBounds.widthDp - inspectorWidth.value
+            val queueFocus = remember { FocusRequester() }
+            var restoreQueueFocus by remember { mutableStateOf(false) }
+            fun closeInspector() {
+                inspectQueue = false
+                restoreQueueFocus = true
+            }
+            LaunchedEffect(restoreQueueFocus, appShellInteractive) {
+                if (restoreQueueFocus && appShellInteractive) {
+                    withFrameNanos {}
+                    if (bottomBarContent == LibraryBottomBarContent.NowPlaying) {
+                        if (windowWidthDp >= 400f) queueFocus.requestFocus()
+                        else nowPlayingDockFocusRequester.requestFocus()
+                    }
+                    restoreQueueFocus = false
+                }
+            }
+            LaunchedEffect(inspectorOpen) {
+                if (!inspectorOpen) inspectQueue = false
+            }
+            val modalQueue = inspectorOpen && !beside
+            DisposableEffect(modalQueue, appState.activeDestinationId) {
+                val destination = appState.activeDestinationId
+                val dispose = if (modalQueue) {
+                    val target = LibraryBackTarget.FeatureModal(LibraryBackTargetId(destination, "queue-inspector"))
+                    appState.registerBackSurface(LibraryBackSurfacePort(destination, target) { requested ->
+                        if (requested == target) {
+                            closeInspector()
+                            LibraryBackFeatureRequestResult.Started
+                        } else LibraryBackFeatureRequestResult.Rejected
+                    })
+                } else ({})
+                onDispose { dispose() }
+            }
             val windowHeightDp = safeBounds.heightDp
             val desktopDensity =
                 appNavigationLayoutFor(windowWidthDp) !=
@@ -1264,12 +1307,13 @@ fun LibraryHomeScreen(
                                     desktopDropSurfaceHeight.toDp()
                                 }
                             else 0.dp)) {
+                    Box(Modifier.fillMaxSize().padding(end = inspectorWidth)) {
                     ForegroundInteractionBoundary(
-                        interactive = appShellInteractive,
+                        interactive = appShellInteractive && !modalQueue,
                         restoreFocusWhenInteractive = !playerWasOpened,
                     ) {
                         AppShellLayout(
-                            safeBounds = safeBounds,
+                            safeBounds = safeBounds.copy(widthDp = windowWidthDp),
                             routeHeader = routeHeader,
                             navigationVisible =
                                 desktopModalFree &&
@@ -1442,8 +1486,12 @@ fun LibraryHomeScreen(
                                                 playbackState.repeatMode,
                                                 playbackState.shuffleMode,
                                             ) { playbackController.canSkipToNext(playbackState) },
+                                    queueFocusRequester = queueFocus,
                                     onOpenQueue = {
-                                        selectedTrack?.let {
+                                        if (inspectorOpen) closeInspector()
+                                        else if (canInspect) {
+                                            inspectQueue = true
+                                        } else selectedTrack?.let {
                                             expandNowPlaying(
                                                 it, NowPlayingPanel.Queue)
                                         }
@@ -1463,6 +1511,21 @@ fun LibraryHomeScreen(
                                 )
                             },
                         )
+                    }
+                    }
+                    if (inspectorOpen) {
+                        Box(Modifier.align(Alignment.CenterEnd)
+                            .then(if (beside) Modifier.width(inspectorWidth).fillMaxHeight() else Modifier.fillMaxSize())
+                            .background(HausColors.current.background)
+                            .padding(top = safeBounds.topInset, end = safeBounds.rightInset,
+                                bottom = maxOf(safeBounds.bottomInset, safeBounds.imeBottomInset))
+                            .testTag("DesktopQueueInspector")) {
+                            CompositionLocalProvider(LocalHausDesktopDensity provides beside) {
+                                ShellQueue(playbackState, playbackController, appState,
+                                    playlistRepository, onPlaylistMutation, activePlaylistDestination,
+                                    activePlaylistAppearanceSource, artworkBytesLoader, ::closeInspector)
+                            }
+                        }
                     }
                 }
             if (desktopDropSurfaceVisible) {

@@ -11,6 +11,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import com.eterocell.rhythhaus.ui.supportsHausDesktopPointer
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -102,6 +107,7 @@ import top.yukonga.miuix.kmp.basic.Text
  * @param onBrowseFavoriteOnlyChange requests favorite-only filter state.
  * @param onBrowseArtworkOnlyChange requests artwork-only filter state.
  * @param onBrowseSourceIdChange requests the source filter or all sources.
+ * @param onSelectRange replaces selection with the requested visible track IDs.
  * @param onEditTrackMetadata requests editing app-local metadata for a track.
  */
 @Composable
@@ -146,6 +152,7 @@ public fun LibraryHomeContent(
     onBrowseArtworkOnlyChange: (Boolean) -> Unit,
     onBrowseSourceIdChange: (String?) -> Unit,
     onEditTrackMetadata: ((String) -> Unit)? = null,
+    onSelectRange: (List<String>) -> Unit,
 ) {
     // Keep projection at the presentation boundary so grouping, ordering, and
     // playback consume the same visible queue.
@@ -209,6 +216,10 @@ public fun LibraryHomeContent(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val compact = maxWidth.value < WIDE_LIBRARY_BREAKPOINT_DP
         val columns = albumGridColumnsForWidth(maxWidth.value, compact)
+                    val table = supportsHausDesktopPointer && !compact &&
+                        maxWidth >= 720.dp * LocalDensity.current.fontScale
+                    var anchorId by remember(browseMode, visibleTracks) { mutableStateOf<String?>(null) }
+                    var focusId by remember(table, visibleTracks) { mutableStateOf<String?>(null) }
         if (albums.isNotEmpty() || artists.isNotEmpty()) {
             // A row's first collection can move inside another row after resize,
             // so LazyColumn's normal first-key restoration is not sufficient.
@@ -359,9 +370,48 @@ public fun LibraryHomeContent(
                                 BrowseMode.RecentlyPlayed,
                                 BrowseMode.RecentlyAdded,
                                 -> {
-                                    items(visibleTracks, key = { it.id }) {
-                                        track ->
-                                        TrackRow(
+                                    if (table && visibleTracks.isNotEmpty()) {
+                                        item(key = "table-header") {
+                                            TableHeader(browseQuery, browseMode, onBrowseSortChange,
+                                                onBrowseSortDirectionChange)
+                                        }
+                                    }
+                                    itemsIndexed(visibleTracks, key = { _, track -> track.id }) { index, track ->
+                                        if (table) {
+                                            fun select(start: Int, end: Int) {
+                                                val ids = visibleTracks.subList(minOf(start, end), maxOf(start, end) + 1)
+                                                    .map { it.id }
+                                                onSelectRange(ids)
+                                            }
+                                            fun extend(target: Int) {
+                                                val anchor = anchorId ?: track.id.also { anchorId = it }
+                                                select(visibleTracks.indexOfFirst { it.id == anchor }
+                                                    .takeIf { it >= 0 } ?: index, target)
+                                            }
+                                            TableTrackRow(
+                                                track, labels, track.id == currentTrackId,
+                                                track.id in selectedTrackIds, selectionModeActive,
+                                                track.id in favoriteTrackIds,
+                                                requestFocus = focusId == track.id,
+                                                onFocused = { focusId = null },
+                                                onMove = { delta, shift ->
+                                                    val target = (index + delta).coerceIn(visibleTracks.indices)
+                                                    if (shift) extend(target) else anchorId = visibleTracks[target].id
+                                                    focusId = visibleTracks[target].id
+                                                    val info = homeListState.layoutInfo
+                                                    val position = info.totalItemsCount - visibleTracks.size + target
+                                                    if (info.visibleItemsInfo.none { it.index == position }) {
+                                                        homeListState.requestScrollToItem(position)
+                                                    }
+                                                },
+                                                onSelectAll = { select(0, visibleTracks.lastIndex) },
+                                                onExtend = { extend(index) },
+                                                onToggle = { anchorId = track.id; onToggleSelection(track.id) },
+                                                onPlay = { anchorId = track.id; onPlayTrack(visibleTracks, track) },
+                                                onFavorite = { onSetTrackFavorite(track.id, it) },
+                                                onEdit = onEditTrackMetadata?.let { edit -> { edit(track.id) } },
+                                            )
+                                        } else TrackRow(
                                             track = track,
                                             isNowPlaying =
                                                 track.id == currentTrackId,

@@ -11,6 +11,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.rightClick
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performSemanticsAction
+import com.eterocell.rhythhaus.ui.LocalHausDesktopPointer
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -139,6 +147,110 @@ class LibraryHomeContentJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun tableRequiresPointerAndUsesVisibleOrderForKeyboardSelection() = runComposeUiTest {
+        var pointer by mutableStateOf(false)
+        var width by mutableStateOf(950.dp)
+        val selections = mutableListOf<String>()
+        val plays = mutableListOf<String>()
+        var sort: LibrarySort? = null
+        setContent {
+            CompositionLocalProvider(LocalHausDesktopPointer provides pointer) {
+                Box(Modifier.size(width, 900.dp)) {
+                    LibraryHomeContent(
+                        onSelectRange = { selections.addAll(it) },
+                        tracks = tracks(),
+                        browseMode = BrowseMode.Songs,
+                        playHistory = emptyMap(),
+                        createdAtByTrackId = emptyMap(),
+                        folderPickerLauncher = StubPicker,
+                        sourcePickerActionVisible = false,
+                        importMessage = null,
+                        scanProgress = null,
+                        mutationsEnabled = true,
+                        currentTrackId = "t-2",
+                        selectionModeActive = false,
+                        selectedTrackIds = emptySet(),
+                        labels = labels(),
+                        homeBackdrop = null,
+                        artworkLoader = { null },
+                        onBrowseModeChange = {},
+                        onClearLibrary = {},
+                        onCancelScan = {},
+                        onOpenAlbum = {},
+                        onOpenArtist = {},
+                        onPlayTrack = { ordered, selected ->
+                            plays += selected.id
+                        },
+                        onToggleSelection = { selections += it },
+                        onStartSelection = { selections += it },
+                        onVisibleTrackIdsChanged = {},
+                        onScrollPositionChanged = { _, _ -> },
+                        bottomContentPadding = 0.dp,
+                        favoriteTrackIds = emptySet(),
+                        artworkTrackIds = emptySet(),
+                        onSetTrackFavorite = { _, _ -> },
+                        browseQuery = LibraryBrowseQuery(),
+                        sourceOptions = emptyList(),
+                        sourceIdByTrackId =
+                            mapOf(
+                                "t-1" to "source-a",
+                                "t-2" to "source-a",
+                                "t-3" to "source-b",
+                                "t-4" to "source-a",
+                            ),
+                        modifiedAtByTrackId =
+                            mapOf(
+                                "t-1" to 20L,
+                                "t-2" to 10L,
+                                "t-3" to 30L,
+                                "t-4" to null,
+                            ),
+                        onBrowseSortChange = { sort = it },
+                        onBrowseSortDirectionChange = {},
+                        onBrowseFavoriteOnlyChange = {},
+                        onBrowseArtworkOnlyChange = {},
+                        onBrowseSourceIdChange = {},
+                    )
+                }
+            }
+        }
+        val header = onNodeWithTag("table-Artist")
+        header.assertDoesNotExist()
+        runOnIdle { pointer = true }
+        header.performClick()
+        runOnIdle { assertEquals(LibrarySort.Artist, sort) }
+        val first = onNodeWithTag("table-row-t-2")
+        first.performSemanticsAction(SemanticsActions.RequestFocus)
+        first.performKeyInput {
+            keyDown(Key.ShiftLeft)
+            pressKey(Key.DirectionDown)
+            keyUp(Key.ShiftLeft)
+        }
+        waitForIdle()
+        assertEquals(listOf("t-2", "t-3"), selections)
+        val second = onNodeWithTag("table-row-t-3")
+        second.assertIsFocused().performKeyInput {
+            keyDown(Key.MetaLeft)
+            pressKey(Key.Enter)
+            keyUp(Key.MetaLeft)
+            pressKey(Key.Enter)
+            keyDown(Key.MetaLeft)
+            pressKey(Key.A)
+            keyUp(Key.MetaLeft)
+        }
+        waitForIdle()
+        assertEquals(listOf("t-3"), plays)
+        assertEquals(listOf("t-3", "t-2", "t-3", "t-1", "t-4"), selections.drop(2))
+        first.performMouseInput { rightClick() }
+        onNodeWithTag("track-row-select").assertIsDisplayed()
+        onNodeWithTag("track-row-select").performClick()
+        runOnIdle { width = 500.dp }
+        header.assertDoesNotExist()
+        onNode(hasContentDescription("One")).assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun songsApplyQueryProjectionsAndReportPrimitiveCallbacks() =
         runComposeUiTest {
             val visibleReports = mutableListOf<List<String>>()
@@ -155,6 +267,7 @@ class LibraryHomeContentJvmTest {
             setContent {
                 Box(Modifier.size(420.dp, 900.dp)) {
                     LibraryHomeContent(
+                        onSelectRange = {},
                         tracks = tracks(),
                         browseMode = BrowseMode.Songs,
                         playHistory = emptyMap(),
@@ -255,6 +368,7 @@ class LibraryHomeContentJvmTest {
         setContent {
             Box(Modifier.size(420.dp, 900.dp)) {
                 LibraryHomeContent(
+                    onSelectRange = {},
                     tracks = tracks(),
                     browseMode = BrowseMode.Songs,
                     playHistory = emptyMap(),
@@ -312,6 +426,7 @@ class LibraryHomeContentJvmTest {
             setContent {
                 Box(Modifier.size(420.dp, 900.dp)) {
                     LibraryHomeContent(
+                        onSelectRange = {},
                         tracks = tracks(),
                         browseMode = BrowseMode.Songs,
                         playHistory = emptyMap(),
@@ -380,6 +495,7 @@ class LibraryHomeContentJvmTest {
                 ) {
                     Box(Modifier.size(672.dp, 900.dp)) {
                         LibraryHomeContent(
+                            onSelectRange = {},
                             tracks = tracks().take(1),
                             browseMode = BrowseMode.Songs,
                             playHistory = emptyMap(),
@@ -458,6 +574,7 @@ class LibraryHomeContentJvmTest {
                 // rows.
                 Box(Modifier.size(420.dp, 160.dp)) {
                     LibraryHomeContent(
+                        onSelectRange = {},
                         tracks = tracks(),
                         browseMode = browseMode,
                         playHistory = emptyMap(),
@@ -537,6 +654,7 @@ class LibraryHomeContentJvmTest {
             setContent {
                 Box(Modifier.size(420.dp, 900.dp)) {
                     LibraryHomeContent(
+                        onSelectRange = {},
                         tracks = tracks().take(1),
                         browseMode = BrowseMode.Songs,
                         playHistory = emptyMap(),
@@ -615,6 +733,7 @@ class LibraryHomeContentJvmTest {
         setContent {
             Box(Modifier.size(420.dp, 900.dp)) {
                 LibraryHomeContent(
+                    onSelectRange = {},
                     tracks = tracks().take(1),
                     browseMode = BrowseMode.Songs,
                     playHistory = emptyMap(),
@@ -719,6 +838,7 @@ class LibraryHomeContentJvmTest {
         setContent {
             Box(Modifier.size(420.dp, 900.dp)) {
                 LibraryHomeContent(
+                    onSelectRange = {},
                     tracks = tracks().take(1),
                     browseMode = BrowseMode.Songs,
                     playHistory = emptyMap(),
@@ -781,6 +901,7 @@ class LibraryHomeContentJvmTest {
             setContent {
                 Box(Modifier.size(420.dp, 900.dp)) {
                     LibraryHomeContent(
+                        onSelectRange = {},
                         tracks = tracks(),
                         browseMode = BrowseMode.Favorites,
                         playHistory = emptyMap(),
@@ -851,6 +972,7 @@ class LibraryHomeContentJvmTest {
         setContent {
             Box(Modifier.size(420.dp, 900.dp)) {
                 LibraryHomeContent(
+                    onSelectRange = {},
                     tracks = tracks(),
                     browseMode = BrowseMode.RecentlyPlayed,
                     playHistory = history,
@@ -910,6 +1032,7 @@ class LibraryHomeContentJvmTest {
             setContent {
                 Box(Modifier.size(420.dp, 900.dp)) {
                     LibraryHomeContent(
+                        onSelectRange = {},
                         tracks = tracks(),
                         browseMode = BrowseMode.RecentlyPlayed,
                         playHistory = emptyMap(),
@@ -965,6 +1088,7 @@ class LibraryHomeContentJvmTest {
             setContent {
                 Box(Modifier.size(1000.dp, 700.dp)) {
                     LibraryHomeContent(
+                        onSelectRange = {},
                         tracks = tracks(),
                         browseMode = BrowseMode.Favorites,
                         playHistory = emptyMap(),
@@ -1020,6 +1144,7 @@ class LibraryHomeContentJvmTest {
         setContent {
             Box(Modifier.size(420.dp, 300.dp)) {
                 LibraryHomeContent(
+                    onSelectRange = {},
                     tracks = twelveTracks(),
                     browseMode = BrowseMode.Songs,
                     playHistory = emptyMap(),
@@ -1077,6 +1202,7 @@ class LibraryHomeContentJvmTest {
         setContent {
             Box(Modifier.size(360.dp, 640.dp)) {
                 LibraryHomeContent(
+                    onSelectRange = {},
                     tracks = tracks(),
                     browseMode = browseMode,
                     playHistory = emptyMap(),
@@ -1162,6 +1288,7 @@ class LibraryHomeContentJvmTest {
         setContent {
             Box(Modifier.size(width, 640.dp)) {
                 LibraryHomeContent(
+                    onSelectRange = {},
                     tracks = library,
                     browseMode = BrowseMode.Albums,
                     playHistory = emptyMap(),
@@ -1230,6 +1357,7 @@ class LibraryHomeContentJvmTest {
         setContent {
             Box(Modifier.size(420.dp, 700.dp)) {
                 LibraryHomeContent(
+                    onSelectRange = {},
                     tracks = tracks(),
                     browseMode = browseMode,
                     playHistory = emptyMap(),
@@ -1294,6 +1422,7 @@ class LibraryHomeContentJvmTest {
         setContent {
             Box(Modifier.size(360.dp, 640.dp)) {
                 LibraryHomeContent(
+                    onSelectRange = {},
                     tracks = tracks(),
                     browseMode = browseMode,
                     playHistory = emptyMap(),
@@ -1387,6 +1516,7 @@ class LibraryHomeContentJvmTest {
             setContent {
                 Box(Modifier.size(420.dp, 900.dp)) {
                     LibraryHomeContent(
+                        onSelectRange = {},
                         tracks = emptyList(),
                         browseMode = BrowseMode.Songs,
                         playHistory = emptyMap(),
@@ -1445,6 +1575,7 @@ class LibraryHomeContentJvmTest {
         setContent {
             Box(Modifier.size(420.dp, 900.dp)) {
                 LibraryHomeContent(
+                    onSelectRange = {},
                     tracks = listOf(managerTrack()),
                     browseMode = BrowseMode.Songs,
                     playHistory = emptyMap(),
@@ -1500,6 +1631,7 @@ class LibraryHomeContentJvmTest {
             setContent {
                 Box(Modifier.size(420.dp, 900.dp)) {
                     LibraryHomeContent(
+                        onSelectRange = {},
                         tracks = emptyList(),
                         browseMode = BrowseMode.Songs,
                         playHistory = emptyMap(),
@@ -1557,6 +1689,7 @@ class LibraryHomeContentJvmTest {
             setContent {
                 Box(Modifier.size(420.dp, 300.dp)) {
                     LibraryHomeContent(
+                        onSelectRange = {},
                         tracks = twelveTracks(),
                         browseMode = BrowseMode.Songs,
                         playHistory = emptyMap(),
@@ -1676,6 +1809,7 @@ class LibraryHomeContentJvmTest {
                             .padding(horizontal = pageMargin),
                     ) {
                         LibraryHomeContent(
+                            onSelectRange = {},
                             tracks = adaptiveTracks,
                             browseMode = browseMode,
                             playHistory = history,
@@ -1869,6 +2003,7 @@ class LibraryHomeContentJvmTest {
                             .padding(horizontal = 16.dp),
                     ) {
                         LibraryHomeContent(
+                            onSelectRange = {},
                             tracks = listOf(selectedTrack),
                             browseMode = BrowseMode.Songs,
                             playHistory = emptyMap(),
@@ -1998,6 +2133,7 @@ class LibraryHomeContentJvmTest {
                 setContent {
                     Box(Modifier.size(390.dp, 760.dp)) {
                         LibraryHomeContent(
+                            onSelectRange = {},
                             tracks = tracks(),
                             browseMode = browseMode,
                             playHistory = emptyMap(),

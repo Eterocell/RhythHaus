@@ -644,8 +644,9 @@ class LibraryAppShellJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun desktopSearchShortcutKeepsSpaceInTheEditor() = runComposeUiTest {
+        var width by mutableStateOf(1000.dp)
         mount(
-            width = { 1000.dp },
+            width = { width },
             source = source(),
             scanSession =
                 ScanSession(
@@ -667,7 +668,10 @@ class LibraryAppShellJvmTest {
             keyUp(Key.MetaLeft)
         }
         val editor = onNode(hasSetTextAction())
-        editor.assertIsFocused().performTextInput("two words")
+        editor.assertIsFocused().performTextInput("two")
+        runOnIdle { width = 719.dp }
+        editor.assertIsFocused().performTextInput(" words")
+        runOnIdle { width = 1000.dp }
         editor.performKeyInput {
             keyDown(Key.MetaLeft)
             keyDown(Key.Comma)
@@ -3477,8 +3481,10 @@ class LibraryAppShellJvmTest {
                     )
                 }
 
+                var paneWidth by mutableStateOf(1200.dp)
                 mount(
-                    width = 1_200.dp,
+                    width = { paneWidth },
+                    desktopPointer = true,
                     height = 800.dp,
                     source = source(),
                     scanSession =
@@ -3496,6 +3502,14 @@ class LibraryAppShellJvmTest {
 
                 onNodeWithContentDescription("Queue").performClick()
                 waitForIdle()
+                for (width in listOf(1000, 999, 720, 719, 1200)) {
+                    paneWidth = width.dp
+                    waitForIdle()
+                    onNodeWithTag("NowPlayingQueueList").assertIsDisplayed()
+                    onNodeWithTag("DesktopQueueInspector").assertIsDisplayed()
+                    if (width >= 1000) onNodeWithTag("NowPlayingBarNext").assertIsDisplayed()
+                    assertEquals("current", controller.state.value.currentOccurrenceId)
+                }
                 onNodeWithContentDescription("Move Upcoming up in queue")
                     .assertHeightIsEqualTo(44.dp)
                 val disabledMoveDown =
@@ -3526,6 +3540,9 @@ class LibraryAppShellJvmTest {
                     controller.state.value.currentTrack?.id,
                     "Disabled queue action must not activate its parent row",
                 )
+                onNodeWithContentDescription("Queue").performClick()
+                onNodeWithTag("DesktopQueueInspector").assertDoesNotExist()
+                onNodeWithTag("NowPlayingBarQueue", useUnmergedTree = true).assertIsFocused()
                 controller.release()
             }
         }

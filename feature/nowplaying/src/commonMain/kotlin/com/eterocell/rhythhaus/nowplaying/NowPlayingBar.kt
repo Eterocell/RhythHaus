@@ -98,6 +98,7 @@ public fun NowPlayingBar(
     isExpanded: Boolean,
     interactive: Boolean = true,
     screenHeightPx: Float = 0f,
+    queueFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ): Unit {
     val barShape: Shape = RoundedCornerShape(20.dp)
@@ -174,7 +175,8 @@ public fun NowPlayingBar(
                             testTag = NowPlayingBarQueueTestTag,
                             interactive = interactive,
                             onClick = onOpenQueue,
-                            modifier = Modifier.onFocusChanged { queueFocused.value = it.isFocused },
+                            modifier = (queueFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
+                            .onFocusChanged { queueFocused.value = it.isFocused },
                         )
                     }
                     Box(

@@ -537,6 +537,7 @@ class LibraryBrowseControlsJvmTest {
                 setContent {
                     Box(Modifier.size(420.dp, 900.dp)) {
                         LibraryHomeContent(
+                            onSelectRange = {},
                             tracks = listOf(testTrack()),
                             browseMode = browseMode,
                             playHistory = emptyMap(),
@@ -608,6 +609,7 @@ class LibraryBrowseControlsJvmTest {
             setContent {
                 Box(Modifier.size(420.dp, 900.dp)) {
                     LibraryHomeContent(
+                        onSelectRange = {},
                         tracks = listOf(testTrack()),
                         browseMode = BrowseMode.Songs,
                         playHistory = emptyMap(),

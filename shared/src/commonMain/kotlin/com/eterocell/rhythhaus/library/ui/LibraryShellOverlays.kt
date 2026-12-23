@@ -88,6 +88,7 @@ internal fun LibraryShellBottomBar(
     screenHeightPx: Float = 0f,
     minimumHeight: Dp,
     focusRequester: FocusRequester,
+    queueFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     when (content) {
@@ -132,6 +133,7 @@ internal fun LibraryShellBottomBar(
                 onSkipNext = onSkipNext,
                 canSkipNext = canSkipNext,
                 onOpenQueue = onOpenQueue,
+                queueFocusRequester = queueFocusRequester,
                 onExpand = onExpand,
                 expandProgress = expandProgress,
                 isExpanded = isExpanded,
@@ -142,6 +144,81 @@ internal fun LibraryShellBottomBar(
 
         LibraryBottomBarContent.Hidden -> Unit
     }
+}
+
+@Composable
+internal fun ShellQueue(
+    playbackState: PlaybackState,
+    playbackController: PlaybackController,
+    appState: LibraryAppState,
+    playlistRepository: PlaylistRepository,
+    onPlaylistMutation:
+        (PlaylistRepository.() -> Unit, (PlaylistStateAction) -> Unit) -> Unit,
+    playlistDestination: PlaylistFeatureDestination,
+    playlistAppearanceSource: PlaylistFeatureAppearanceSource,
+    artworkLoader: suspend (String) -> ByteArray?,
+    onClose: () -> Unit,
+) {
+    val queueDismissalPublisher =
+        remember(appState, appState.activeDestinationId) {
+            featureDismissalPublisher(
+                appState.activeDestinationId,
+                appState::registerBackSurface,
+            )
+        }
+    com.eterocell.rhythhaus.nowplaying
+        .PlaybackQueueContent(
+            playbackState = playbackState,
+            destination = playlistDestination,
+            appearanceSource =
+                playlistAppearanceSource,
+            dismissalPublisher =
+                queueDismissalPublisher,
+            windowOverlayPublisher =
+                LocalHausWindowOverlayPublisher
+                    .current,
+            onClose = onClose,
+            onSaveQueueAsPlaylist = {
+                name,
+                trackIds,
+                onOutcome ->
+                onPlaylistMutation(
+                    {
+                        playlistRepository
+                            .createWithEntries(
+                                name,
+                                trackIds,
+                            )
+                    },
+                    { action ->
+                        onOutcome(
+                            if (action
+                                is
+                                PlaylistStateAction.SnapshotConfirmed) {
+                                com.eterocell
+                                    .rhythhaus
+                                    .nowplaying
+                                    .QueueSaveOutcome
+                                    .Confirmed
+                            } else {
+                                com.eterocell
+                                    .rhythhaus
+                                    .nowplaying
+                                    .QueueSaveOutcome
+                                    .Failed
+                            },
+                        )
+                    },
+                )
+            },
+            onReorderUpcoming =
+                playbackController::reorderUpcoming,
+            onRemoveUpcoming =
+                playbackController::removeUpcoming,
+            onClearUpcoming =
+                playbackController::clearUpcoming,
+            artworkLoader = artworkLoader,
+        )
 }
 
 @Composable
@@ -173,13 +250,6 @@ internal fun NowPlayingExpandOverlay(
 ) {
     val gestureScope = rememberCoroutineScope()
     val panelPresentation = rememberNowPlayingPanelPresentation(appState)
-    val queueDismissalPublisher =
-        remember(appState, appState.activeDestinationId) {
-            featureDismissalPublisher(
-                appState.activeDestinationId,
-                appState::registerBackSurface,
-            )
-        }
     if (expandProgress.value > 0.001f && track != null) {
         val fraction = expandProgress.value
         val playerFocusRequester = remember { FocusRequester() }
@@ -249,63 +319,11 @@ internal fun NowPlayingExpandOverlay(
                             controlsDismissGestureModifier =
                                 controlsDismissGestureModifier,
                             queueContent = {
-                                com.eterocell.rhythhaus.nowplaying
-                                    .PlaybackQueueContent(
-                                        playbackState = playbackState,
-                                        destination = playlistDestination,
-                                        appearanceSource =
-                                            playlistAppearanceSource,
-                                        dismissalPublisher =
-                                            queueDismissalPublisher,
-                                        windowOverlayPublisher =
-                                            LocalHausWindowOverlayPublisher
-                                                .current,
-                                        onClose = {
-                                            panelPresentation.onPanelChange(
-                                                NowPlayingPanel.Controls,
-                                            )
-                                        },
-                                        onSaveQueueAsPlaylist = {
-                                            name,
-                                            trackIds,
-                                            onOutcome ->
-                                            onPlaylistMutation(
-                                                {
-                                                    playlistRepository
-                                                        .createWithEntries(
-                                                            name,
-                                                            trackIds,
-                                                        )
-                                                },
-                                                { action ->
-                                                    onOutcome(
-                                                        if (action
-                                                            is
-                                                            PlaylistStateAction.SnapshotConfirmed) {
-                                                            com.eterocell
-                                                                .rhythhaus
-                                                                .nowplaying
-                                                                .QueueSaveOutcome
-                                                                .Confirmed
-                                                        } else {
-                                                            com.eterocell
-                                                                .rhythhaus
-                                                                .nowplaying
-                                                                .QueueSaveOutcome
-                                                                .Failed
-                                                        },
-                                                    )
-                                                },
-                                            )
-                                        },
-                                        onReorderUpcoming =
-                                            playbackController::reorderUpcoming,
-                                        onRemoveUpcoming =
-                                            playbackController::removeUpcoming,
-                                        onClearUpcoming =
-                                            playbackController::clearUpcoming,
-                                        artworkLoader = artworkLoader,
-                                    )
+                                ShellQueue(
+                                    playbackState, playbackController, appState,
+                                    playlistRepository, onPlaylistMutation, playlistDestination,
+                                    playlistAppearanceSource, artworkLoader,
+                                ) { panelPresentation.onPanelChange(NowPlayingPanel.Controls) }
                             },
                             favoriteTrackIds = favoriteTrackIds,
                             onSetTrackFavorite = onSetTrackFavorite,

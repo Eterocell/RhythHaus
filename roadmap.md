@@ -182,7 +182,7 @@ Extend the December UI remediation without reopening completed fixes or replacin
 2. [Library controls and collection hierarchy](openspec/changes/simplify-library-visual-hierarchy/proposal.md): compact menus and responsive grids implemented; native acceptance pending.
 3. [Expanded playback, queue and lyrics](openspec/changes/enhance-playback-presentation/proposal.md): implemented; native acceptance pending.
 4. Grouped local search, discovery and first playback. Implemented; native acceptance pending.
-5. macOS browsing workspace, inspector and keyboard selection.
+5. [Desktop workspace](openspec/changes/enhance-desktop-music-workspace/proposal.md): implemented; native acceptance pending.
 6. Management, accessibility, motion and cross-platform evidence.
 
 Prepare later changes sequentially. Existing manual acceptance stays with its original change; no new query persistence, toolchain, Liquid Glass or volume decision is included.

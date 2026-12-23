@@ -2,6 +2,17 @@ package com.eterocell.rhythhaus.library.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -326,76 +337,9 @@ public fun TrackRow(
             )
         },
         trailing = {
-            if (!selectionModeActive || onEditMetadata != null) {
-                var moreActionsExpanded by
-                    remember(track.id, selectionModeActive) {
-                        mutableStateOf(false)
-                    }
-                val moreLabel =
-                    stringResource(
-                        Res.string.track_more_actions_format,
-                        track.title,
-                    )
-                Box {
-                    Button(
-                        onClick = { moreActionsExpanded = true },
-                        modifier =
-                            Modifier.size(actionTarget)
-                                .testTag("track-row-more-actions")
-                                .semantics {
-                                    contentDescription = moreLabel
-                                },
-                        cornerRadius = HausShapes.control,
-                        insideMargin = PaddingValues(0.dp),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                color = HausColors.current.surface,
-                                contentColor = HausColors.current.textPrimary,
-                            ),
-                    ) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = null)
-                    }
-                    HausMenu(
-                        expanded = moreActionsExpanded,
-                        onDismissRequest = { moreActionsExpanded = false },
-                    ) {
-                        if (!selectionModeActive) {
-                            HausMenuItem(
-                                text = {
-                                    Text(
-                                        selectTrackContentDescription,
-                                        color = HausColors.current.textPrimary,
-                                    )
-                                },
-                                onClick = {
-                                    moreActionsExpanded = false
-                                    onStartSelection()
-                                },
-                                modifier = Modifier.testTag("track-row-select"),
-                            )
-                        }
-                        onEditMetadata?.let { editMetadata ->
-                            HausMenuItem(
-                                text = {
-                                    Text(
-                                        stringResource(
-                                            Res.string.metadata_edit_action,
-                                            track.title,
-                                        ),
-                                        color = HausColors.current.textPrimary,
-                                    )
-                                },
-                                onClick = {
-                                    moreActionsExpanded = false
-                                    editMetadata()
-                                },
-                                modifier =
-                                    Modifier.testTag("track-row-edit-metadata"),
-                            )
-                        }
-                    }
-                }
-            }
+            var menuOpen by remember(track.id, selectionModeActive) { mutableStateOf(false) }
+            TrackMenu(track, selectionModeActive, selectTrackContentDescription,
+                onStartSelection, onEditMetadata, menuOpen) { menuOpen = it }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!selectionModeActive) {
                     Button(
@@ -430,6 +374,206 @@ public fun TrackRow(
             }
         },
     )
+}
+
+@Composable
+private fun TrackMenu(
+    track: Track,
+    selectionModeActive: Boolean,
+    selectTrackContentDescription: String,
+    onStartSelection: () -> Unit,
+    onEditMetadata: (() -> Unit)?,
+    moreActionsExpanded: Boolean,
+    setExpanded: (Boolean) -> Unit,
+) {
+    val actionTarget = hausActionTarget
+    if (!selectionModeActive || onEditMetadata != null) {
+        val moreLabel =
+            stringResource(
+                Res.string.track_more_actions_format,
+                track.title,
+            )
+        Box {
+            Button(
+                onClick = { setExpanded(true) },
+                modifier =
+                    Modifier.size(actionTarget)
+                        .testTag("track-row-more-actions")
+                        .semantics {
+                            contentDescription = moreLabel
+                        },
+                cornerRadius = HausShapes.control,
+                insideMargin = PaddingValues(0.dp),
+                colors =
+                    ButtonDefaults.buttonColors(
+                        color = HausColors.current.surface,
+                        contentColor = HausColors.current.textPrimary,
+                    ),
+            ) {
+                Icon(Icons.Outlined.MoreVert, contentDescription = null)
+            }
+            HausMenu(
+                expanded = moreActionsExpanded,
+                onDismissRequest = { setExpanded(false) },
+            ) {
+                if (!selectionModeActive) {
+                    HausMenuItem(
+                        text = {
+                            Text(
+                                selectTrackContentDescription,
+                                color = HausColors.current.textPrimary,
+                            )
+                        },
+                        onClick = {
+                            setExpanded(false)
+                            onStartSelection()
+                        },
+                        modifier = Modifier.testTag("track-row-select"),
+                    )
+                }
+                onEditMetadata?.let { editMetadata ->
+                    HausMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    Res.string.metadata_edit_action,
+                                    track.title,
+                                ),
+                                color = HausColors.current.textPrimary,
+                            )
+                        },
+                        onClick = {
+                            setExpanded(false)
+                            editMetadata()
+                        },
+                        modifier =
+                            Modifier.testTag("track-row-edit-metadata"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TableHeader(
+    query: LibraryBrowseQuery,
+    mode: BrowseMode,
+    sort: (LibrarySort) -> Unit,
+    direction: (LibrarySortDirection) -> Unit,
+) {
+    val sorted = query.sortExplicit || mode !in listOf(BrowseMode.RecentlyPlayed, BrowseMode.RecentlyAdded)
+    Row(Modifier.fillMaxWidth().padding(end = 160.dp)) {
+        for (field in listOf(LibrarySort.Title, LibrarySort.Artist, LibrarySort.Album)) {
+            val active = sorted && field == query.sort
+            val ascending = query.direction == LibrarySortDirection.Ascending
+            val order = stringResource(query.direction.labelResource())
+            Text(
+                stringResource(field.labelResource()) + if (!active) "" else if (ascending) " ↑" else " ↓",
+                color = HausColors.current.textPrimary,
+                style = HausTypography.label,
+                modifier = Modifier.weight(if (field == LibrarySort.Title) 1.3f else 1f)
+                    .heightIn(min = 44.dp).testTag("table-$field")
+                    .semantics { if (active) stateDescription = order }
+                    .hausClickable {
+                        if (!active) sort(field)
+                        else direction(if (ascending) LibrarySortDirection.Descending else LibrarySortDirection.Ascending)
+                    }.padding(8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun TableTrackRow(
+    track: Track,
+    labels: LibrarySharedLabels,
+    playing: Boolean,
+    selectedTrack: Boolean,
+    selectionMode: Boolean,
+    favorite: Boolean,
+    requestFocus: Boolean,
+    onFocused: () -> Unit,
+    onMove: (Int, Boolean) -> Unit,
+    onSelectAll: () -> Unit,
+    onExtend: () -> Unit,
+    onToggle: () -> Unit,
+    onPlay: () -> Unit,
+    onFavorite: (Boolean) -> Unit,
+    onEdit: (() -> Unit)?,
+) {
+    val focus = remember { FocusRequester() }
+    var menuOpen by remember(selectionMode) { mutableStateOf(false) }
+    val colors = HausColors.current
+    val favoriteLabel = if (favorite) labels.removeFavorite(track.title) else labels.addFavorite(track.title)
+    LaunchedEffect(requestFocus) {
+        if (requestFocus) {
+            focus.requestFocus()
+            onFocused()
+        }
+    }
+    Row(Modifier.fillMaxWidth().background(if (selectedTrack) colors.raisedSurface else Color.Transparent),
+        verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).heightIn(min = 44.dp).testTag("table-row-${track.id}")
+            .focusRequester(focus)
+            .semantics {
+                selected = selectedTrack
+                if (playing) stateDescription = labels.nowPlayingBadge
+                role = Role.Button
+            }
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when {
+                    event.key == Key.A && event.isMetaPressed -> onSelectAll()
+                    event.key == Key.DirectionDown -> onMove(1, event.isShiftPressed)
+                    event.key == Key.DirectionUp -> onMove(-1, event.isShiftPressed)
+                    event.key == Key.Enter && event.isMetaPressed -> onToggle()
+                    event.key == Key.Enter && event.isShiftPressed -> onExtend()
+                    event.key == Key.Enter -> onPlay()
+                    else -> return@onPreviewKeyEvent false
+                }
+                true
+            }
+            .pointerInput(onToggle, onExtend) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type != PointerEventType.Press || event.changes.any { it.isConsumed }) continue
+                        val keys = event.keyboardModifiers
+                        when {
+                            event.buttons.isSecondaryPressed -> menuOpen = true
+                            keys.isShiftPressed -> onExtend()
+                            keys.isMetaPressed -> onToggle()
+                            else -> continue
+                        }
+                        event.changes.forEach { it.consume() }
+                        focus.requestFocus()
+                    }
+                }
+            }
+            .hausClickable(if (selectionMode) onToggle else onPlay),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for ((index, cell) in listOf(track.title, track.artist, track.album).withIndex()) {
+                Text(cell, modifier = Modifier.weight(if (index == 0) 1.3f else 1f).padding(horizontal = 8.dp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (index != 0) colors.textSecondary else if (playing) colors.primaryAction else colors.textPrimary,
+                    style = HausTypography.label)
+            }
+        }
+        Row(Modifier.width(160.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(formatDuration(track.durationSeconds), Modifier.weight(1f),
+                color = colors.textSecondary, style = HausTypography.label)
+            Box(Modifier.size(48.dp).semantics {
+                contentDescription = favoriteLabel
+                toggleableState = if (favorite) ToggleableState.On else ToggleableState.Off
+            }.hausClickable { onFavorite(!favorite) }, contentAlignment = Alignment.Center) {
+                HausControlIcon(if (favorite) HausControlSymbol.Favorite else HausControlSymbol.NotFavorite,
+                    colors.textPrimary)
+            }
+            TrackMenu(track, selectionMode, labels.selectTrack(track.title), onToggle, onEdit, menuOpen) { menuOpen = it }
+        }
+    }
 }
 
 @Composable
