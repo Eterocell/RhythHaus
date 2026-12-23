@@ -1,22 +1,32 @@
 package com.eterocell.rhythhaus.nowplaying
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.AudioSource
 import com.eterocell.rhythhaus.PlaybackState
 import com.eterocell.rhythhaus.Track
@@ -30,6 +40,40 @@ import kotlin.test.assertTrue
 private val lightHausPalette = hausPalette(HausPaletteId.Moss, isDark = false)
 
 public class NowPlayingBarSemanticsJvmTest {
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    public fun dockAdaptsToAllocatedWidthAndRestoresFocus(): Unit =
+        runComposeUiTest {
+            val width = mutableStateOf(430.dp)
+            var expansions = 0
+            setContent {
+                Box(Modifier.width(width.value)) {
+                    bar(interactive = true, onExpand = { expansions++ })
+                }
+            }
+            for (dp in listOf(430, 400, 399, 360, 320)) {
+                runOnIdle { width.value = dp.dp }
+                val queue = onNodeWithTag(NowPlayingBarQueueTestTag)
+                if (dp >= 400) {
+                    queue.performSemanticsAction(SemanticsActions.RequestFocus)
+                    queue.assertIsFocused()
+                } else {
+                    queue.assertDoesNotExist()
+                    onNodeWithTag(NowPlayingBarRootTestTag).assertIsFocused()
+                }
+                val next = onNodeWithTag(NowPlayingBarNextTestTag).fetchSemanticsNode()
+                for (text in listOf("Song", if (dp < 400) "Artist" else "Artist · Album")) {
+                    val bounds = onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                    assertTrue(bounds.width > 0 && bounds.right <= next.boundsInRoot.left)
+                }
+                for (tag in listOf(NowPlayingBarNextTestTag, NowPlayingBarPlayPauseTestTag)) {
+                    val node = onNodeWithTag(tag).fetchSemanticsNode()
+                    assertTrue(node.boundsInRoot.minDimension >= 48 * node.layoutInfo.density.density)
+                }
+            }
+            assertEquals(0, expansions)
+        }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     public fun swipeWithUnmeasuredScreenHeightExpandsPlayer(): Unit =
@@ -81,6 +125,25 @@ public class NowPlayingBarSemanticsJvmTest {
 
         assertEquals(0, playPauseCallbacks)
         assertEquals(0, expandCallbacks)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    public fun disabledNextDoesNotActivateOrExpand(): Unit = runComposeUiTest {
+        val enabled = mutableStateOf(true)
+        var actions = 0
+        setContent {
+            bar(interactive = true, canSkipNext = enabled.value,
+                onSkipNext = { actions++ }, onExpand = { actions++ })
+        }
+        val next = onNodeWithTag(NowPlayingBarNextTestTag)
+        next.performSemanticsAction(SemanticsActions.RequestFocus)
+        next.assertIsFocused()
+        runOnIdle { enabled.value = false }
+        next.assertIsNotEnabled().performTouchInput { click() }
+        next.performKeyInput { keyDown(Key.Enter); keyUp(Key.Enter) }
+        waitForIdle()
+        assertEquals(0, actions)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -163,6 +226,7 @@ public class NowPlayingBarSemanticsJvmTest {
 @androidx.compose.runtime.Composable
 private fun bar(
     interactive: Boolean,
+    canSkipNext: Boolean = true,
     onPlayPause: () -> Unit = {},
     onExpand: () -> Unit = {},
     onSkipNext: () -> Unit = {},
@@ -194,5 +258,6 @@ private fun bar(
         isExpanded = false,
         interactive = interactive,
         onSkipNext = onSkipNext,
+        canSkipNext = canSkipNext,
         onOpenQueue = onOpenQueue,
     )

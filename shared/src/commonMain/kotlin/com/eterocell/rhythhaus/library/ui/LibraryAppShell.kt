@@ -1432,6 +1432,15 @@ fun LibraryHomeScreen(
                                     onPlayPause =
                                         playbackController::togglePlayPause,
                                     onSkipNext = playbackController::skipToNext,
+                                    canSkipNext =
+                                        bottomBarContent == LibraryBottomBarContent.NowPlaying &&
+                                            remember(
+                                                playbackController,
+                                                playbackState.queue,
+                                                playbackState.currentOccurrenceId,
+                                                playbackState.repeatMode,
+                                                playbackState.shuffleMode,
+                                            ) { playbackController.canSkipToNext(playbackState) },
                                     onOpenQueue = {
                                         selectedTrack?.let {
                                             expandNowPlaying(

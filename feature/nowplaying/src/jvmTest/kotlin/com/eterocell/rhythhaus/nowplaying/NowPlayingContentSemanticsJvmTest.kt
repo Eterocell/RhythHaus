@@ -20,7 +20,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
@@ -496,6 +498,41 @@ public class NowPlayingContentSemanticsJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    public fun transportFollowsOccurrenceTraversalAcrossModes(): Unit = runComposeUiTest {
+        val controller = PlaybackController(ImmediatePlaybackEngine())
+        val tracks = playableTracks()
+        controller.setQueue(tracks, selectedTrackId = "third")
+        setContent {
+            mountedRecoveryNowPlaying(displayTrack(), controller.state.collectAsState().value, controller)
+        }
+        fun checkActions() {
+            waitForIdle()
+            val snapshot = controller.state.value
+            val prev = onNodeWithTag(NowPlayingPreviousTestTag)
+            val next = onNodeWithTag(NowPlayingNextTestTag)
+            if (controller.canSkipToPrevious(snapshot)) prev.assertIsEnabled() else prev.assertIsNotEnabled()
+            if (controller.canSkipToNext(snapshot)) next.assertIsEnabled() else next.assertIsNotEnabled()
+        }
+        checkActions()
+        controller.setRepeatMode(RepeatMode.RepeatPlaylist)
+        checkActions()
+        controller.setRepeatMode(RepeatMode.RepeatOne)
+        checkActions()
+        controller.setQueue(listOf(tracks.first()), selectedTrackId = "first")
+        checkActions()
+        controller.setQueue(tracks + tracks.first(), selectedTrackId = "first")
+        controller.setShuffleMode(ShuffleMode.On)
+        checkActions()
+        repeat(3) {
+            onNodeWithTag(NowPlayingNextTestTag).performScrollTo().performClick()
+            checkActions()
+        }
+        onNodeWithTag(NowPlayingNextTestTag).assertIsNotEnabled()
+        controller.release()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     public fun expandedContentRendersErrorAndDispatchesModeAndTransportControls():
         Unit = runComposeUiTest {
         val engine = ImmediatePlaybackEngine()
@@ -507,7 +544,7 @@ public class NowPlayingContentSemanticsJvmTest {
                 NowPlayingContent(
                     track = displayTrack(),
                     playbackState =
-                        PlaybackState(
+                        controller.state.collectAsState().value.copy(
                             positionMillis = 9_999L,
                             durationMillis = 1_000L,
                             status = PlaybackStatus.Error,
@@ -555,6 +592,8 @@ public class NowPlayingContentSemanticsJvmTest {
         val afterPrevious = controller.state.value.currentTrack?.id
         assertEquals(ShuffleMode.Off, controller.state.value.shuffleMode)
         assertEquals("first", afterPrevious)
+        onNodeWithTag(NowPlayingPreviousTestTag).assertIsNotEnabled()
+        onNodeWithTag(NowPlayingNextTestTag).assertIsEnabled()
         onNodeWithTag(NowPlayingPlayPauseTestTag)
             .performScrollTo()
             .performClick()

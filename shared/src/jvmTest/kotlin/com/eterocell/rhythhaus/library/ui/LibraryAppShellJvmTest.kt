@@ -4106,7 +4106,16 @@ class LibraryAppShellJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun compactDockReachesQueueWithoutRestartingPlayback() =
+        verifyPlayerBackPrecedence(320)
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun platformBackKeepsExistingLayerPrecedence() =
+        verifyPlayerBackPrecedence(1280)
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun verifyPlayerBackPrecedence(widthDp: Int) =
         withDefaultLocale(Locale.ENGLISH) {
             runComposeUiTest {
                 val track =
@@ -4133,7 +4142,7 @@ class LibraryAppShellJvmTest {
                 TestNavigationOwner.navigationEventDispatcher.addInput(input)
                 try {
                     mount(
-                        width = 1280.dp,
+                        width = widthDp.dp,
                         height = 800.dp,
                         source = source(),
                         scanSession =
@@ -4148,6 +4157,10 @@ class LibraryAppShellJvmTest {
                         callbacks = CallbackRecorder(),
                         playbackController = controller,
                     )
+                    onNodeWithTag("NowPlayingBarNext")
+                        .assertIsNotEnabled()
+                        .performTouchInput { click() }
+                    onNodeWithTag("NowPlayingContentRoot").assertDoesNotExist()
                     onNodeWithTag(
                             "NowPlayingShellPlacement",
                             useUnmergedTree = true,

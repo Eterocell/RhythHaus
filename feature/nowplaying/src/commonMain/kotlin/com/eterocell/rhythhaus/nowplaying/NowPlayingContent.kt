@@ -641,6 +641,16 @@ private fun NowPlayingControlsPane(
                     }
             }
         Spacer(Modifier.height(14.dp))
+        val (canGoBack, canGoForward) = remember(
+            playbackController,
+            playbackState.queue,
+            playbackState.currentOccurrenceId,
+            playbackState.repeatMode,
+            playbackState.shuffleMode,
+        ) {
+            playbackController.canSkipToPrevious(playbackState) to
+                playbackController.canSkipToNext(playbackState)
+        }
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -652,6 +662,7 @@ private fun NowPlayingControlsPane(
                     Icons.Filled.SkipPrevious,
                     stringResource(Res.string.previous_track),
                     playbackController::skipToPrevious,
+                    enabled = canGoBack,
                     testTag = NowPlayingPreviousTestTag)
                 TransportButton(
                     64.dp,
@@ -673,6 +684,7 @@ private fun NowPlayingControlsPane(
                     Icons.Filled.SkipNext,
                     stringResource(Res.string.next_track),
                     playbackController::skipToNext,
+                    enabled = canGoForward,
                     testTag = NowPlayingNextTestTag)
             }
     }

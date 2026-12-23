@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -77,22 +78,21 @@ internal fun TransportButton(
     focusColor: Color = HausColors.current.focus,
     outerColor: Color? = null,
     testTag: String? = null,
+    enabled: Boolean = true,
 ) {
     Box(
         Modifier.size(size)
             .clip(shape)
             .background(color)
             .then(testTag?.let(Modifier::testTag) ?: Modifier)
-            .hausClickable(
-                onClick = onClick,
-                focusColor = focusColor,
-                outerColor = outerColor,
-            ),
+            .then(
+                if (enabled) Modifier.hausClickable(onClick, focusColor, outerColor)
+                else Modifier.semantics(mergeDescendants = true) { disabled() }),
         contentAlignment = Alignment.Center) {
             Icon(
                 icon,
                 description,
-                tint = tint,
+                tint = if (enabled) tint else HausColors.current.disabledContent,
                 modifier = Modifier.size(iconSize))
         }
 }

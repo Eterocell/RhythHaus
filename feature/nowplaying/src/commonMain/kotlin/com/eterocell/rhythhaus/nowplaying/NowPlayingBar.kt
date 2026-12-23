@@ -3,8 +3,10 @@ package com.eterocell.rhythhaus.nowplaying
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,10 +23,16 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -36,6 +44,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eterocell.rhythhaus.PlaybackState
@@ -52,6 +61,10 @@ internal const val NowPlayingBarRootTestTag = "NowPlayingBarRoot"
 internal const val NowPlayingBarPlayPauseTestTag = "NowPlayingBarPlayPause"
 internal const val NowPlayingBarNextTestTag = "NowPlayingBarNext"
 internal const val NowPlayingBarQueueTestTag = "NowPlayingBarQueue"
+
+private val dockMargin = 16.dp
+
+internal fun showDockQueue(availableWidth: Dp): Boolean = availableWidth >= 400.dp
 
 /** Immutable shared-resolved labels used by [NowPlayingBar]. */
 public data class NowPlayingBarLabels(
@@ -78,6 +91,7 @@ public fun NowPlayingBar(
     artworkLoader: suspend (String) -> ByteArray?,
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
+    canSkipNext: Boolean,
     onOpenQueue: () -> Unit,
     onExpand: () -> Unit,
     expandProgress: Animatable<Float, AnimationVector1D>,
@@ -87,11 +101,14 @@ public fun NowPlayingBar(
     modifier: Modifier = Modifier,
 ): Unit {
     val barShape: Shape = RoundedCornerShape(20.dp)
+    val expansionFocus = remember { FocusRequester() }
+    val queueFocused = remember { mutableStateOf(false) }
     val barModifier =
         modifier
             .fillMaxWidth()
             .testTag(NowPlayingBarRootTestTag)
-            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            .padding(start = dockMargin, end = dockMargin, bottom = 12.dp)
+            .focusRequester(expansionFocus)
             .clip(barShape)
             .background(HausColors.current.surface)
             .then(
@@ -102,7 +119,14 @@ public fun NowPlayingBar(
                         expandProgress, !isExpanded, onExpand, screenHeightPx)
                 else Modifier)
 
-    Box(barModifier) {
+    BoxWithConstraints(barModifier) {
+        val showQueue = showDockQueue(maxWidth + dockMargin * 2)
+        if (!showQueue && interactive && queueFocused.value) {
+            LaunchedEffect(expansionFocus) {
+                expansionFocus.requestFocus()
+                queueFocused.value = false
+            }
+        }
         Column {
             Box(
                 Modifier.fillMaxWidth()
@@ -128,7 +152,7 @@ public fun NowPlayingBar(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                         Text(
-                            labels.currentTrackArtistAlbum,
+                            if (showQueue) labels.currentTrackArtistAlbum else track.artist,
                             color = HausColors.current.textSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
@@ -139,16 +163,20 @@ public fun NowPlayingBar(
                         label = labels.nextTrack,
                         icon = Icons.Filled.SkipNext,
                         testTag = NowPlayingBarNextTestTag,
+                        enabled = canSkipNext,
                         interactive = interactive,
                         onClick = onSkipNext,
                     )
-                    MiniPlayerActionButton(
-                        label = labels.queue,
-                        icon = Icons.AutoMirrored.Filled.QueueMusic,
-                        testTag = NowPlayingBarQueueTestTag,
-                        interactive = interactive,
-                        onClick = onOpenQueue,
-                    )
+                    if (showQueue) {
+                        MiniPlayerActionButton(
+                            label = labels.queue,
+                            icon = Icons.AutoMirrored.Filled.QueueMusic,
+                            testTag = NowPlayingBarQueueTestTag,
+                            interactive = interactive,
+                            onClick = onOpenQueue,
+                            modifier = Modifier.onFocusChanged { queueFocused.value = it.isFocused },
+                        )
+                    }
                     Box(
                         Modifier.size(48.dp)
                             .testTag(NowPlayingBarPlayPauseTestTag)
@@ -186,13 +214,20 @@ private fun MiniPlayerActionButton(
     testTag: String,
     interactive: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Box(
-        Modifier.size(48.dp)
+        modifier.size(48.dp)
             .testTag(testTag)
             .clip(RoundedCornerShape(10.dp))
             .then(
-                if (interactive) Modifier.hausClickable(onClick) else Modifier)
+                when {
+                    !interactive -> Modifier
+                    enabled -> Modifier.hausClickable(onClick)
+                    // Consume taps here rather than expanding the parent dock.
+                    else -> Modifier.clickable(enabled = false) { if (enabled) onClick() }
+                })
             .semantics {
                 contentDescription = label
                 role = Role.Button
@@ -202,7 +237,7 @@ private fun MiniPlayerActionButton(
         Icon(
             icon,
             contentDescription = null,
-            tint = HausColors.current.textPrimary,
+            tint = if (enabled) HausColors.current.textPrimary else HausColors.current.disabledContent,
             modifier = Modifier.size(22.dp),
         )
     }
