@@ -3,6 +3,17 @@
 - Canonical product priorities and release-evidence gates: [`roadmap.md`](roadmap.md).
 - Durable requirements and task status: [`openspec/changes/`](openspec/changes/). The dated handoffs below are newest first.
 
+## Handoff — 2026-12-23 Core listening interactions
+
+- OMP executed plan 1A–C via OpenSpec and executing-plans. Regression failures: Queue at 399 dp; unavailable Previous/Next enabled; a new query retained (20,0). The allocated dock now uses Track.artist, transport reads controller traversal and search resets on effective edits only.
+- Strict validation passed. Focused JVM passes: NowPlayingBarSemanticsJvmTest, NowPlayingContentSemanticsJvmTest, NowPlayingArtworkRenderingJvmTest, LibraryAppShellJvmTest compactDock and platformBackKeeps, PlaybackControllerTest duplicateOccurrences/repeat/shuffle filters, SearchScreenJvmTest, SearchFilterTest and SearchRouteAdapterJvmTest. Full planned class filters: unrelated onboardingUsesFullSafeContentAndExposesOnlyExistingActions failed with “Semantic Node has no parent layout with a Scroll SemanticsAction”; combined run timed out in :core:playback:jvmTest after 240s. No full green claim.
+- Next: OMP, library controls. Native builds and user listening/visual acceptance remain separate gates; keep previous remediation tasks open.
+
+## Handoff — 2026-12-23 Listening experience planning
+
+- Route: OpenSpec + Superpowers, planning only. OMP reconciled the UI review against the December remediation and recorded the selected [design](docs/superpowers/specs/2026-12-23-listening-experience-design.md) and [six-change plan](docs/superpowers/plans/2026-12-23-listening-experience.md). Only [change 1](openspec/changes/refine-core-listening-interactions/tasks.md) is proposed. No product implementation or acceptance claimed.
+- Next implementation owner: start 1.1 with the compact dock boundary and expanded Queue access tests. Confirm suspected behavior before fixes. Retain the five open December tasks under their existing changes, including desktop shortcut reconciliation; native and listening acceptance remain user-owned. No planning dependency on the unrelated iOS version edit.
+
 ## Handoff — 2026-12-10 UI Review Audit & Remediation Backlog
 
 - 从 Orca 交接材料保存了 [UI 实施计划](docs/superpowers/plans/2026-12-10-ui-audit-remediation.md) 和 [设计](docs/superpowers/specs/2026-12-10-ui-audit-remediation-design.md)。下方区分自动化证据与尚待验收的原生交互。

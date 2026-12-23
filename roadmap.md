@@ -174,6 +174,19 @@ The active [`replace-shared-back-with-miuix-nav`](openspec/changes/replace-share
 
 ## Next product phases
 
+### Listening experience refinement — planned sequence
+
+Extend the December UI remediation without reopening completed fixes or replacing release closure. [Design](docs/superpowers/specs/2026-12-23-listening-experience-design.md) · [Delivery plan](docs/superpowers/plans/2026-12-23-listening-experience.md).
+
+1. [Core listening interactions](openspec/changes/refine-core-listening-interactions/proposal.md): compact player, transport availability and search position implemented. Focused JVM checks passed; broader verification and native acceptance remain open.
+2. Library controls, collection browsing and visual hierarchy.
+3. Expanded playback, queue and lyrics.
+4. Grouped local search, discovery and first playback.
+5. macOS browsing workspace, inspector and keyboard selection.
+6. Management, accessibility, motion and cross-platform evidence.
+
+Prepare later changes sequentially. Existing manual acceptance stays with its original change; no new query persistence, toolchain, Liquid Glass or volume decision is included.
+
 | Phase | Goal | Ordered deliverables |
 | --- | --- | --- |
 | Phase 2 — daily use | Make the existing library and player efficient to use every day. | ~~Favorites; play history/recently played/recently added; sorting and filtering; sleep timer; save Queue as playlist; smart playlists~~. All implementations complete; pending manual acceptance remains release evidence. |
