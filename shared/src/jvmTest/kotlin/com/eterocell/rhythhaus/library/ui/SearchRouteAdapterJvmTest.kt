@@ -2,6 +2,7 @@ package com.eterocell.rhythhaus.library.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -272,6 +274,36 @@ class SearchRouteAdapterJvmTest {
         waitForIdle()
         onNodeWithTag("shared-search-equalizer", useUnmergedTree = true)
             .assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun restoredSearchKeepsItsAnchorUntilAnEffectiveEdit() = runComposeUiTest {
+        val present = mutableStateOf(true)
+        val tracks = mutableStateOf(searchTracks())
+        val scrolls = mutableListOf<LibraryScrollPosition>()
+        val controller = PlaybackController(FakePlaybackEngine())
+        setContent {
+            val holder = rememberSaveableStateHolder()
+            if (present.value) holder.SaveableStateProvider("search") {
+                searchOverlay(TrackSelectionState(), mutableListOf(), scrolls,
+                    tracks = tracks.value, playbackController = controller)
+            }
+        }
+        val field = onNode(hasSetTextAction())
+        field.performTextInput("song")
+        onNode(hasScrollToIndexAction()).performScrollToIndex(18)
+        runOnIdle { present.value = false }
+        runOnIdle { scrolls.clear(); present.value = true }
+        waitForIdle()
+        assertEquals(LibraryScrollPosition(18, 0), scrolls.last())
+        runOnIdle { tracks.value = tracks.value + track("added") }
+        waitForIdle()
+        assertEquals(LibraryScrollPosition(18, 0), scrolls.last())
+        field.performTextReplacement("duplicate")
+        waitForIdle()
+        assertEquals(LibraryScrollPosition(0, 0), scrolls.last())
+        controller.release()
     }
 
     @OptIn(ExperimentalTestApi::class)

@@ -149,7 +149,17 @@ class SearchScreenJvmTest {
                         true,
                     "expected the list to stay past index 20: $scrollPositions")
 
+                queryField.performTextReplacement(" song ")
+                waitForIdle()
+                assertTrue(scrollPositions.last().first >= 20)
+                queryField.performTextReplacement("Artist")
+                waitForIdle()
+                assertEquals(0 to 0, scrollPositions.last())
+                onNode(hasScrollToIndexAction()).performScrollToIndex(20)
+                waitForIdle()
                 onNode(hasText("Clear", substring = false)).performClick()
+                waitForIdle()
+                assertEquals(0 to 0, scrollPositions.last())
                 // If Clear did nothing, the old query would still be in the
                 // field and the no-match state below would be reached anyway.
                 assertEquals(
@@ -166,6 +176,11 @@ class SearchScreenJvmTest {
                         useUnmergedTree = true,
                     )
                     .assertIsDisplayed()
+                queryField.performTextReplacement("Album")
+                queryField.performTextReplacement("Song")
+                waitForIdle()
+                assertEquals(0 to 0, scrollPositions.last())
+                onNode(hasText("Song 0")).assertIsDisplayed()
             }
         } finally {
             Locale.setDefault(previousLocale)

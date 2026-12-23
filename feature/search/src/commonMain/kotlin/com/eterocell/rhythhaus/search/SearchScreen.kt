@@ -194,6 +194,12 @@ public fun SearchContent(
             initialFirstVisibleItemScrollOffset =
                 initialFirstVisibleItemScrollOffset,
         )
+    fun editQuery(value: String) {
+        if (!value.trim().equals(query.trim(), ignoreCase = true)) {
+            resultListState.requestScrollToItem(0)
+        }
+        query = value
+    }
     val filtered =
         remember(query, libraryTracks) {
             filterSearchTracks(libraryTracks, query)
@@ -235,7 +241,7 @@ public fun SearchContent(
                                     RoundedCornerShape(12.dp))) {
                                 TextField(
                                     value = query,
-                                    onValueChange = { query = it },
+                                    onValueChange = ::editQuery,
                                     modifier =
                                         Modifier.fillMaxWidth()
                                             .focusRequester(focusRequester),
@@ -267,7 +273,7 @@ public fun SearchContent(
                                             {
                                                 IconButton(
                                                     onClick = {
-                                                        query = ""
+                                                        editQuery("")
                                                     },
                                                     backgroundColor =
                                                         Color.Transparent,
