@@ -851,6 +851,7 @@ fun LibraryHomeScreen(
             bottomContentPadding = bottomContentPadding,
             onEditTrackMetadata = editAction,
             searchFavoriteTrackIds = favoriteTrackIds,
+            searchHistory = playHistory,
             onSetSearchTrackFavorite =
                 onSetTrackFavorite.takeIf { coordinatorMutationsEnabled },
             safeContentPadding = safeContentPadding,

@@ -12,7 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.heading
+import com.eterocell.rhythhaus.AlbumIdentity
+import com.eterocell.rhythhaus.ui.hausClickable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -64,6 +69,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import rhythhaus.feature.search.generated.resources.Res
+import rhythhaus.feature.search.generated.resources.search_albums
+import rhythhaus.feature.search.generated.resources.search_recent
+import rhythhaus.feature.search.generated.resources.search_import
+import rhythhaus.feature.search.generated.resources.search_artists
+import rhythhaus.feature.search.generated.resources.search_tracks
 import rhythhaus.feature.search.generated.resources.search_blank_query_guidance
 import rhythhaus.feature.search.generated.resources.search_edit_metadata_action_format
 import rhythhaus.feature.search.generated.resources.search_favorite_add
@@ -184,6 +194,10 @@ public fun SearchContent(
     favoriteTrackIds: Set<String> = emptySet(),
     onSetTrackFavorite: ((String, Boolean) -> Unit)? = null,
     durationLabel: ((Long) -> String)? = null,
+    onOpenArtist: ((String) -> Unit)? = null,
+    onOpenAlbum: ((AlbumIdentity) -> Unit)? = null,
+    recentTracks: List<LibraryTrack> = emptyList(),
+    onImport: (() -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
@@ -201,10 +215,18 @@ public fun SearchContent(
         query = value
     }
     val filtered =
-        remember(query, libraryTracks) {
-            filterSearchTracks(libraryTracks, query)
+        if (query.isBlank()) recentTracks
+        else remember(query, libraryTracks) { filterSearchTracks(libraryTracks, query) }
+    val visibleTrackIds = remember(filtered) { filtered.map(LibraryTrack::id) }
+    val trackKeys = remember(visibleTrackIds) {
+        val occurrences = mutableMapOf<String, Int>()
+        visibleTrackIds.map { id ->
+            val ordinal = occurrences[id] ?: 0
+            occurrences[id] = ordinal + 1
+            "track:$ordinal:$id"
         }
-    val visibleTrackIds = filtered.map(LibraryTrack::id)
+    }
+    val groups = remember(filtered, query) { matchingCollections(filtered, query) }
     val currentOnVisibleTrackIdsChanged by
         rememberUpdatedState(onVisibleTrackIdsChanged)
     val currentOnScrollPositionChanged by
@@ -293,7 +315,9 @@ public fun SearchContent(
                                             }
                                         } else null)
                             }
-                        if (query.isBlank()) {
+                        if (query.isBlank() && filtered.isEmpty() && libraryTracks.isEmpty() && onImport != null) {
+                            SearchLink(stringResource(Res.string.search_import), "search-import", interactive, onImport)
+                        } else if (query.isBlank() && filtered.isEmpty()) {
                             val guidance =
                                 stringResource(
                                     Res.string.search_blank_query_guidance)
@@ -307,7 +331,8 @@ public fun SearchContent(
                                         .padding(top = 24.dp))
                         } else {
                             val resultCount =
-                                searchResultCountLabel(filtered.size)
+                                if (query.isBlank()) stringResource(Res.string.search_recent)
+                                else searchResultCountLabel(filtered.size)
                             Text(
                                 resultCount,
                                 color = HausColors.current.textSecondary,
@@ -342,14 +367,26 @@ public fun SearchContent(
                                         state = resultListState,
                                         verticalArrangement =
                                             Arrangement.spacedBy(4.dp)) {
-                                            itemsIndexed(
-                                                filtered,
-                                                key = { occurrenceIndex, track
-                                                    ->
-                                                    searchOccurrenceKey(
-                                                        occurrenceIndex,
-                                                        track.id)
-                                                }) { _, track ->
+                                            val allowDetails = interactive && !selectionModeActive
+                                            val artists = onOpenArtist != null && groups.artists.isNotEmpty()
+                                            val albums = onOpenAlbum != null && groups.albums.isNotEmpty()
+                                            if (artists && onOpenArtist != null) {
+                                                item("artists") { SearchHeading(stringResource(Res.string.search_artists)) }
+                                                items(groups.artists, key = { "artist:$it" }) { artist ->
+                                                    SearchLink(artist, "search-artist:$artist", allowDetails) { onOpenArtist(artist) }
+                                                }
+                                            }
+                                            if (albums && onOpenAlbum != null) {
+                                                item("albums") { SearchHeading(stringResource(Res.string.search_albums)) }
+                                                items(groups.albums, key = { "album:${it.album.length}:${it.album}:${it.albumArtist}" }) { album ->
+                                                    SearchLink("${album.album} · ${album.albumArtist}",
+                                                        "search-album:${album.album}:${album.albumArtist}", allowDetails) { onOpenAlbum(album) }
+                                                }
+                                            }
+                                            if (artists || albums) {
+                                                item("tracks") { SearchHeading(stringResource(Res.string.search_tracks)) }
+                                            }
+                                            itemsIndexed(filtered, key = { index, _ -> trackKeys[index] }) { _, track ->
                                                     SearchResultRow(
                                                         track,
                                                         track.id ==
@@ -428,8 +465,36 @@ internal fun filterSearchTracks(
     }
 }
 
-private fun searchOccurrenceKey(index: Int, trackId: String): String =
-    "$index\u0000$trackId"
+internal data class SearchCollections(val artists: List<String>, val albums: List<AlbumIdentity>)
+
+internal fun matchingCollections(tracks: List<LibraryTrack>, query: String): SearchCollections {
+    val term = query.trim()
+    if (term.isEmpty()) return SearchCollections(emptyList(), emptyList())
+    val artists = linkedSetOf<String>()
+    val albums = linkedSetOf<AlbumIdentity>()
+    for (track in tracks) {
+        if (track.artist.contains(term, ignoreCase = true)) artists.add(track.artist)
+        if (track.album.contains(term, ignoreCase = true)) {
+            albums.add(AlbumIdentity.of(track.album, track.albumArtist, track.artist))
+        }
+    }
+    return SearchCollections(artists.toList(), albums.toList())
+}
+
+@Composable
+private fun SearchHeading(text: String) {
+    Text(text, modifier = Modifier.padding(vertical = 8.dp).semantics { heading() },
+        color = HausColors.current.textSecondary, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun SearchLink(label: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
+        .then(if (enabled) Modifier.hausClickable(onClick) else Modifier),
+        contentAlignment = Alignment.CenterStart) {
+        Text(label, color = if (enabled) HausColors.current.primaryAction else HausColors.current.disabledContent)
+    }
+}
 
 @Composable
 private fun searchResultCountLabel(count: Int): String =

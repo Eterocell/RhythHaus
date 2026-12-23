@@ -36,6 +36,8 @@ import rhythhaus.feature.library.generated.resources.scan_cancelled
 import rhythhaus.feature.library.generated.resources.scan_changes_details
 import rhythhaus.feature.library.generated.resources.scan_changes_format
 import rhythhaus.feature.library.generated.resources.scan_completed
+import rhythhaus.feature.library.generated.resources.scan_empty
+import rhythhaus.feature.library.generated.resources.scan_partial
 import rhythhaus.feature.library.generated.resources.scan_failed
 import rhythhaus.feature.library.generated.resources.scan_progress_format
 import rhythhaus.feature.library.generated.resources.scan_report_empty
@@ -145,7 +147,13 @@ public fun ScanOutcomePanel(
     val title =
         stringResource(
             when (session.status) {
-                ScanStatus.Completed -> Res.string.scan_completed
+                ScanStatus.Completed -> when {
+                    session.tracksAdded == 0 && session.tracksUpdated == 0 &&
+                        (session.changeSummary?.unchangedCount ?: 0) == 0 &&
+                        session.filesVisited <= session.filesSkipped -> Res.string.scan_empty
+                    session.filesSkipped > 0 || errors.isNotEmpty() -> Res.string.scan_partial
+                    else -> Res.string.scan_completed
+                }
                 ScanStatus.Cancelled -> Res.string.scan_cancelled
                 ScanStatus.Failed -> Res.string.scan_failed
                 else -> Res.string.scan_completed

@@ -60,6 +60,20 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class LibraryHomeContentJvmTest {
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun scanOutcomeDistinguishesEmptyPartialAndComplete() = runComposeUiTest {
+        var session by mutableStateOf(ScanSession("scan", "source", ScanStatus.Completed, 1))
+        setContent {
+            ScanOutcomePanel(session, null, null, null, emptyList(), false, true, {}, {}, { _, _ -> })
+        }
+        onAllNodes(hasText("No playable music found")).assertCountEquals(1)
+        session = session.copy(filesVisited = 2, tracksAdded = 1, filesSkipped = 1)
+        onAllNodes(hasText("Scan complete with skipped files")).assertCountEquals(1)
+        session = session.copy(filesSkipped = 0, tracksAdded = 2)
+        onAllNodes(hasText("Scan complete")).assertCountEquals(1)
+    }
+
     private var previousLocale: Locale? = null
 
     @OptIn(ExperimentalTestApi::class)

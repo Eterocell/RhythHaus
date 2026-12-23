@@ -60,6 +60,18 @@ class SearchFilterTest {
                 .map(LibraryTrack::title),
         )
 
+    @Test
+    fun groupsUseExactIdentitiesWhileTrackMatchesKeepInputOrder() {
+        val rows = listOf(track("1", "echo"), track("2", artist = "Echo", album = "Echo"),
+            track("3", artist = "Echo", album = "Echo").copy(albumArtist = "Collective"))
+        val matched = filterSearchTracks(rows + rows.last(), " ECHO ")
+        val groups = matchingCollections(matched, " ECHO ")
+        assertEquals(listOf("Echo"), groups.artists)
+        assertEquals(listOf("Echo", "Collective"), groups.albums.map { it.albumArtist })
+        assertEquals(listOf("1", "2", "3", "3"), matched.map { it.id })
+        assertEquals(emptyList(), matchingCollections(rows, "absent").albums)
+    }
+
     private fun track(
         id: String = "one",
         title: String = "title",

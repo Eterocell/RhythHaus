@@ -1,4 +1,9 @@
 <resources>
+    <string name="search_artists">Artists</string>
+    <string name="search_albums">Albums</string>
+    <string name="search_tracks">Tracks</string>
+    <string name="search_recent">Recently played</string>
+    <string name="search_import">Add music in Settings</string>
     <string name="search_placeholder">Track, artist, or album...</string>
     <string name="search_results_count_zero">0 results</string>
     <string name="search_results_count_one">1 result</string>

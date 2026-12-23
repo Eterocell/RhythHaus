@@ -96,6 +96,8 @@ class LibraryResourceOwnershipJvmTest {
             "import_card_title_with_tracks",
             "import_card_description",
             "scan_completed",
+            "scan_empty",
+            "scan_partial",
             "scan_cancelled",
             "scan_failed",
             "scan_summary_format",

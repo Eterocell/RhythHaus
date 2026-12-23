@@ -25,6 +25,8 @@ import com.eterocell.rhythhaus.ReplayGainMode
 import com.eterocell.rhythhaus.formatDuration
 import com.eterocell.rhythhaus.library.LibraryPlatformKind
 import com.eterocell.rhythhaus.library.LibrarySource
+import com.eterocell.rhythhaus.library.LibrarySourceAccessStatus
+import com.eterocell.rhythhaus.library.TrackPlayHistory
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.PlatformFolderPickerLauncher
 import com.eterocell.rhythhaus.library.PlaylistRepository
@@ -199,6 +201,7 @@ internal fun LibraryRouteScreen(
     searchFirstVisibleItemScrollOffset: Int = 0,
     onEditTrackMetadata: ((String) -> Unit)? = null,
     searchFavoriteTrackIds: Set<String> = emptySet(),
+    searchHistory: Map<String, TrackPlayHistory> = emptyMap(),
     onSetSearchTrackFavorite: ((String, Boolean) -> Unit)? = null,
     safeContentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -678,6 +681,19 @@ internal fun LibraryRouteScreen(
 
             LibraryRoute.Search ->
                 SearchContent(
+                    onImport = { pushRoute(LibraryRoute.Settings) },
+                    recentTracks = remember(libraryTracks, sources, searchHistory) {
+                        if (searchHistory.isEmpty()) emptyList()
+                        else {
+                            val accessible = sources.filter { it.accessStatus == LibrarySourceAccessStatus.Available }
+                                .mapTo(mutableSetOf()) { it.id }
+                            libraryTracks.filter { it.sourceId in accessible && it.id in searchHistory }
+                                .sortedByDescending { searchHistory.getValue(it.id).lastPlayedAtEpochMillis }
+                                .take(10)
+                        }
+                    },
+                    onOpenArtist = { pushRoute(LibraryRoute.ArtistDetail(it)) },
+                    onOpenAlbum = { pushRoute(LibraryRoute.AlbumDetail(it.album, it.albumArtist)) },
                     libraryTracks = libraryTracks,
                     currentTrackId = playbackState.currentTrack?.id,
                     isPlaying = playbackState.isPlaying,

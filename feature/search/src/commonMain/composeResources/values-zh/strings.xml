@@ -1,4 +1,9 @@
 <resources>
+    <string name="search_artists">艺术家</string>
+    <string name="search_albums">专辑</string>
+    <string name="search_tracks">曲目</string>
+    <string name="search_recent">最近播放</string>
+    <string name="search_import">前往设置添加音乐</string>
     <string name="search_placeholder">曲目、艺术家或专辑...</string>
     <string name="search_results_count_zero">0 个结果</string>
     <string name="search_results_count_one">1 个结果</string>

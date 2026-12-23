@@ -44,7 +44,7 @@ class OnboardingScreenJvmTest {
                         OnboardingPlatformGuidance.Android,
                         false,
                         null,
-                        false,
+                        true,
                         {},
                         {},
                         {},
@@ -198,6 +198,20 @@ class OnboardingScreenJvmTest {
         }
         onNodeWithTag(OnboardingPageTestTag).assertIsDisplayed()
         onAllNodesWithText("Scan and organize").assertCountEquals(0)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun firstRunEndsAfterPlatformGuidance() = runComposeUiTest {
+        var finished = 0
+        setContent {
+            OnboardingScreen(1, OnboardingPlatformGuidance.Android, false, null, false,
+                {}, {}, {}, { finished++ }, {})
+        }
+        onAllNodesWithTag(OnboardingNextTestTag).assertCountEquals(0)
+        onNodeWithTag(OnboardingBackTestTag).assertIsDisplayed()
+        onNodeWithTag(OnboardingFinishTestTag).performClick()
+        assertEquals(1, finished)
     }
 
     @OptIn(ExperimentalTestApi::class)

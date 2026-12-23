@@ -76,6 +76,8 @@
     <string name="import_card_title">添加音乐文件夹</string>
     <string name="import_card_title_with_tracks">管理音乐文件夹</string>
     <string name="import_card_description">选择此设备上的音乐文件夹或来源，以构建本地资料库。</string>
+    <string name="scan_empty">未找到可播放的音乐</string>
+    <string name="scan_partial">扫描完成，部分文件已跳过</string>
     <string name="scan_completed">扫描完成</string>
     <string name="scan_cancelled">扫描已取消</string>
     <string name="scan_failed">扫描失败</string>

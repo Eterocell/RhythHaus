@@ -48,6 +48,8 @@ import com.eterocell.rhythhaus.library.LibraryDatabase
 import com.eterocell.rhythhaus.library.LibraryPlatformKind
 import com.eterocell.rhythhaus.library.LibraryRepository
 import com.eterocell.rhythhaus.library.LibrarySource
+import com.eterocell.rhythhaus.library.LibrarySourceAccessStatus
+import com.eterocell.rhythhaus.library.TrackPlayHistory
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.PlatformFolderPickerLauncher
 import com.eterocell.rhythhaus.library.PlaylistEntry
@@ -274,6 +276,54 @@ class SearchRouteAdapterJvmTest {
         waitForIdle()
         onNodeWithTag("shared-search-equalizer", useUnmergedTree = true)
             .assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun blankSearchOffersOnlyAccessibleHistoryOrExplicitImport() = runComposeUiTest {
+        val source = LibrarySource("source", LibraryPlatformKind.JvmFolder, "Local", "folder", 1)
+        val rows = mutableStateOf(listOf(track("old"), track("new"), track("other")))
+        val sources = mutableStateOf(listOf(source))
+        val routes = mutableListOf<LibraryRoute>()
+        val history = listOf("old", "new", "deleted").mapIndexed { index, id ->
+            TrackPlayHistory(id, 1, index.toLong())
+        }.associateBy { it.trackId }
+        setContent {
+            searchOverlay(TrackSelectionState(), mutableListOf(), tracks = rows.value,
+                navigate = { routes += it }, history = history, sources = sources.value)
+        }
+        val newest = onNode(searchRow("song new"), useUnmergedTree = true).fetchSemanticsNode()
+        val oldest = onNode(searchRow("song old"), useUnmergedTree = true).fetchSemanticsNode()
+        assertTrue(newest.boundsInRoot.top < oldest.boundsInRoot.top)
+        onNode(searchRow("song other"), useUnmergedTree = true).assertDoesNotExist()
+        sources.value = listOf(source.copy(accessStatus = LibrarySourceAccessStatus.LostAccess))
+        onNode(searchRow("song new"), useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag("search-import").assertDoesNotExist()
+        rows.value = emptyList()
+        onNodeWithTag("search-import").performClick()
+        assertEquals(listOf<LibraryRoute>(LibraryRoute.Settings), routes)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun matchingAlbumsRetainDistinctArtistsAndNavigateWithoutPlaying() = runComposeUiTest {
+        val routes = mutableListOf<LibraryRoute>()
+        val controller = PlaybackController(FakePlaybackEngine())
+        val rows = listOf(track("a"), track("b").copy(albumArtist = "Band"), track("c"))
+        setContent {
+            searchOverlay(TrackSelectionState(), mutableListOf(), tracks = rows,
+                playbackController = controller, navigate = { routes += it })
+        }
+        val field = onNode(hasSetTextAction())
+        field.performTextInput("Album")
+        onNodeWithTag("search-album:Album:Band").performClick()
+        onNodeWithTag("search-album:Album:Artist").performClick()
+        field.performTextReplacement("Artist")
+        onNodeWithTag("search-artist:Artist").performClick()
+        assertEquals(listOf(LibraryRoute.AlbumDetail("Album", "Band"),
+            LibraryRoute.AlbumDetail("Album", "Artist"), LibraryRoute.ArtistDetail("Artist")), routes)
+        assertTrue(controller.state.value.queue.isEmpty())
+        controller.release()
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -531,6 +581,9 @@ class SearchRouteAdapterJvmTest {
         playbackState: PlaybackState = PlaybackState(),
         favoriteTrackIds: Set<String> = emptySet(),
         onSetFavorite: ((String, Boolean) -> Unit)? = null,
+        navigate: (LibraryRoute) -> Unit = {},
+        history: Map<String, TrackPlayHistory> = emptyMap(),
+        sources: List<LibrarySource> = emptyList(),
         playbackController: PlaybackController =
             PlaybackController(FakePlaybackEngine()),
     ) {
@@ -558,7 +611,8 @@ class SearchRouteAdapterJvmTest {
             onOpenPlaylistBackup = {},
             onConfirmPlaylistBackup = {},
             onPlaylistBackupAction = {},
-            sources = emptyList(),
+            sources = sources,
+            searchHistory = history,
             folderPickerLauncher = UnavailablePicker,
             sourcePickerActionVisible = false,
             importMessage = null,
@@ -595,7 +649,7 @@ class SearchRouteAdapterJvmTest {
             onRescanSource = {},
             onRemoveSource = {},
             onCancelScan = {},
-            pushRoute = {},
+            pushRoute = navigate,
             onShowSettingsAbout = { _ -> },
             onShowOpenSourceLibraries = { _ -> },
             onDismiss = {},

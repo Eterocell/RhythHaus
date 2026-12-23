@@ -133,7 +133,8 @@ public fun OnboardingScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    val page = pageIndex.coerceIn(0, onboardingPages.lastIndex)
+    val lastPage = if (reviewMode) onboardingPages.lastIndex else OnboardingPage.AddMusic.ordinal
+    val page = pageIndex.coerceIn(0, lastPage)
     val backAvailable = reviewMode || page > 0
     val title = stringResource(Res.string.onboarding_title)
     Surface(
@@ -165,7 +166,7 @@ public fun OnboardingScreen(
                                     stringResource(
                                         Res.string.page_progress,
                                         page + 1,
-                                        onboardingPages.size),
+                                        lastPage + 1),
                                     Modifier.testTag(OnboardingProgressTestTag),
                                     color = HausColors.current.textSecondary,
                                     style = HausTypography.label)
@@ -258,7 +259,7 @@ public fun OnboardingScreen(
                                 OnboardingBackTestTag,
                                 stringResource(Res.string.action_back),
                                 primary = false)
-                        if (page < onboardingPages.lastIndex)
+                        if (page < lastPage)
                             action(
                                 onNext,
                                 !saving,
@@ -273,7 +274,7 @@ public fun OnboardingScreen(
                                 OnboardingBackTestTag,
                                 stringResource(Res.string.action_back),
                                 primary = false)
-                        if (page < onboardingPages.lastIndex)
+                        if (page < lastPage)
                             action(
                                 onNext,
                                 !saving,
@@ -284,7 +285,7 @@ public fun OnboardingScreen(
                                 // localized labels: only the primary action
                                 // grows, the rest size to their content.
                                 modifier = Modifier.weight(1f))
-                        if (page == onboardingPages.lastIndex)
+                        if (page == lastPage)
                             action(
                                 onFinish,
                                 !saving,
