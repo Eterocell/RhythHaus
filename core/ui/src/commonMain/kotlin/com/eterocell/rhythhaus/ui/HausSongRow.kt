@@ -131,8 +131,7 @@ public fun HausSongRow(
                             if (!interactive) disabled()
                         }
                         .then(rowClickModifier)
-                        .hausDesktopHover(interactive)
-                        .padding(
+                                .padding(
                             horizontal = HausSpacing.md,
                             vertical =
                                 if (desktopDensity) 4.dp else HausSpacing.sm,

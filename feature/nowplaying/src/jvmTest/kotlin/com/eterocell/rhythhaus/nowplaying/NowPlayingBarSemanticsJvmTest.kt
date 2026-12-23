@@ -178,7 +178,7 @@ public class NowPlayingBarSemanticsJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    public fun focusedMiniPlayerActionUsesInkContrastBoundary(): Unit =
+    public fun focusedMiniPlayerActionContrastsWithPrimaryFill(): Unit =
         runComposeUiTest {
             setContent { bar(interactive = true) }
 
@@ -193,9 +193,9 @@ public class NowPlayingBarSemanticsJvmTest {
                 "Mini-player action should draw an outer focus boundary",
             )
             assertEquals(
-                lightHausPalette.background.toArgb(),
+                lightHausPalette.onPrimaryAction.toArgb(),
                 pixels[3, centerY].toArgb(),
-                "Mini-player action should contrast with its ink fill",
+                "Mini-player action should contrast with its primary fill",
             )
         }
 

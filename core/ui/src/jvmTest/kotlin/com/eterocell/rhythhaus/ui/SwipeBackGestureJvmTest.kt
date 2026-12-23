@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -47,5 +48,27 @@ public class SwipeBackGestureJvmTest {
                 swipe(Offset(72f, center.y), Offset(346f, center.y))
             }
             runOnIdle { assertEquals(1, backCount, "long edge drag") }
+            surface.performTouchInput {
+                down(Offset(8f, center.y))
+                moveTo(Offset(330f, center.y))
+                cancel()
+            }
+            runOnIdle { assertEquals(1, backCount, "cancelled touch") }
+        }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    public fun mouseDragDoesNotNavigate(): Unit = runComposeUiTest {
+            var backCount = 0
+            setContent {
+                Box(Modifier.size(420.dp, 80.dp).leftEdgeSwipeBack { backCount++ }.testTag("detail"))
+            }
+            onNodeWithTag("detail").performMouseInput {
+                moveTo(Offset(10f, center.y))
+                press()
+                moveTo(Offset(340f, center.y))
+                release()
+            }
+            runOnIdle { assertEquals(0, backCount, "mouse drag must not dismiss a detail") }
         }
 }

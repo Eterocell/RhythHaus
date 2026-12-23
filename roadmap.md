@@ -174,6 +174,10 @@ The active [`replace-shared-back-with-miuix-nav`](openspec/changes/replace-share
 
 ## Next product phases
 
+### App-wide Studio experience
+
+[App-wide refinement](openspec/changes/finish-app-wide-ui-experience/proposal.md) extends the six changes below to palette-aware hierarchy, settings, playlist and collection details, accessible status feedback, shared artwork transitions and gesture separation. Implemented; native end-to-end acceptance and earlier host blockers remain open in [progress](progress.md).
+
 ### Listening experience refinement — planned sequence
 
 Extend the December UI remediation without reopening completed fixes or replacing release closure. [Design](docs/superpowers/specs/2026-12-23-listening-experience-design.md) · [Delivery plan](docs/superpowers/plans/2026-12-23-listening-experience.md).

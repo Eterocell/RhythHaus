@@ -52,12 +52,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.eterocell.rhythhaus.LyricLine
 import com.eterocell.rhythhaus.PlaybackFailureKind
 import com.eterocell.rhythhaus.PlaybackStatus
 import com.eterocell.rhythhaus.RepeatMode
 import com.eterocell.rhythhaus.theme.HausColors
+import com.eterocell.rhythhaus.theme.HausSpacing
+import com.eterocell.rhythhaus.theme.HausShapes
+import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.ui.BackChip
 import com.eterocell.rhythhaus.ui.hausClickable
 import org.jetbrains.compose.resources.stringResource
@@ -133,19 +135,19 @@ internal fun RecoveryActionButton(
     val background =
         when {
             destructive -> HausColors.current.errorContainer
-            primary -> HausColors.current.textPrimary
+            primary -> HausColors.current.primaryAction
             else -> HausColors.current.surface
         }
     val contentColor =
         when {
             destructive -> HausColors.current.error
-            primary -> HausColors.current.background
+            primary -> HausColors.current.onPrimaryAction
             else -> HausColors.current.textPrimary
         }
     val focusColor =
         when {
             destructive -> HausColors.current.error
-            primary -> HausColors.current.background
+            primary -> HausColors.current.onPrimaryAction
             else -> HausColors.current.focus
         }
     val outerColor =
@@ -154,7 +156,7 @@ internal fun RecoveryActionButton(
     Box(
         modifier
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(HausShapes.group))
             .background(background)
             .hausClickable(
                 onClick = onClick,
@@ -166,7 +168,7 @@ internal fun RecoveryActionButton(
             Text(
                 label,
                 color = contentColor,
-                fontSize = 14.sp,
+                style = HausTypography.secondary,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
@@ -237,7 +239,7 @@ internal fun LyricsPanel(
     ) {
         Column(
             Modifier.fillMaxSize().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(HausSpacing.md),
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -248,8 +250,7 @@ internal fun LyricsPanel(
                 Text(
                     stringResource(Res.string.lyrics_title),
                     color = HausColors.current.textPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black,
+                    style = HausTypography.section,
                 )
                 BackChip(
                     onClick = onDismiss,
@@ -312,8 +313,7 @@ internal fun LyricsPanel(
                         color =
                             if (active) HausColors.current.primaryAction
                             else HausColors.current.textPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
+                        style = HausTypography.title,
                     )
                 }
             }
@@ -335,7 +335,7 @@ internal fun PlayerSubpanel(
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(HausSpacing.md),
         ) {
             BackChip(
                 onClick = onBack,
@@ -344,8 +344,7 @@ internal fun PlayerSubpanel(
             Text(
                 title,
                 color = HausColors.current.textPrimary,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Black,
+                style = HausTypography.compactTitle,
             )
         }
         Box(Modifier.fillMaxWidth().weight(1f)) { content() }
@@ -361,7 +360,7 @@ internal fun PanelActionButton(
     Box(
         modifier
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(HausShapes.group))
             .background(HausColors.current.surface)
             .hausClickable(onClick)
             .semantics { contentDescription = label }
@@ -371,7 +370,7 @@ internal fun PanelActionButton(
         Text(
             label,
             color = HausColors.current.primaryAction,
-            fontSize = 14.sp,
+            style = HausTypography.secondary,
             fontWeight = FontWeight.Bold,
         )
     }
@@ -395,7 +394,7 @@ internal fun PlaybackModeButton(
     Box(
         modifier
             .size(48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(HausShapes.group))
             .background(
                 if (selected) HausColors.current.primaryAction
                 else HausColors.current.surface)

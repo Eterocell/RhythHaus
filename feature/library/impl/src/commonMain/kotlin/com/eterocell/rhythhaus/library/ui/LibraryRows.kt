@@ -722,7 +722,7 @@ private fun CollectionCard(
                 ) {
                     Text(
                         text = title.take(2).uppercase().ifBlank { "♪" },
-                        color = Color.White.copy(alpha = 0.72f),
+                        color = HausColors.current.onPrimaryAction,
                         // Decorative monogram: scale like an image, not the title below it.
                         fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toSp() },
                         maxLines = 1,

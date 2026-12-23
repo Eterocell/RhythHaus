@@ -21,6 +21,8 @@ import com.eterocell.rhythhaus.ui.hausClickable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import com.eterocell.rhythhaus.ui.HausStatus
+import com.eterocell.rhythhaus.ui.HausStatusKind
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,14 +45,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.theme.HausColors
+import com.eterocell.rhythhaus.theme.HausShapes
 import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.ui.ArtworkImage
 import com.eterocell.rhythhaus.ui.ArtworkImageRole
@@ -260,7 +261,7 @@ public fun SearchContent(
                                     1.dp,
                                     HausColors.current.textSecondary.copy(
                                         alpha = 0.3f),
-                                    RoundedCornerShape(12.dp))) {
+                                    RoundedCornerShape(HausShapes.group))) {
                                 TextField(
                                     value = query,
                                     onValueChange = ::editQuery,
@@ -283,10 +284,7 @@ public fun SearchContent(
                                     useLabelAsPlaceholder = true,
                                     singleLine = true,
                                     textStyle =
-                                        TextStyle(
-                                            color =
-                                                HausColors.current.textPrimary,
-                                            fontSize = 15.sp),
+                                        HausTypography.body.copy(color = HausColors.current.textPrimary),
                                     cursorBrush =
                                         SolidColor(
                                             HausColors.current.primaryAction),
@@ -307,7 +305,7 @@ public fun SearchContent(
                                                                 HausColors
                                                                     .current
                                                                     .primaryAction,
-                                                            fontSize = 12.sp,
+                                                            style = HausTypography.label,
                                                             fontWeight =
                                                                 FontWeight
                                                                     .Black)
@@ -321,10 +319,8 @@ public fun SearchContent(
                             val guidance =
                                 stringResource(
                                     Res.string.search_blank_query_guidance)
-                            Text(
-                                guidance,
-                                color = HausColors.current.textSecondary,
-                                fontSize = 15.sp,
+                            HausStatus(
+                        guidance, HausStatusKind.Empty,
                                 modifier =
                                     Modifier.testTag(
                                             SearchBlankQueryGuidanceTestTag)
@@ -336,7 +332,7 @@ public fun SearchContent(
                             Text(
                                 resultCount,
                                 color = HausColors.current.textSecondary,
-                                fontSize = 13.sp,
+                                style = HausTypography.secondary,
                                 fontWeight = FontWeight.Medium,
                                 modifier =
                                     Modifier.testTag(SearchResultCountTestTag)
@@ -350,10 +346,8 @@ public fun SearchContent(
                                         Res.string
                                             .search_no_tracks_match_format,
                                         query)
-                                Text(
-                                    noMatch,
-                                    color = HausColors.current.textSecondary,
-                                    fontSize = 15.sp,
+                                HausStatus(
+                        noMatch, HausStatusKind.Empty,
                                     modifier =
                                         Modifier.padding(top = 24.dp)
                                             .testTag(SearchNoMatchTestTag)
@@ -700,7 +694,7 @@ private fun SearchNeutralArtwork() {
     Text(
         text = "♪",
         color = HausColors.current.textSecondary,
-        fontSize = 18.sp,
+        style = HausTypography.section,
         modifier =
             Modifier.clearAndSetSemantics {
                 testTag = SearchNeutralArtworkTestTag

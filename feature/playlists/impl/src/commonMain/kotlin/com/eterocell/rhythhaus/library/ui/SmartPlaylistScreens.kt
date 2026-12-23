@@ -30,6 +30,7 @@ import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.SmartPlaylistRule
 import com.eterocell.rhythhaus.library.SmartPlaylistSummary
 import com.eterocell.rhythhaus.theme.HausColors
+import com.eterocell.rhythhaus.theme.HausSpacing
 import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.ui.FeatureDismissal
 import com.eterocell.rhythhaus.ui.HausButton as Button
@@ -90,7 +91,7 @@ internal fun SmartRuleEditor(
     snapshot: PlaylistSnapshot,
     onRule: (SmartPlaylistRule) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(HausSpacing.sm)) {
         Text(stringResource(Res.string.smart_rule))
         listOf(
                 stringResource(Res.string.smart_favorites) to
@@ -146,7 +147,7 @@ internal fun SmartRuleEditor(
             is SmartPlaylistRule.RecentlyPlayed,
             is SmartPlaylistRule.RecentlyAdded -> {
                 Text(stringResource(Res.string.smart_count))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(HausSpacing.sm)) {
                     listOf(10, 25, 50).forEach { count ->
                         SmartChoice(
                             count.toString(),
@@ -265,7 +266,7 @@ internal fun SmartRuleDialog(
             body = {
                 Column(
                     Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    verticalArrangement = Arrangement.spacedBy(HausSpacing.sm)) {
                         Text(title)
                         val nameLabel =
                             stringResource(Res.string.playlist_create_name)
@@ -312,7 +313,7 @@ internal fun SmartRuleDialog(
             actions = {
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    horizontalArrangement = Arrangement.spacedBy(HausSpacing.sm)) {
                         CompactAction(
                             stringResource(Res.string.playlist_cancel),
                             Modifier.weight(1f),
@@ -387,7 +388,7 @@ public fun SmartPlaylistDetailScreen(
         beforeList = {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                horizontalArrangement = Arrangement.spacedBy(HausSpacing.sm)) {
                     CompactAction(
                         stringResource(Res.string.smart_edit),
                         Modifier.weight(1f)) {
@@ -407,7 +408,7 @@ public fun SmartPlaylistDetailScreen(
                 }
         }) {
             item(key = "playlist-count") {
-            Text(playlistTrackTotal(visible.size), color = HausColors.current.textSecondary)
+            Text(playlistTrackTotal(visible.size), color = HausColors.current.textSecondary, style = HausTypography.secondary)
         }
         if (projection.sourceMissing)
                 item { Text(stringResource(Res.string.smart_missing_source)) }

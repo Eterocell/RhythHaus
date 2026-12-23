@@ -19,6 +19,8 @@ import com.eterocell.rhythhaus.ui.supportsHausDesktopPointer
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import com.eterocell.rhythhaus.ui.HausStatus
+import com.eterocell.rhythhaus.ui.HausStatusKind
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -30,7 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.eterocell.rhythhaus.AlbumIdentity
 import com.eterocell.rhythhaus.Track
 import com.eterocell.rhythhaus.library.PlatformFolderPickerLauncher
@@ -339,15 +340,7 @@ public fun LibraryHomeContent(
                             }
                             if (emptyBrowseMessage != null) {
                                 item {
-                                    Text(
-                                        text = emptyBrowseMessage,
-                                        color =
-                                            HausColors.current.textSecondary,
-                                        fontSize = 15.sp,
-                                        modifier =
-                                            Modifier.fillMaxWidth()
-                                                .padding(vertical = 24.dp),
-                                    )
+                                    HausStatus(emptyBrowseMessage, HausStatusKind.Empty)
                                 }
                             }
                             when (browseMode) {

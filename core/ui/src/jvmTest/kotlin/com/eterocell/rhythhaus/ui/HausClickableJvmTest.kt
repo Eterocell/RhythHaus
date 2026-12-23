@@ -18,6 +18,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -31,6 +32,28 @@ private val lightHausPalette = hausPalette(HausPaletteId.Moss, isDark = false)
 private val darkHausPalette = hausPalette(HausPaletteId.Moss, isDark = true)
 
 class HausClickableJvmTest {
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun reducedMotionPressIsVisibleUntilCancelled() = runComposeUiTest(
+        effectContext = object : androidx.compose.ui.MotionDurationScale { override val scaleFactor = 0f },
+    ) {
+        setContent {
+            Box(Modifier.testTag("press").size(48.dp).background(Color.White).hausClickable { error("Cancelled") })
+        }
+        val action = onNodeWithTag("press")
+        fun centerPixel() = action.captureToImage().toPixelMap()[24, 24]
+        val initial = centerPixel()
+        action.performTouchInput { down(center) }
+        waitForIdle()
+        kotlin.test.assertNotEquals(initial, centerPixel())
+        action.performTouchInput {
+            moveTo(androidx.compose.ui.geometry.Offset(-100f, -100f))
+            up()
+        }
+        waitForIdle()
+        kotlin.test.assertEquals(initial, centerPixel())
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun focusedClickableDrawsTheActivePaletteOutline() = runComposeUiTest {

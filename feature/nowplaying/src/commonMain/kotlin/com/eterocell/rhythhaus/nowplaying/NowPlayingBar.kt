@@ -50,6 +50,9 @@ import androidx.compose.ui.unit.sp
 import com.eterocell.rhythhaus.PlaybackState
 import com.eterocell.rhythhaus.Track
 import com.eterocell.rhythhaus.theme.HausColors
+import com.eterocell.rhythhaus.theme.HausSpacing
+import com.eterocell.rhythhaus.theme.HausShapes
+import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.ui.ArtworkImage
 import com.eterocell.rhythhaus.ui.ArtworkImageRole
 import com.eterocell.rhythhaus.ui.VerticalSheetGestureDirection
@@ -62,7 +65,7 @@ internal const val NowPlayingBarPlayPauseTestTag = "NowPlayingBarPlayPause"
 internal const val NowPlayingBarNextTestTag = "NowPlayingBarNext"
 internal const val NowPlayingBarQueueTestTag = "NowPlayingBarQueue"
 
-private val dockMargin = 16.dp
+private val dockMargin = HausSpacing.lg
 
 internal fun showDockQueue(availableWidth: Dp): Boolean = availableWidth >= 400.dp
 
@@ -101,14 +104,14 @@ public fun NowPlayingBar(
     queueFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ): Unit {
-    val barShape: Shape = RoundedCornerShape(20.dp)
+    val barShape: Shape = RoundedCornerShape(HausShapes.overlay)
     val expansionFocus = remember { FocusRequester() }
     val queueFocused = remember { mutableStateOf(false) }
     val barModifier =
         modifier
             .fillMaxWidth()
             .testTag(NowPlayingBarRootTestTag)
-            .padding(start = dockMargin, end = dockMargin, bottom = 12.dp)
+            .padding(start = dockMargin, end = dockMargin, bottom = HausSpacing.md)
             .focusRequester(expansionFocus)
             .clip(barShape)
             .background(HausColors.current.surface)
@@ -140,7 +143,7 @@ public fun NowPlayingBar(
                 }
             Row(
                 Modifier.fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = HausSpacing.md, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Artwork(track, labels.albumArt, artworkLoader)
@@ -148,15 +151,14 @@ public fun NowPlayingBar(
                         Text(
                             track.title,
                             color = HausColors.current.textPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Black,
+                            style = HausTypography.secondary,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                         Text(
                             if (showQueue) labels.currentTrackArtistAlbum else track.artist,
                             color = HausColors.current.textSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
+                            style = HausTypography.label,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }
@@ -182,14 +184,14 @@ public fun NowPlayingBar(
                     Box(
                         Modifier.size(48.dp)
                             .testTag(NowPlayingBarPlayPauseTestTag)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(HausColors.current.textPrimary)
+                            .clip(RoundedCornerShape(HausShapes.control))
+                            .background(HausColors.current.primaryAction)
                             .then(
                                 if (interactive)
                                     Modifier.hausClickable(
                                         onClick = onPlayPause,
                                         focusColor =
-                                            HausColors.current.background,
+                                            HausColors.current.onPrimaryAction,
                                         outerColor =
                                             HausColors.current
                                                 .essentialBoundary,
@@ -201,7 +203,7 @@ public fun NowPlayingBar(
                                 if (playing) Icons.Filled.Pause
                                 else Icons.Filled.PlayArrow,
                                 if (playing) labels.pause else labels.play,
-                                tint = HausColors.current.background,
+                                tint = HausColors.current.onPrimaryAction,
                                 modifier = Modifier.size(20.dp))
                         }
                 }
@@ -222,7 +224,7 @@ private fun MiniPlayerActionButton(
     Box(
         modifier.size(48.dp)
             .testTag(testTag)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(HausShapes.control))
             .then(
                 when {
                     !interactive -> Modifier
@@ -253,7 +255,8 @@ private fun Artwork(
 ) {
     Box(
         Modifier.size(40.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .playbackCover(track.id, hero = false)
+            .clip(RoundedCornerShape(HausShapes.artwork))
             .background(
                 Brush.linearGradient(
                     listOf(
@@ -271,7 +274,7 @@ private fun Artwork(
                     Text(
                         track.title.firstOrNull()?.uppercase() ?: "♪",
                         color = Color.White,
-                        fontWeight = FontWeight.Black,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp)
                 }
         }

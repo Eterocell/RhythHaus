@@ -322,10 +322,10 @@ private fun action(
         colors =
             ButtonDefaults.buttonColors(
                 color =
-                    if (primary) HausColors.current.textPrimary
+                    if (primary) HausColors.current.primaryAction
                     else HausColors.current.surface,
                 contentColor =
-                    if (primary) HausColors.current.background
+                    if (primary) HausColors.current.onPrimaryAction
                     else HausColors.current.textPrimary,
                 disabledColor =
                     HausColors.current.textSecondary.copy(alpha = 0.28f),
@@ -335,7 +335,7 @@ private fun action(
             label,
             color =
                 if (enabled) {
-                    if (primary) HausColors.current.background
+                    if (primary) HausColors.current.onPrimaryAction
                     else HausColors.current.textPrimary
                 } else HausColors.current.textSecondary,
             style = HausTypography.secondary)

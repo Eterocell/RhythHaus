@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -90,13 +91,13 @@ public fun ScanningCard(
                     fileCountString(filesVisited),
                     trackCountString(tracksAdded)),
                 style = HausTypography.label,
-                color = HausColors.current.textPrimary.copy(alpha = 0.7f))
+                color = HausColors.current.textSecondary)
             if (!latestItem.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     latestItem,
                     style = HausTypography.label,
-                    color = HausColors.current.textPrimary.copy(alpha = 0.56f),
+                    color = HausColors.current.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
             }
@@ -292,7 +293,7 @@ public fun ScanOutcomePanel(
 
 /**
  * Settings-page action button: 48dp tall with the shared control shape. Primary
- * uses ink/paper; destructive uses a pulse tint; disabled uses the shared muted
+ * uses the active palette; destructive uses a pulse tint; disabled uses the shared muted
  * state.
  */
 @Composable
@@ -306,7 +307,7 @@ private fun ScanActionButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(48.dp),
+        modifier = modifier.heightIn(min = 48.dp),
         cornerRadius = HausShapes.control,
         colors =
             ButtonDefaults.buttonColors(
@@ -314,11 +315,11 @@ private fun ScanActionButton(
                     if (destructive) {
                         HausColors.current.errorContainer
                     } else {
-                        HausColors.current.textPrimary
+                        HausColors.current.primaryAction
                     },
                 contentColor =
                     if (destructive) HausColors.current.error
-                    else HausColors.current.background,
+                    else HausColors.current.onPrimaryAction,
                 disabledColor =
                     HausColors.current.textSecondary.copy(alpha = 0.28f),
                 disabledContentColor = HausColors.current.textSecondary),

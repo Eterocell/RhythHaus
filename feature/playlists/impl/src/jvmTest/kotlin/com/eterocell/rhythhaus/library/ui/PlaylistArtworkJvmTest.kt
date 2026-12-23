@@ -74,10 +74,10 @@ class PlaylistArtworkJvmTest {
             waitForIdle()
 
             waitUntil(timeoutMillis = 5_000) {
-                onAllNodes(hasText("P")).fetchSemanticsNodes().isEmpty()
+                onAllNodes(hasText("P"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
             }
             assertEquals(1, loadCalls.get())
-            onAllNodes(hasText("P")).assertCountEquals(0)
+            onAllNodes(hasText("P"), useUnmergedTree = true).assertCountEquals(0)
         }
 
     @OptIn(ExperimentalTestApi::class)
@@ -114,7 +114,8 @@ class PlaylistArtworkJvmTest {
         }
         waitUntil(timeoutMillis = 5_000) { loadCalls.get() == 1 }
         waitForIdle()
-        onAllNodes(hasText("P")).assertCountEquals(1)
+        onAllNodes(hasText("P"), useUnmergedTree = true).assertCountEquals(1)
+        onAllNodes(hasText("P")).assertCountEquals(0)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -152,7 +153,7 @@ class PlaylistArtworkJvmTest {
         waitForIdle()
 
         waitUntil(timeoutMillis = 5_000) {
-            onAllNodes(hasText("P")).fetchSemanticsNodes().isEmpty()
+            onAllNodes(hasText("P"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
         }
         assertEquals(0, loadCalls.get())
     }

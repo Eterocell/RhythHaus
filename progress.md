@@ -3,6 +3,13 @@
 - Canonical product priorities and release-evidence gates: [`roadmap.md`](roadmap.md).
 - Durable requirements and task status: [`openspec/changes/`](openspec/changes/). The dated handoffs below are newest first.
 
+## Handoff — 2026-12-23 App-wide Studio refinement
+
+- OMP / OpenSpec + Superpowers: [design](docs/superpowers/specs/2026-12-23-app-wide-ui-design.md), [plan](docs/superpowers/plans/2026-12-23-app-wide-ui.md), [change](openspec/changes/finish-app-wide-ui-experience/tasks.md). Extended the listening work to themed actions, management/details, status surfaces, player cover transitions and host input. No host dependency or SDK changes.
+- Final Gradle focused UI checks: 381 JVM tests, zero skips/failures (core UI 48, library 56, settings 41, playlists 28, search 7, onboarding 15, now playing 90, shared 93, desktop 3). Desktop compile and `:shared:compileAndroidMain` passed. `:shared:iosSimulatorArm64Test` passed 339 tests and Xcode Debug iPhone 17e simulator build passed.
+- Rendered 40 temporary Skiko captures (360×800 and 1280×800, EN/light and ZH/dark, 100% and 200%, library/player/playlist hub/search/settings). Corrected low contrast on dark collection initials and truncation in appearance choices; repeated captures. Instrumentation removed. Local `/tmp/studio-adjusted.jpg` shows selected results. Fresh iOS 27.3 boot and relaunch: EN/light and ZH/dark Next/Skip on first page (`/tmp/studio-native.jpg`), before final appearance and artwork adjustments. Native 800×600 macOS Settings captured with temporary isolated user.home; app intentionally terminated after inspection (`:desktopApp:run` exit 143). Command-F sent to an unfocused process did not prove shortcut dispatch. No interactive desktop sign-off.
+- Strict validation passed for finish-app-wide-ui-experience, studio-ui-redesign, desktop-ergonomics-polish, ui-layout-hierarchy-polish, ui-design-system-consistency and ui-ux-fixes-batch. Keep earlier mixed manual acceptance boxes open. No attached Android device. Build owner still needs Android host and standalone library iOS linker fixes below. Next QA: foreground desktop hotkeys, Finder drops/hover, screen readers, physical controls, real import and playback, independent review and full platform matrix; no automatic archival.
+
 ## Handoff — 2026-12-23 Management, accessibility and motion
 
 - OMP / OpenSpec `complete-ui-interaction-quality`: Management/editing, reduced motion, interruptible expansion, focused queue removal and decorative artwork regression checks passed. The 320 dp visual review exposed clipped mode buttons and artwork; reflowed both and re-rendered. See integration evidence below.

@@ -3579,6 +3579,17 @@ class LibraryAppShellJvmTest {
                     onNodeWithTag("NowPlayingQueueList").assertIsDisplayed()
                     onNodeWithTag("DesktopQueueInspector").assertIsDisplayed()
                     if (width >= 1000) onNodeWithTag("NowPlayingBarNext").assertIsDisplayed()
+                    if (width == 719) {
+                        onRoot().performKeyInput {
+                            keyDown(Key.Tab)
+                            keyUp(Key.Tab)
+                            keyDown(Key.MetaLeft)
+                            keyDown(Key.Comma)
+                            keyUp(Key.Comma)
+                            keyUp(Key.MetaLeft)
+                        }
+                        onNodeWithTag("settings-list").assertDoesNotExist()
+                    }
                     assertEquals("current", controller.state.value.currentOccurrenceId)
                     assertEquals(PlaybackStatus.Playing, controller.state.value.status)
                     assertEquals(16_000L, controller.state.value.positionMillis)
@@ -3615,7 +3626,15 @@ class LibraryAppShellJvmTest {
                 )
                 onNodeWithContentDescription("Queue").performClick()
                 onNodeWithTag("DesktopQueueInspector").assertDoesNotExist()
-                onNodeWithTag("NowPlayingBarQueue", useUnmergedTree = true).assertIsFocused()
+                val queueButton = onNodeWithTag("NowPlayingBarQueue", useUnmergedTree = true)
+                queueButton.assertIsFocused()
+                queueButton.performKeyInput {
+                    keyDown(Key.MetaLeft)
+                    keyDown(Key.Comma)
+                    keyUp(Key.Comma)
+                    keyUp(Key.MetaLeft)
+                }
+                onNodeWithTag("settings-list").assertIsDisplayed()
                 controller.release()
             }
         }

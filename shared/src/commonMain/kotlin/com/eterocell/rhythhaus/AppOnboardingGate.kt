@@ -3,6 +3,8 @@ package com.eterocell.rhythhaus
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import com.eterocell.rhythhaus.ui.HausStatus
+import com.eterocell.rhythhaus.ui.HausStatusKind
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +22,10 @@ import org.jetbrains.compose.resources.stringResource
 import rhythhaus.shared.generated.resources.Res
 import rhythhaus.shared.generated.resources.onboarding_loading
 import rhythhaus.shared.generated.resources.onboarding_save_failed
-import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import com.eterocell.rhythhaus.theme.HausSpacing
 
 internal data class AppOnboardingPresentation(
     val initialOnboarding: OnboardingLaunchMode?,
@@ -88,6 +93,10 @@ internal fun OnboardingLoadingSurface() {
                 .testTag("onboarding-loading"),
         contentAlignment = Alignment.Center,
     ) {
-        Text(stringResource(Res.string.onboarding_loading))
+        HausStatus(
+            stringResource(Res.string.onboarding_loading),
+            HausStatusKind.Loading,
+            androidx.compose.ui.Modifier.widthIn(max = 480.dp).padding(HausSpacing.lg),
+        )
     }
 }

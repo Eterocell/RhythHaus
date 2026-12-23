@@ -1,7 +1,6 @@
 package com.eterocell.rhythhaus.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -484,13 +483,13 @@ public fun SettingsScreen(
                                             Modifier.fillMaxWidth()
                                                 .padding(horizontal = 2.dp),
                                             verticalArrangement =
-                                                Arrangement.spacedBy(4.dp)) {
+                                                Arrangement.spacedBy(HausSpacing.xs)) {
                                                 Text(
                                                     labels.outputStatusTitle,
                                                     color =
                                                         HausColors.current
                                                             .textPrimary,
-                                                    fontSize = 14.sp,
+                                                    style = HausTypography.secondary,
                                                     fontWeight =
                                                         FontWeight.Bold)
                                                 Text(
@@ -503,7 +502,7 @@ public fun SettingsScreen(
                                                     color =
                                                         HausColors.current
                                                             .textSecondary,
-                                                    fontSize = 13.sp)
+                                                    style = HausTypography.secondary)
                                             }
                                     }
                                     item(key = SettingsSectionSourcesTag) {
@@ -539,7 +538,7 @@ public fun SettingsScreen(
                                                 color =
                                                     HausColors.current
                                                         .textSecondary,
-                                                fontSize = 13.sp,
+                                                style = HausTypography.secondary,
                                                 fontWeight = FontWeight.Bold)
                                         }
                                         items(
@@ -599,19 +598,18 @@ public fun SettingsScreen(
                                                             enabled = false,
                                                             modifier =
                                                                 pickerModifier,
-                                                            cornerRadius =
-                                                                16.dp,
+                                                            cornerRadius = HausShapes.control,
                                                             colors =
                                                                 ButtonDefaults
                                                                     .buttonColors(
                                                                         color =
                                                                             HausColors
                                                                                 .current
-                                                                                .textPrimary,
+                                                                                .primaryAction,
                                                                         contentColor =
                                                                             HausColors
                                                                                 .current
-                                                                                .background,
+                                                                                .onPrimaryAction,
                                                                         disabledColor =
                                                                             HausColors
                                                                                 .current
@@ -625,8 +623,7 @@ public fun SettingsScreen(
                                                                                 .textSecondary)) {
                                                                 Text(
                                                                     pickerLabel,
-                                                                    fontSize =
-                                                                        14.sp,
+                                                                    style = HausTypography.secondary,
                                                                     fontWeight =
                                                                         FontWeight
                                                                             .Bold)
@@ -639,18 +636,18 @@ public fun SettingsScreen(
                                                     modifier =
                                                         pickerModifier.testTag(
                                                             SettingsPickerTestTag),
-                                                    cornerRadius = 16.dp,
+                                                    cornerRadius = HausShapes.control,
                                                     colors =
                                                         ButtonDefaults
                                                             .buttonColors(
                                                                 color =
                                                                     HausColors
                                                                         .current
-                                                                        .textPrimary,
+                                                                        .primaryAction,
                                                                 contentColor =
                                                                     HausColors
                                                                         .current
-                                                                        .background,
+                                                                        .onPrimaryAction,
                                                                 disabledColor =
                                                                     HausColors
                                                                         .current
@@ -664,7 +661,7 @@ public fun SettingsScreen(
                                                                         .textSecondary)) {
                                                         Text(
                                                             pickerLabel,
-                                                            fontSize = 14.sp,
+                                                            style = HausTypography.secondary,
                                                             fontWeight =
                                                                 FontWeight.Bold)
                                                     }
@@ -676,7 +673,7 @@ public fun SettingsScreen(
                                                 color =
                                                     HausColors.current
                                                         .textSecondary,
-                                                fontSize = 13.sp,
+                                                style = HausTypography.secondary,
                                                 lineHeight = 18.sp,
                                                 fontWeight = FontWeight.Medium)
                                         }
@@ -713,8 +710,7 @@ public fun SettingsScreen(
                                                             enabled = false,
                                                             modifier =
                                                                 clearModifier,
-                                                            cornerRadius =
-                                                                16.dp,
+                                                            cornerRadius = HausShapes.control,
                                                             colors =
                                                                 ButtonDefaults
                                                                     .buttonColors(
@@ -737,8 +733,7 @@ public fun SettingsScreen(
                                                                 Text(
                                                                     labels
                                                                         .clearLibrary,
-                                                                    fontSize =
-                                                                        14.sp,
+                                                                    style = HausTypography.secondary,
                                                                     fontWeight =
                                                                         FontWeight
                                                                             .Bold)
@@ -752,7 +747,7 @@ public fun SettingsScreen(
                                                     modifier =
                                                         clearModifier.testTag(
                                                             SettingsClearTestTag),
-                                                    cornerRadius = 16.dp,
+                                                    cornerRadius = HausShapes.control,
                                                     colors =
                                                         ButtonDefaults
                                                             .buttonColors(
@@ -766,7 +761,7 @@ public fun SettingsScreen(
                                                                         .error)) {
                                                         Text(
                                                             labels.clearLibrary,
-                                                            fontSize = 14.sp,
+                                                            style = HausTypography.secondary,
                                                             fontWeight =
                                                                 FontWeight.Bold)
                                                     }
@@ -775,16 +770,11 @@ public fun SettingsScreen(
                                         Column(
                                             Modifier.fillMaxWidth()
                                                 .background(
-                                                    HausColors.current.surface
-                                                        .copy(alpha = .54f),
-                                                    RoundedCornerShape(16.dp))
-                                                .border(
-                                                    1.dp,
-                                                    HausColors.current.divider,
-                                                    RoundedCornerShape(16.dp))
-                                                .padding(14.dp),
+                                                    HausColors.current.raisedSurface,
+                                RoundedCornerShape(HausShapes.group))
+                                                .padding(HausSpacing.lg),
                                             verticalArrangement =
-                                                Arrangement.spacedBy(8.dp)) {
+                                                Arrangement.spacedBy(HausSpacing.sm)) {
                                                 Text(
                                                     stringResource(
                                                         Res.string
@@ -792,7 +782,7 @@ public fun SettingsScreen(
                                                     color =
                                                         HausColors.current
                                                             .textPrimary,
-                                                    fontSize = 14.sp,
+                                                    style = HausTypography.secondary,
                                                     fontWeight =
                                                         FontWeight.Bold)
                                                 Text(
@@ -802,7 +792,7 @@ public fun SettingsScreen(
                                                     color =
                                                         HausColors.current
                                                             .textSecondary,
-                                                    fontSize = 12.sp)
+                                                    style = HausTypography.label)
                                                 Button(
                                                     onClick = {
                                                         if (!cacheBusy) {
@@ -876,7 +866,7 @@ public fun SettingsScreen(
                                                         color =
                                                             HausColors.current
                                                                 .textSecondary,
-                                                        fontSize = 12.sp)
+                                                        style = HausTypography.label)
                                                 }
                                             }
                                     }
@@ -960,7 +950,7 @@ private fun SettingsSectionHeading(label: String, tag: String) {
                 .testTag(tag)
                 .semantics { heading() }
                 .padding(bottom = HausSpacing.sm),
-        color = HausColors.current.textPrimary,
+        color = HausColors.current.primaryAction,
         style = HausTypography.section)
 }
 
@@ -970,14 +960,14 @@ private fun ReviewOnboardingRow(onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .heightIn(min = hausActionTarget)
-            .hausFocusIndicator(shape = RoundedCornerShape(8.dp))
+            .hausFocusIndicator(shape = RoundedCornerShape(HausShapes.control))
             .clickable(onClick = onClick)
             .testTag(SettingsReviewOnboardingTestTag)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = label
             }
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = HausSpacing.xs, vertical = HausSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -990,7 +980,7 @@ private fun ReviewOnboardingRow(onClick: () -> Unit) {
             label,
             Modifier.weight(1f),
             HausColors.current.textPrimary,
-            fontSize = 16.sp,
+            style = HausTypography.title,
             fontWeight = FontWeight.Bold)
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -1005,11 +995,11 @@ private fun AboutRow(onClick: () -> Unit) =
     Row(
         Modifier.fillMaxWidth()
             .heightIn(min = hausActionTarget)
-            .hausFocusIndicator(shape = RoundedCornerShape(8.dp))
+            .hausFocusIndicator(shape = RoundedCornerShape(HausShapes.control))
             .clickable(onClick = onClick)
             .testTag(SettingsAboutTestTag)
             .semantics(mergeDescendants = true) { role = Role.Button }
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = HausSpacing.xs, vertical = HausSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RhythHausAppIcon(
@@ -1021,7 +1011,7 @@ private fun AboutRow(onClick: () -> Unit) =
             stringResource(Res.string.about),
             Modifier.weight(1f),
             HausColors.current.textPrimary,
-            fontSize = 16.sp,
+            style = HausTypography.title,
             fontWeight = FontWeight.Bold)
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,

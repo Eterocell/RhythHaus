@@ -140,6 +140,8 @@ class DrillDownViewJvmTest {
 
         onAllNodes(hasText("3 tracks · Artist")).assertCountEquals(1)
         onNodeWithText("AL").assertIsDisplayed()
+        val summary = onNodeWithText("3 tracks · Artist").fetchSemanticsNode().boundsInRoot
+        kotlin.test.assertTrue(summary.bottom < 320f, "Keep room for tracks below the cover: $summary")
         onAllNodes(hasText("Now playing")).assertCountEquals(1)
         assertEquals(tracks().map(Track::id), visibleReports.last())
         assertEquals(listOf(0, 0), scrolls.first().toList())

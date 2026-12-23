@@ -35,11 +35,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.eterocell.rhythhaus.theme.HausColors
+import com.eterocell.rhythhaus.theme.HausSpacing
+import com.eterocell.rhythhaus.theme.HausTypography
+import com.eterocell.rhythhaus.theme.HausShapes
 import com.eterocell.rhythhaus.theme.HausPaletteId
 import com.eterocell.rhythhaus.theme.HausThemeColorSource
 import com.eterocell.rhythhaus.theme.RhythHausThemeMode
@@ -86,16 +87,18 @@ internal fun AppearancePreferences(
         Modifier.fillMaxWidth()
             .background(
                 HausColors.current.surface.copy(alpha = .54f),
-                RoundedCornerShape(16.dp),
+                RoundedCornerShape(HausShapes.group),
             )
-            .border(1.dp, HausColors.current.divider, RoundedCornerShape(16.dp))
+            .border(1.dp, HausColors.current.divider, RoundedCornerShape(HausShapes.group))
             .testTag(SettingsThemeTestTag)
             .padding(horizontal = horizontal, vertical = vertical),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(HausSpacing.md),
     ) {
-        Row(
-            Modifier.fillMaxWidth().selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        androidx.compose.foundation.layout.FlowRow(
+            maxItemsInEachRow = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f) 1 else 3,
+            verticalArrangement = Arrangement.spacedBy(HausSpacing.sm),
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(HausSpacing.sm),
         ) {
             RhythHausThemeMode.settingsOptions.forEach { mode ->
                 val selected = mode == appearance.themeMode
@@ -105,12 +108,12 @@ internal fun AppearancePreferences(
                         .heightIn(min = 62.dp)
                         .clip(shape)
                         .background(
-                            if (selected) HausColors.current.textPrimary
+                            if (selected) HausColors.current.primaryAction
                             else HausColors.current.background,
                         )
                         .hausFocusIndicator(
                             color =
-                                if (selected) HausColors.current.background
+                                if (selected) HausColors.current.onPrimaryAction
                                 else HausColors.current.focus,
                             shape = shape,
                             outerColor =
@@ -135,33 +138,32 @@ internal fun AppearancePreferences(
                     Text(
                         mode.label(),
                         color =
-                            if (selected) HausColors.current.background
+                            if (selected) HausColors.current.onPrimaryAction
                             else HausColors.current.textPrimary,
-                        fontSize = 14.sp,
+                        style = HausTypography.secondary,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         mode.description(),
                         color =
-                            if (selected) HausColors.current.background
+                            if (selected) HausColors.current.onPrimaryAction
                             else HausColors.current.textSecondary,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        style = HausTypography.label,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
             }
         }
         Column(
             Modifier.fillMaxWidth().selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(HausSpacing.sm),
         ) {
             val paletteOptions = HausPaletteId.settingsOptions
             for (rowStartIndex in paletteOptions.indices step 2) {
                 val rowEndIndex = minOf(rowStartIndex + 2, paletteOptions.size)
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(HausSpacing.sm),
                 ) {
                     for (paletteIndex in rowStartIndex until rowEndIndex) {
                         val paletteId = paletteOptions[paletteIndex]
@@ -207,7 +209,7 @@ internal fun AppearancePreferences(
                         .testTag("settings-appearance-source")
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 color = HausColors.current.textSecondary,
-                fontSize = 13.sp,
+                style = HausTypography.secondary,
             )
         }
         if (appearance.isSaving) {
@@ -216,7 +218,7 @@ internal fun AppearancePreferences(
                 modifier =
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = HausColors.current.textSecondary,
-                fontSize = 13.sp,
+                style = HausTypography.secondary,
             )
         }
         if (appearance.saveFailed) {
@@ -231,7 +233,7 @@ internal fun AppearancePreferences(
                             error(errorMessage)
                         },
                 color = HausColors.current.error,
-                fontSize = 13.sp,
+                style = HausTypography.secondary,
             )
             Button(
                 onClick = onRetryAppearanceSave,
@@ -288,13 +290,13 @@ private fun PalettePreviewChoice(
             }
             .testTag("settings-palette-${paletteId.serialized}")
             .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(HausSpacing.sm),
     ) {
         Text(
             paletteId.label(),
             color =
                 if (selected) colors.onSelectedSurface else colors.textPrimary,
-            fontSize = 14.sp,
+            style = HausTypography.secondary,
             fontWeight = FontWeight.Bold,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -342,7 +344,7 @@ private fun MonetPreference(
             .testTag("settings-monet-switch")
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(HausSpacing.md),
     ) {
         Column(
             Modifier.weight(1f),
@@ -350,13 +352,13 @@ private fun MonetPreference(
                 Text(
                     stringResource(Res.string.appearance_monet_title),
                     color = HausColors.current.textPrimary,
-                    fontSize = 14.sp,
+                    style = HausTypography.secondary,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     stringResource(Res.string.appearance_monet_explanation),
                     color = HausColors.current.textSecondary,
-                    fontSize = 12.sp,
+                    style = HausTypography.label,
                 )
             }
         Box(

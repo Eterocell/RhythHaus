@@ -26,15 +26,15 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.eterocell.rhythhaus.Track
 import com.eterocell.rhythhaus.theme.HausColors
+import com.eterocell.rhythhaus.theme.HausSpacing
 import com.eterocell.rhythhaus.theme.HausShapes
 import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.ui.ArtworkImage
@@ -166,6 +166,7 @@ public fun DrillDownView(
                 paneTitle = title
             },
     ) {
+        val coverLimit = (maxHeight * 0.48f).coerceIn(112.dp, 360.dp)
         val drillDownBackdrop = rememberRhythHausBackdrop()
         val listState = rememberLazyListState()
         val topBarArtworkState =
@@ -206,14 +207,14 @@ public fun DrillDownView(
                             androidx.compose.foundation.layout.PaddingValues(
                                 bottom = bottomContentPadding,
                             ),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(HausSpacing.xs),
                     ) {
                         item(key = "detail-artwork") {
                             BoxWithConstraints(
-                                Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                                Modifier.fillMaxWidth().padding(bottom = HausSpacing.md),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                val artworkSize = maxWidth.coerceAtMost(360.dp)
+                                val artworkSize = maxWidth.coerceAtMost(coverLimit)
                                 Box(
                                     Modifier.size(artworkSize)
                                         .aspectRatio(1f)
@@ -243,11 +244,12 @@ public fun DrillDownView(
                                             Text(
                                                 text =
                                                     title.take(2).uppercase(),
-                                                color = Color.White,
+                                                color = HausColors.current.onPrimaryAction,
                                                 style =
                                                     HausTypography.pageTitle,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 40.sp,
+                                                fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toSp() },
+                                            maxLines = 1,
                                             )
                                         },
                                     )
@@ -255,8 +257,14 @@ public fun DrillDownView(
                             }
                         }
                         item(key = "detail-summary") {
-                            Box(Modifier.padding(bottom = 14.dp)) {
-                                SectionLabel(title = subtitle, subtitle = null)
+                            Box(Modifier.padding(bottom = HausSpacing.md)) {
+                                Text(
+                                subtitle,
+                                modifier = Modifier.fillMaxWidth().semantics { heading() },
+                                style = HausTypography.title,
+                                color = HausColors.current.textSecondary,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
                             }
                         }
                         items(tracks, key = { it.id }) { track ->

@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import com.eterocell.rhythhaus.ui.HausStatus
+import com.eterocell.rhythhaus.ui.HausStatusKind
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -27,14 +30,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.PlaylistSummary
 import com.eterocell.rhythhaus.library.SmartPlaylistRule
 import com.eterocell.rhythhaus.theme.HausColors
+import com.eterocell.rhythhaus.theme.HausShapes
+import com.eterocell.rhythhaus.theme.HausSpacing
+import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.ui.ArtworkImageRole
 import com.eterocell.rhythhaus.ui.FeatureDismissal
 import com.eterocell.rhythhaus.ui.HausButton as Button
@@ -80,13 +84,13 @@ public fun PlaylistHubScreen(
     PlaylistScreenFrame {
         if (state.isLoading && !state.hasConfirmedSnapshot) {
             item(key = "loading") {
-                EmptyPlaylistMessage(loadingLabel)
+                HausStatus(loadingLabel, HausStatusKind.Loading)
             }
         } else if (state.readErrorMessage != null &&
             !state.hasConfirmedSnapshot) {
             item(key = "read-error") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    EmptyPlaylistMessage(loadFailedLabel)
+                    HausStatus(loadFailedLabel, HausStatusKind.Failure)
                     CompactAction(
                         retryLabel, Modifier.fillMaxWidth(), onClick = onRetry)
                 }
@@ -100,21 +104,22 @@ public fun PlaylistHubScreen(
                     },
                     modifier =
                         Modifier.fillMaxWidth()
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("playlist-hub-create"),
-                    cornerRadius = 16.dp,
+                    cornerRadius = HausShapes.control,
                     colors =
                         ButtonDefaults.buttonColors(
-                            HausColors.current.textPrimary,
-                            HausColors.current.background),
+                            HausColors.current.primaryAction,
+                            HausColors.current.onPrimaryAction),
                 ) {
                     Text(
                         stringResource(Res.string.playlist_create),
-                        fontWeight = FontWeight.Black)
+                        style = HausTypography.title)
                 }
             }
             item(key = "static-heading") {
-                Text(stringResource(Res.string.playlist_static_section), Modifier.semantics { heading() })
+                Text(stringResource(Res.string.playlist_static_section), Modifier.padding(top = HausSpacing.sm).semantics { heading() },
+                style = HausTypography.section, color = HausColors.current.textPrimary)
             }
             if (state.confirmedSnapshot.playlists.isEmpty()) {
                 item(key = "static-empty") {
@@ -136,7 +141,8 @@ public fun PlaylistHubScreen(
                     }
             }
             item(key = "smart-heading") {
-                Text(stringResource(Res.string.smart_rules), Modifier.semantics { heading() })
+                Text(stringResource(Res.string.smart_rules), Modifier.padding(top = HausSpacing.sm).semantics { heading() },
+                style = HausTypography.section, color = HausColors.current.textPrimary)
             }
             if (state.confirmedSnapshot.smartPlaylists.isEmpty()) {
                 item(key = "smart-empty") {
@@ -148,7 +154,7 @@ public fun PlaylistHubScreen(
                     state.confirmedSnapshot.smartPlaylists,
                     key = { "smart-${it.id}" }) { smart ->
                         CompactAction(
-                            smart.name, Modifier.fillMaxWidth().height(48.dp)) {
+                            smart.name, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                 onOpenSmartPlaylist(smart.id)
                             }
                     }
@@ -334,7 +340,7 @@ internal fun PlaylistRowArtwork(
             Text(
                 title.firstOrNull()?.uppercase() ?: "♪",
                 color = HausColors.current.textPrimary,
-                fontWeight = FontWeight.Black)
+                style = HausTypography.title)
         }
     }
 }
@@ -353,29 +359,29 @@ internal fun PlaylistHubRow(
             entryCount)
     Card(
         modifier =
-            Modifier.clip(RoundedCornerShape(20.dp))
+            Modifier.clip(RoundedCornerShape(HausShapes.group))
                 .fillMaxWidth()
                 .hausClickable(onClick)
                 .semantics { contentDescription = label },
-        cornerRadius = 20.dp,
+        cornerRadius = HausShapes.group,
         colors = CardDefaults.defaultColors(HausColors.current.surface)) {
             Row(
-                Modifier.padding(16.dp),
+                Modifier.padding(HausSpacing.lg),
                 verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             playlist.name,
                             color = HausColors.current.textPrimary,
-                            fontWeight = FontWeight.Black)
+                            style = HausTypography.title)
                         Text(
                             playlistTrackTotal(entryCount),
                             color = HausColors.current.textSecondary,
-                            fontSize = 12.sp)
+                            style = HausTypography.label)
                     }
                     Text(
                         "›",
                         color = HausColors.current.primaryAction,
-                        fontSize = 24.sp)
+                        style = HausTypography.compactTitle)
                 }
         }
 }

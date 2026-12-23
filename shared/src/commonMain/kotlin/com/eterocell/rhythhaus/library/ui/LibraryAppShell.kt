@@ -80,6 +80,7 @@ import com.eterocell.rhythhaus.library.selectLibraryTrackForPlayback
 import com.eterocell.rhythhaus.mediastore.MediaStoreAudioPermissionState
 import com.eterocell.rhythhaus.notificationpermission.MediaNotificationPermissionState
 import com.eterocell.rhythhaus.nowplaying.NowPlayingPanel
+import com.eterocell.rhythhaus.nowplaying.PlaybackArtworkTransition
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupSettingsLabels
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupSettingsSection
 import com.eterocell.rhythhaus.playlistbackup.PlaylistBackupUiAction
@@ -414,7 +415,7 @@ fun LibraryHomeScreen(
     val nowPlayingDockFocusRequester = remember { FocusRequester() }
     var playerWasOpened by remember { mutableStateOf(false) }
     var screenHeightPx by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(appState.showNowPlaying) {
+    LaunchedEffect(appState.showNowPlaying, reducedMotion) {
         val target = if (appState.showNowPlaying) 1f else 0f
         if (reducedMotion) expandProgress.snapTo(target)
         else expandProgress.animateTo(target, tween(200))
@@ -714,11 +715,11 @@ fun LibraryHomeScreen(
         )
     val predictiveBackProgress = navigationEventBackHandler.predictiveProgress
     val predictiveBackOffset = remember { Animatable(0f) }
-    LaunchedEffect(predictiveBackProgress) {
-        if (predictiveBackProgress > 0f) {
-            predictiveBackOffset.snapTo(40 * predictiveBackProgress)
-        } else if (reducedMotion) {
+    LaunchedEffect(predictiveBackProgress, reducedMotion) {
+        if (reducedMotion) {
             predictiveBackOffset.snapTo(0f)
+        } else if (predictiveBackProgress > 0f) {
+            predictiveBackOffset.snapTo(40 * predictiveBackProgress.coerceAtMost(1f))
         } else {
             predictiveBackOffset.animateTo(0f, tween(150))
         }
@@ -1088,7 +1089,8 @@ fun LibraryHomeScreen(
         }
     }
 
-    HausWindowOverlayHost(modifier = modifier.fillMaxSize()) {
+    @Composable
+    fun ShellContent() {
         BoxWithConstraints(
             modifier =
                 Modifier.fillMaxSize()
@@ -1260,6 +1262,7 @@ fun LibraryHomeScreen(
             val overlayVisible = LocalHausWindowOverlayVisible.current
             val desktopShortcuts =
                 if (supportsHausDesktopPointer &&
+                    !modalQueue &&
                     appShellInteractive &&
                     !overlayVisible &&
                     trackSelectionState.selectedTrackIds.isEmpty() &&
@@ -1795,5 +1798,9 @@ fun LibraryHomeScreen(
                 )
             }
         }
+    }
+
+    HausWindowOverlayHost(modifier = modifier.fillMaxSize()) {
+        PlaybackArtworkTransition(appState.showNowPlaying, reducedMotion) { ShellContent() }
     }
 }

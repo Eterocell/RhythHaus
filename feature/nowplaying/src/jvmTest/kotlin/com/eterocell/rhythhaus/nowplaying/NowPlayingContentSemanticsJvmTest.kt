@@ -1038,7 +1038,7 @@ public class NowPlayingContentSemanticsJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    public fun focusedInkBackedRecoveryActionUsesPaperInnerAndOutlineOuterBands():
+    public fun focusedRecoveryActionContrastsWithPrimaryFillAndSurface():
         Unit = withEnglishLocale {
         runComposeUiTest {
             val engine = RecoveryPlaybackEngine()
@@ -1077,9 +1077,9 @@ public class NowPlayingContentSemanticsJvmTest {
                 "Primary action should draw an outer boundary against its surface",
             )
             assertEquals(
-                lightHausPalette.background.toArgb(),
+                lightHausPalette.onPrimaryAction.toArgb(),
                 pixels[3, centerY].toArgb(),
-                "Primary action should draw an inner boundary against its ink fill",
+                "Primary action should draw an inner boundary against its primary fill",
             )
         }
     }

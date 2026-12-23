@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,11 +118,11 @@ public fun Modifier.hausClickable(
 ): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
     return hausFocusIndicator(color = focusColor, outerColor = outerColor)
+        .hausDesktopHover(enabled = true)
+        .hausPressFeedback(interactionSource, focusColor)
         .clickable(
             interactionSource = interactionSource,
-            indication =
-                ripple(
-                    bounded = true, color = HausColors.current.primaryAction),
+            indication = if (rememberHausReducedMotion()) null else ripple(bounded = true, color = focusColor),
             onClick = onClick)
 }
 
@@ -157,12 +158,22 @@ public fun Modifier.hausCombinedClickable(
 ): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
     return hausFocusIndicator(color = focusColor)
+        .hausDesktopHover(enabled = true)
+        .hausPressFeedback(interactionSource, focusColor)
         .combinedClickable(
             interactionSource = interactionSource,
-            indication =
-                ripple(
-                    bounded = true, color = HausColors.current.primaryAction),
+            indication = if (rememberHausReducedMotion()) null else ripple(bounded = true, color = focusColor),
             onClick = onClick,
             onLongClick = onLongClick,
             onLongClickLabel = onLongClickLabel)
+}
+
+@Composable
+private fun Modifier.hausPressFeedback(source: MutableInteractionSource, tint: Color): Modifier {
+    if (!rememberHausReducedMotion()) return this
+    val pressed = source.collectIsPressedAsState()
+    return drawWithContent {
+        drawContent()
+        if (pressed.value) drawRect(tint.copy(alpha = 0.12f))
+    }
 }

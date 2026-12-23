@@ -37,6 +37,8 @@ import com.eterocell.rhythhaus.PlayableTrack
 import com.eterocell.rhythhaus.library.PlaylistEntry
 import com.eterocell.rhythhaus.library.PlaylistSummary
 import com.eterocell.rhythhaus.theme.HausColors
+import com.eterocell.rhythhaus.theme.HausSpacing
+import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.ui.FeatureDismissal
 import com.eterocell.rhythhaus.ui.HausControlIcon
 import com.eterocell.rhythhaus.ui.HausControlSymbol
@@ -186,7 +188,7 @@ public fun PlaylistDetailScreen(
             } else {
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    horizontalArrangement = Arrangement.spacedBy(HausSpacing.sm)) {
                         CompactAction(
                             stringResource(Res.string.playlist_add_tracks),
                             Modifier.weight(1f),
@@ -209,7 +211,7 @@ public fun PlaylistDetailScreen(
         },
     ) {
         item(key = "playlist-count") {
-            Text(playlistTrackTotal(model.rows.size), color = HausColors.current.textSecondary)
+            Text(playlistTrackTotal(model.rows.size), color = HausColors.current.textSecondary, style = HausTypography.secondary)
         }
         if (model.rows.isEmpty())
             item(key = "empty") {
@@ -462,7 +464,7 @@ internal fun PlaylistEntryRow(
                     Text(
                         duration,
                         color = HausColors.current.textSecondary,
-                        fontSize = 12.sp)
+                        style = HausTypography.label)
                     if (editing &&
                         layoutPolicy.actionPlacement ==
                             PlaylistDetailActionPlacement.Inline)

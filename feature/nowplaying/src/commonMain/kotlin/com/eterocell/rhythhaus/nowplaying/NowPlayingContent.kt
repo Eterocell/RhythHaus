@@ -56,7 +56,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.eterocell.rhythhaus.PlaybackController
 import com.eterocell.rhythhaus.PlaybackState
 import com.eterocell.rhythhaus.PlaybackStatus
@@ -67,6 +66,9 @@ import com.eterocell.rhythhaus.Track
 import com.eterocell.rhythhaus.nowplaying.ui.MusicProgressScrubber
 import com.eterocell.rhythhaus.parseLyrics
 import com.eterocell.rhythhaus.theme.HausColors
+import com.eterocell.rhythhaus.theme.HausSpacing
+import com.eterocell.rhythhaus.theme.HausShapes
+import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.ui.ArtworkImage
 import com.eterocell.rhythhaus.ui.ArtworkImageRole
 import com.eterocell.rhythhaus.ui.HausIconButton
@@ -399,8 +401,8 @@ private fun NowPlayingArtworkPane(
     modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = modifier.testTag(NowPlayingArtworkPaneTestTag),
-        cornerRadius = 32.dp,
+        modifier = modifier.playbackCover(track.id, hero = true).testTag(NowPlayingArtworkPaneTestTag),
+        cornerRadius = HausShapes.overlay,
         colors =
             CardDefaults.defaultColors(
                 color = HausColors.current.textPrimary)) {
@@ -419,7 +421,8 @@ private fun NowPlayingArtworkPane(
                             Text(
                                 track.title.take(3).uppercase(),
                                 color = Color.White.copy(alpha = 0.48f),
-                                fontSize = 64.sp,
+                                maxLines = 1,
+                fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toSp() },
                                 fontWeight = FontWeight.Black)
                         }
                 }
@@ -454,16 +457,14 @@ private fun NowPlayingControlsPane(
                 track.title,
                 modifier = Modifier.testTag(NowPlayingTitleTestTag),
                 color = HausColors.current.textPrimary,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Black,
+                style = HausTypography.pageTitle,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis)
             Text(
                 labels.currentTrackArtistAlbum,
                 modifier = Modifier.testTag(NowPlayingSubtitleTestTag),
                 color = HausColors.current.textSecondary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
+                style = HausTypography.title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
             track.trackNumber?.let {
@@ -471,13 +472,13 @@ private fun NowPlayingControlsPane(
                     stringResource(Res.string.track_number_format, it),
                     modifier = Modifier.testTag(NowPlayingTrackNumberTestTag),
                     color = HausColors.current.textSecondary,
-                    fontSize = 13.sp,
+                    style = HausTypography.secondary,
                     fontWeight = FontWeight.Medium)
             }
             FlowRow(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(HausSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(HausSpacing.sm),
             ) {
                 if (!track.lyrics.isNullOrBlank()) {
                     PanelActionButton(
@@ -535,7 +536,7 @@ private fun NowPlayingControlsPane(
                 Text(
                     summary,
                     color = HausColors.current.textSecondary,
-                    fontSize = 13.sp,
+                    style = HausTypography.secondary,
                     fontWeight = FontWeight.Medium,
                 )
             }
@@ -545,7 +546,7 @@ private fun NowPlayingControlsPane(
             uiState.statusText,
             modifier = Modifier.testTag(NowPlayingStatusTestTag),
             color = HausColors.current.textSecondary,
-            fontSize = 12.sp,
+            style = HausTypography.label,
             fontWeight = FontWeight.Bold,
             maxLines = 1)
         if (playbackState.errorRecoveryVisible) {
@@ -554,7 +555,7 @@ private fun NowPlayingControlsPane(
             Text(
                 recoveryFailureSummary(failureError.kind),
                 color = HausColors.current.error,
-                fontSize = 12.sp,
+                style = HausTypography.label,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis)
@@ -562,8 +563,8 @@ private fun NowPlayingControlsPane(
             val scope = rememberCoroutineScope()
             FlowRow(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                horizontalArrangement = Arrangement.spacedBy(HausSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(HausSpacing.sm)) {
                     RecoveryActionButton(
                         stringResource(Res.string.recovery_retry),
                         playbackController::retryFailedTrack,
@@ -658,7 +659,7 @@ private fun NowPlayingControlsPane(
             verticalAlignment = Alignment.CenterVertically) {
                 TransportButton(
                     48.dp,
-                    RoundedCornerShape(14.dp),
+                    RoundedCornerShape(HausShapes.group),
                     HausColors.current.surface,
                     Icons.Filled.SkipPrevious,
                     stringResource(Res.string.previous_track),
@@ -680,7 +681,7 @@ private fun NowPlayingControlsPane(
                     testTag = NowPlayingPlayPauseTestTag)
                 TransportButton(
                     48.dp,
-                    RoundedCornerShape(14.dp),
+                    RoundedCornerShape(HausShapes.group),
                     HausColors.current.surface,
                     Icons.Filled.SkipNext,
                     stringResource(Res.string.next_track),

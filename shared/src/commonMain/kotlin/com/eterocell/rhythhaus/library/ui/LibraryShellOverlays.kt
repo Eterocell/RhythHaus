@@ -15,9 +15,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -286,9 +285,10 @@ internal fun NowPlayingExpandOverlay(
                 HausShapes.overlay * (1f - fraction).coerceAtLeast(0f)
             Surface(
                 modifier =
-                    Modifier.fillMaxWidth()
-                        .fillMaxHeight(fraction)
-                        .align(Alignment.BottomCenter),
+                    Modifier.fillMaxSize().graphicsLayer {
+                        // Keep final layout bounds stable while dragging or animating.
+                        translationY = size.height * (1f - expandProgress.value)
+                    },
                 shape =
                     RoundedCornerShape(
                         topStart = cornerRadius,
@@ -340,7 +340,6 @@ internal fun nowPlayingSwipeCollapseAction(
 ): () -> Unit = appState::hideNowPlaying
 
 private const val NavigationAnimationMillis = 200
-private const val NavigationSlideDistancePx = 90
 
 @Composable
 internal fun DestinationInteractionBoundary(
@@ -462,13 +461,13 @@ private fun routeSlideContentTransform(
     return (fadeIn(animationSpec = fadeAnimationSpec) +
             slideInHorizontally(
                 animationSpec = slideAnimationSpec,
-                initialOffsetX = { NavigationSlideDistancePx * direction },
+                initialOffsetX = { (it / 8) * direction },
             ))
         .togetherWith(
             fadeOut(animationSpec = fadeAnimationSpec) +
                 slideOutHorizontally(
                     animationSpec = slideAnimationSpec,
-                    targetOffsetX = { -NavigationSlideDistancePx * direction },
+                    targetOffsetX = { -(it / 8) * direction },
                 ),
         )
 }

@@ -136,8 +136,8 @@ internal fun BrowseModePicker(
                     colors =
                         if (selectedMode) {
                             ButtonDefaults.buttonColors(
-                                color = HausColors.current.textPrimary,
-                                contentColor = HausColors.current.background,
+                                color = HausColors.current.primaryAction,
+                                contentColor = HausColors.current.onPrimaryAction,
                             )
                         } else {
                             ButtonDefaults.buttonColors(
@@ -634,8 +634,8 @@ private fun BrowseModeButton(
         colors =
             if (isSelected) {
                 ButtonDefaults.buttonColors(
-                    color = HausColors.current.textPrimary,
-                    contentColor = HausColors.current.background,
+                    color = HausColors.current.primaryAction,
+                    contentColor = HausColors.current.onPrimaryAction,
                 )
             } else {
                 ButtonDefaults.buttonColors(

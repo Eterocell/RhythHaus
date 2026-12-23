@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import com.eterocell.rhythhaus.ui.HausStatus
+import com.eterocell.rhythhaus.ui.HausStatusKind
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +30,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -37,6 +38,9 @@ import androidx.compose.ui.unit.sp
 import com.eterocell.rhythhaus.library.LibraryTrack
 import com.eterocell.rhythhaus.library.PlaylistSummary
 import com.eterocell.rhythhaus.theme.HausColors
+import com.eterocell.rhythhaus.theme.HausShapes
+import com.eterocell.rhythhaus.theme.HausSpacing
+import com.eterocell.rhythhaus.theme.HausTypography
 import com.eterocell.rhythhaus.ui.FeatureDismissal
 import com.eterocell.rhythhaus.ui.FeatureDismissalDispatch
 import com.eterocell.rhythhaus.ui.HausButton as Button
@@ -80,13 +84,12 @@ internal fun AddToPlaylistPicker(
         body = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(HausSpacing.md),
             ) {
                 Text(
                     title,
                     color = HausColors.current.textPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black)
+                    style = HausTypography.section)
                 ModalFailureNotice(currentNotice.value)
                 Text(
                     stringResource(Res.string.playlist_choose_existing),
@@ -122,7 +125,7 @@ internal fun AddToPlaylistPicker(
         actions = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(HausSpacing.sm),
             ) {
                 if (currentState.value.selectedPlaylistId != null) {
                     CompactAction(
@@ -182,13 +185,12 @@ internal fun PlaylistTrackBrowser(
         body = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(HausSpacing.md),
             ) {
                 Text(
                     playlistName,
                     color = HausColors.current.textPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black)
+                    style = HausTypography.section)
                 ModalFailureNotice(currentNotice.value)
                 PlaylistTextField(
                     currentVisibleState.value.query,
@@ -478,7 +480,7 @@ internal fun CompactAction(
             modifier.heightIn(min = com.eterocell.rhythhaus.ui.hausActionTarget).semantics {
                 contentDescription = text
             },
-        cornerRadius = 14.dp,
+        cornerRadius = HausShapes.control,
         insideMargin = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
         colors =
             ButtonDefaults.buttonColors(
@@ -489,7 +491,7 @@ internal fun CompactAction(
         Text(
             text = text,
             modifier = Modifier.semantics { contentDescription = text },
-            fontSize = 12.sp,
+            style = HausTypography.label,
             fontWeight = FontWeight.Bold,
             lineHeight = 20.sp,
             maxLines = 2,
@@ -500,11 +502,7 @@ internal fun CompactAction(
 
 @Composable
 internal fun EmptyPlaylistMessage(text: String) {
-    Text(
-        text,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-        color = HausColors.current.textSecondary,
-        fontSize = 15.sp)
+    HausStatus(text, HausStatusKind.Empty)
 }
 
 @Composable
@@ -513,7 +511,7 @@ internal fun PlaylistNotice(state: PlaylistState, mutationFailedLabel: String) {
         Text(
             mutationFailedLabel,
             color = HausColors.current.error,
-            fontSize = 13.sp)
+            style = HausTypography.secondary)
 }
 
 @Composable
@@ -533,13 +531,12 @@ internal fun PlaylistNameDialog(
         body = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(HausSpacing.md),
             ) {
                 Text(
                     title,
                     color = HausColors.current.textPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black)
+                    style = HausTypography.section)
                 PlaylistTextField(
                     draft.enteredText,
                     modifier = Modifier.testTag("playlist-name-field"),
@@ -550,14 +547,14 @@ internal fun PlaylistNameDialog(
                     Text(
                         stringResource(Res.string.playlist_create_name),
                         color = HausColors.current.error,
-                        fontSize = 12.sp)
+                        style = HausTypography.label)
                 ModalFailureNotice(notice)
             }
         },
         actions = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(HausSpacing.sm),
             ) {
                 CompactAction(
                     stringResource(Res.string.playlist_cancel),
@@ -588,13 +585,13 @@ internal fun PlaylistCreateTypeDialog(
         body = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(HausSpacing.md),
             ) {
                 Text(
                     stringResource(Res.string.playlist_create_type_prompt),
                     modifier = Modifier.testTag("playlist-create-type-prompt"),
                     color = HausColors.current.textSecondary,
-                    fontSize = 14.sp,
+                    style = HausTypography.secondary,
                 )
                 CompactAction(
                     stringResource(Res.string.playlist_type_static),
@@ -620,17 +617,17 @@ private fun ModalFailureNotice(notice: PlaylistModalNotice?) {
         Text(
             stringResource(Res.string.playlist_modal_mutation_failed),
             color = HausColors.current.error,
-            fontSize = 13.sp)
+            style = HausTypography.secondary)
     }
 }
 
 @Composable
 internal fun ReadFailureNotice(onRetry: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(HausSpacing.sm)) {
         Text(
             stringResource(Res.string.playlist_retained_load_failed),
             color = HausColors.current.textSecondary,
-            fontSize = 13.sp)
+            style = HausTypography.secondary)
         CompactAction(
             stringResource(Res.string.playlist_retained_retry),
             Modifier.fillMaxWidth(),
@@ -653,24 +650,23 @@ internal fun ConfirmationDialog(
         body = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(HausSpacing.md),
             ) {
                 Text(
                     title,
                     color = HausColors.current.textPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black)
+                    style = HausTypography.section)
                 Text(
                     message,
                     color = HausColors.current.textSecondary,
-                    fontSize = 14.sp)
+                    style = HausTypography.secondary)
                 ModalFailureNotice(notice)
             }
         },
         actions = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(HausSpacing.sm),
             ) {
                 CompactAction(
                     stringResource(Res.string.playlist_cancel),
@@ -703,9 +699,9 @@ private fun PlaylistTextField(
         enabled = enabled,
         singleLine = true,
         insideMargin = DpSize(14.dp, 12.dp),
-        cornerRadius = 12.dp,
+        cornerRadius = HausShapes.control,
         textStyle =
-            TextStyle(color = HausColors.current.textPrimary, fontSize = 15.sp),
+            HausTypography.body.copy(color = HausColors.current.textPrimary),
         cursorBrush = SolidColor(HausColors.current.primaryAction),
         colors =
             TextFieldDefaults.textFieldColors(

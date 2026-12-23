@@ -43,7 +43,7 @@ import kotlin.test.assertTrue
 class SmartPlaylistScreensJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun playlistHubDescribesOneTrackInTheSingular() = runComposeUiTest {
+    fun playlistHubReplacesLoadingWithRetryThenConfirmedContent() = runComposeUiTest {
         val locale = Locale.getDefault()
         Locale.setDefault(Locale.ENGLISH)
         try {
@@ -54,13 +54,11 @@ class SmartPlaylistScreensJvmTest {
                     entriesByPlaylistId =
                         mapOf(
                             "p" to listOf(PlaylistEntry("e", "p", "t", 0, 1))))
+            val current = mutableStateOf(PlaylistState(isLoading = true))
             setContent {
                 Box(Modifier.size(600.dp, 600.dp)) {
                     PlaylistHubScreen(
-                        state =
-                            PlaylistState(
-                                hasConfirmedSnapshot = true,
-                                confirmedSnapshot = snapshot),
+                        state = current.value,
                         destination = destination,
                         appearanceSource =
                             rememberPlaylistFeatureAppearanceSource(
@@ -75,10 +73,21 @@ class SmartPlaylistScreensJvmTest {
                         libraryTracks = emptyList(),
                         onOpenSmartPlaylist = {},
                         onCreateSmartPlaylist = { _, _, _ -> },
-                        onRetry = {},
+                        onRetry = { current.value = PlaylistState(hasConfirmedSnapshot = true, confirmedSnapshot = snapshot) },
                         documentActions = {})
                 }
             }
+            val pending = androidx.compose.ui.test.SemanticsMatcher.expectValue(
+                androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo,
+                androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate,
+            )
+            onNode(hasText("Loading") and pending).assertIsDisplayed()
+            runOnIdle { current.value = PlaylistState(isLoading = false, readErrorMessage = "internal detail") }
+            onAllNodes(pending).assertCountEquals(0)
+            onAllNodes(hasText("internal detail")).assertCountEquals(0)
+            onNode(hasText("Failed")).assertIsDisplayed()
+            onNode(hasText("Retry")).performClick()
+            onAllNodes(hasText("Failed")).assertCountEquals(0)
             onAllNodes(hasContentDescription("Playlist Mix, 1 track"))
                 .assertCountEquals(1)
         } finally {
