@@ -41,7 +41,10 @@
     <string name="metadata_invalid_number">Track and disc numbers must be positive whole numbers.</string>
     <string name="metadata_save">Save</string>
     <string name="metadata_cancel">Cancel</string>
-    <string name="metadata_failure">Could not save changes. The track may have been removed; try again or cancel.</string>
+    <string name="metadata_failure">Could not save changes. Your edits are still here.</string>
+    <string name="metadata_load_failure">Could not load track information.</string>
+    <string name="metadata_info">Track information</string>
+    <string name="metadata_numbers">Track and disc numbers</string>
     <string name="browse_controls_heading">Sort and filter</string>
     <string name="browse_controls_sort">Sort</string>
     <string name="browse_controls_order">Order</string>

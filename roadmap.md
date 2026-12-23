@@ -178,12 +178,12 @@ The active [`replace-shared-back-with-miuix-nav`](openspec/changes/replace-share
 
 Extend the December UI remediation without reopening completed fixes or replacing release closure. [Design](docs/superpowers/specs/2026-12-23-listening-experience-design.md) · [Delivery plan](docs/superpowers/plans/2026-12-23-listening-experience.md).
 
-1. [Core listening interactions](openspec/changes/refine-core-listening-interactions/proposal.md): compact player, transport availability and search position implemented. Focused JVM checks passed; broader verification and native acceptance remain open.
+1. [Core listening interactions](openspec/changes/refine-core-listening-interactions/proposal.md): compact player, transport availability and search position implemented. Focused JVM and shared iOS simulator checks passed. Android assembly, standalone library iOS test linking and native acceptance remain open; see [integration evidence](progress.md).
 2. [Library controls and collection hierarchy](openspec/changes/simplify-library-visual-hierarchy/proposal.md): compact menus and responsive grids implemented; native acceptance pending.
 3. [Expanded playback, queue and lyrics](openspec/changes/enhance-playback-presentation/proposal.md): implemented; native acceptance pending.
 4. Grouped local search, discovery and first playback. Implemented; native acceptance pending.
 5. [Desktop workspace](openspec/changes/enhance-desktop-music-workspace/proposal.md): implemented; native acceptance pending.
-6. Management, accessibility, motion and cross-platform evidence.
+6. [Management, accessibility and motion](openspec/changes/complete-ui-interaction-quality/proposal.md): implemented; native acceptance pending.
 
 Prepare later changes sequentially. Existing manual acceptance stays with its original change; no new query persistence, toolchain, Liquid Glass or volume decision is included.
 

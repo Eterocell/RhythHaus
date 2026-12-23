@@ -215,7 +215,8 @@ public fun LibraryHomeContent(
     val homeListState = rememberLazyListState()
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val compact = maxWidth.value < WIDE_LIBRARY_BREAKPOINT_DP
-        val columns = albumGridColumnsForWidth(maxWidth.value, compact)
+        val columns = if (maxWidth < 240.dp * LocalDensity.current.fontScale) 1
+                else albumGridColumnsForWidth(maxWidth.value, compact)
                     val table = supportsHausDesktopPointer && !compact &&
                         maxWidth >= 720.dp * LocalDensity.current.fontScale
                     var anchorId by remember(browseMode, visibleTracks) { mutableStateOf<String?>(null) }

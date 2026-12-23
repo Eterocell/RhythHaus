@@ -86,12 +86,13 @@ class HausSongRowJvmTest {
                     onSelect = {},
                     selectLabel = "Select Track",
                     playingLabel = null,
-                    artwork = {},
+                    artwork = { androidx.compose.foundation.text.BasicText("Decorative cover") },
                     indicator = {},
                     trailing = {},
                 )
             }
 
+            onNodeWithText("Decorative cover").assertDoesNotExist()
             onNode(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,

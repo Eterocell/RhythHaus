@@ -180,12 +180,12 @@ public fun PlaylistDetailScreen(
                 val exitEditing =
                     stringResource(Res.string.playlist_exit_editing)
                 CompactAction(
-                    exitEditing, Modifier.fillMaxWidth().height(44.dp)) {
+                    exitEditing, Modifier.fillMaxWidth()) {
                         editMode = false
                     }
             } else {
                 Row(
-                    Modifier.fillMaxWidth().height(44.dp),
+                    Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CompactAction(
                             stringResource(Res.string.playlist_add_tracks),
@@ -199,7 +199,7 @@ public fun PlaylistDetailScreen(
                             }
                         CompactAction(
                             stringResource(Res.string.playlist_delete),
-                            Modifier.weight(1f)) {
+                            Modifier.weight(1f), destructive = true) {
                                 deleteConfirmation = true
                                 deleteOutcome = null
                                 deletePending = null
@@ -208,6 +208,9 @@ public fun PlaylistDetailScreen(
             }
         },
     ) {
+        item(key = "playlist-count") {
+            Text(playlistTrackTotal(model.rows.size), color = HausColors.current.textSecondary)
+        }
         if (model.rows.isEmpty())
             item(key = "empty") {
                 EmptyPlaylistMessage(

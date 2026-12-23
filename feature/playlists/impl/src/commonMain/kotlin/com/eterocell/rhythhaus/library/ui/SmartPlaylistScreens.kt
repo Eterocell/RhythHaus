@@ -390,7 +390,7 @@ public fun SmartPlaylistDetailScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CompactAction(
                         stringResource(Res.string.smart_edit),
-                        Modifier.weight(1f).height(44.dp)) {
+                        Modifier.weight(1f)) {
                             draft =
                                 SmartDraft(
                                     appearanceSource.next("smart-edit"),
@@ -399,14 +399,17 @@ public fun SmartPlaylistDetailScreen(
                         }
                     CompactAction(
                         stringResource(Res.string.smart_delete),
-                        Modifier.weight(1f).height(44.dp)) {
+                        Modifier.weight(1f), destructive = true) {
                             deleting = appearanceSource.next("smart-delete")
                             deletePending = false
                             deleteFailed = false
                         }
                 }
         }) {
-            if (projection.sourceMissing)
+            item(key = "playlist-count") {
+            Text(playlistTrackTotal(visible.size), color = HausColors.current.textSecondary)
+        }
+        if (projection.sourceMissing)
                 item { Text(stringResource(Res.string.smart_missing_source)) }
             if (visible.isEmpty())
                 item {

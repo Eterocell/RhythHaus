@@ -41,4 +41,5 @@
     <string name="playlist_create_type_prompt">Choose a playlist type</string>
     <string name="smart_hub_empty">No smart playlists yet</string>
     <string name="playlist_backup_missing_playlist_error">The saved playlist no longer exists.</string>
+    <plurals name="playlist_track_total"><item quantity="one">%1$d track</item><item quantity="other">%1$d tracks</item></plurals>
 </resources>

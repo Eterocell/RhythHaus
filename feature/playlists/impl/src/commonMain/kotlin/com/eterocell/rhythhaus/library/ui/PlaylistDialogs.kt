@@ -468,13 +468,14 @@ internal fun CompactAction(
     text: String,
     modifier: Modifier,
     enabled: Boolean = true,
+    destructive: Boolean = false,
     onClick: () -> Unit
 ) {
     Button(
         onClick = onClick,
         enabled = enabled,
         modifier =
-            modifier.heightIn(min = 44.dp).semantics {
+            modifier.heightIn(min = com.eterocell.rhythhaus.ui.hausActionTarget).semantics {
                 contentDescription = text
             },
         cornerRadius = 14.dp,
@@ -482,7 +483,7 @@ internal fun CompactAction(
         colors =
             ButtonDefaults.buttonColors(
                 color = HausColors.current.surface,
-                contentColor = HausColors.current.textPrimary,
+                contentColor = if (destructive) HausColors.current.error else HausColors.current.textPrimary,
             ),
     ) {
         Text(
@@ -491,7 +492,7 @@ internal fun CompactAction(
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             lineHeight = 20.sp,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

@@ -95,4 +95,5 @@
     <string name="playlist_create_type_prompt">选择播放列表类型</string>
     <string name="smart_hub_empty">暂无智能播放列表</string>
     <string name="playlist_backup_missing_playlist_error">已保存的播放列表已不存在。</string>
+    <plurals name="playlist_track_total"><item quantity="other">%1$d 首曲目</item></plurals>
 </resources>

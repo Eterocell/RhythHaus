@@ -334,6 +334,7 @@ public fun PlaybackQueueContent(
             playbackQueuePresentation(playbackState)
         }
     val backDescription = stringResource(Res.string.queue_back_to_player)
+    val backFocusRequester = remember { FocusRequester() }
     val saveQueueFocusRequester = remember { FocusRequester() }
     val queueSurfaceAttached = remember { mutableStateOf(true) }
     DisposableEffect(queueSurfaceAttached) {
@@ -364,7 +365,7 @@ public fun PlaybackQueueContent(
             BackChip(
                 onClick = onClose,
                 modifier =
-                    Modifier.semantics {
+                    Modifier.focusRequester(backFocusRequester).semantics {
                         contentDescription = backDescription
                     },
             )
@@ -507,6 +508,10 @@ public fun PlaybackQueueContent(
                                     showQueueChanged =
                                         onRemoveUpcoming(row.occurrence.id) is
                                             QueueMutationResult.Rejected
+                                    if (!showQueueChanged) {
+                                        androidx.compose.runtime.withFrameNanos { }
+                                        if (queueSurfaceAttached.value) backFocusRequester.requestFocus()
+                                    }
                                 }
                             },
                         )

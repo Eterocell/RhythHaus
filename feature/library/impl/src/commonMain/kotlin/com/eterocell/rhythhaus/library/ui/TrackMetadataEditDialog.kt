@@ -11,6 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import rhythhaus.feature.library.generated.resources.metadata_load_failure
+import rhythhaus.feature.library.generated.resources.metadata_info
+import rhythhaus.feature.library.generated.resources.metadata_numbers
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.eterocell.rhythhaus.library.TrackMetadataEditorData
@@ -122,6 +128,7 @@ public fun TrackMetadataEditDialog(
                 },
             body = {
                 if (data != null) {
+                    Text(stringResource(Res.string.metadata_info), Modifier.semantics { heading() })
                     MetadataField(
                         stringResource(Res.string.metadata_title),
                         data.scannedTrack.title,
@@ -146,6 +153,7 @@ public fun TrackMetadataEditDialog(
                         { onDraft(draft.copy(album = it)) },
                         { onDraft(draft.copy(album = "")) },
                         "metadata-album")
+                    Text(stringResource(Res.string.metadata_numbers), Modifier.semantics { heading() })
                     MetadataField(
                         stringResource(Res.string.metadata_track_number),
                         data.scannedTrack.trackNumber?.toString().orEmpty(),
@@ -189,7 +197,8 @@ public fun TrackMetadataEditDialog(
                     )
                 if (failed)
                     Text(
-                        stringResource(Res.string.metadata_failure),
+                        stringResource(if (data == null) Res.string.metadata_load_failure else Res.string.metadata_failure),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         color = HausColors.current.error)
             },
             actions = {

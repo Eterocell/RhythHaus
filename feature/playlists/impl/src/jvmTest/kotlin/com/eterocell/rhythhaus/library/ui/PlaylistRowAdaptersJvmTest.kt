@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -154,6 +155,7 @@ class PlaylistRowAdaptersJvmTest {
                 }
             }
             waitForIdle()
+            onNodeWithText("2 tracks").assertExists()
 
             onAllNodes(hasContentDescription("Track, Artist, Album, 0:01"))
                 .assertCountEquals(2)

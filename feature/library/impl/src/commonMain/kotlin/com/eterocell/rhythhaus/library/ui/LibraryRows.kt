@@ -10,6 +10,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -699,6 +700,7 @@ private fun CollectionCard(
                 modifier =
                     Modifier.fillMaxWidth()
                         .aspectRatio(1f)
+                        .clearAndSetSemantics {}
                         .clip(RoundedCornerShape(HausShapes.artwork))
                         .background(
                             Brush.linearGradient(
@@ -721,7 +723,9 @@ private fun CollectionCard(
                     Text(
                         text = title.take(2).uppercase().ifBlank { "♪" },
                         color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 36.sp,
+                        // Decorative monogram: scale like an image, not the title below it.
+                        fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toSp() },
+                        maxLines = 1,
                         fontWeight = FontWeight.Black,
                     )
                 }

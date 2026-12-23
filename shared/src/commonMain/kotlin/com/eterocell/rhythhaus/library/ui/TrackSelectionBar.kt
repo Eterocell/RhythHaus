@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,7 +75,7 @@ fun TrackSelectionBar(
             text = countDescription,
             modifier =
                 Modifier.semantics {
-                    contentDescription = countDescription
+                    liveRegion = LiveRegionMode.Polite
                 },
             color = HausColors.current.textPrimary,
             fontSize = HausTypography.title.fontSize,
@@ -147,7 +149,7 @@ private fun SelectionBarButton(
             text,
             fontSize = HausTypography.label.fontSize,
             fontWeight = HausTypography.label.fontWeight,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis)
     }
 }

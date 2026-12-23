@@ -15,6 +15,8 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -201,7 +203,7 @@ class PlaybackQueuePresentationJvmTest {
                         QueueOccurrence("up-2", track),
                     ),
             )
-        var removedOccurrenceId: String? = null
+        val removed = androidx.compose.runtime.mutableStateOf<String?>(null)
         var reordered: Pair<String, Int>? = null
         var closeCalls = 0
         val destination = FeatureDestination("queue-rows")
@@ -211,7 +213,7 @@ class PlaybackQueuePresentationJvmTest {
             ) {
                 Box(Modifier.size(320.dp, 900.dp)) {
                     PlaybackQueueContent(
-                        playbackState = playbackState,
+                        playbackState = playbackState.copy(queue = playbackState.queue.filterNot { it.id == removed.value }),
                         destination = destination,
                         modifier = Modifier.fillMaxSize().testTag("queue-rows"),
                         appearanceSource =
@@ -225,7 +227,7 @@ class PlaybackQueuePresentationJvmTest {
                             QueueMutationResult.Applied
                         },
                         onRemoveUpcoming = { occurrenceId ->
-                            removedOccurrenceId = occurrenceId
+                            removed.value = occurrenceId
                             QueueMutationResult.Applied
                         },
                         onClearUpcoming = { QueueMutationResult.Applied },
@@ -275,12 +277,14 @@ class PlaybackQueuePresentationJvmTest {
         waitForIdle()
         assertEquals("up-1" to 1, reordered)
 
-        removeActions[1].performClick()
+        removeActions[1].requestFocus().performClick()
         onNode(hasContentDescription("Move Track down in queue")).assertIsNotEnabled()
         onNode(hasContentDescription("Remove Track from queue"))
             .performClick()
         waitForIdle()
-        assertEquals("up-2", removedOccurrenceId)
+        assertEquals("up-2", removed.value)
+        removeActions.assertCountEquals(1)
+        onNode(hasContentDescription("Back to player")).assertIsFocused()
 
         onAllNodes(hasContentDescription("Back to player"))[0].performClick()
         assertEquals(1, closeCalls)

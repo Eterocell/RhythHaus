@@ -50,6 +50,23 @@ class LibraryBrowseControlsJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun compactModesReflowAtDoubleTextScale() = runComposeUiTest {
+        setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, 2f),
+            ) {
+                Box(Modifier.size(288.dp, 180.dp)) {
+                    BrowseModePicker(BrowseMode.Albums, compact = true, onModeChange = {})
+                }
+            }
+        }
+        val album = onNode(hasContentDescription("Albums")).fetchSemanticsNode().boundsInRoot
+        val artist = onNode(hasContentDescription("Artists")).fetchSemanticsNode().boundsInRoot
+        kotlin.test.assertTrue(artist.top >= album.bottom && album.width >= 130f)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun controlsExposeEverySortChoiceAndDirection() = runComposeUiTest {
         val sortChanges = mutableListOf<LibrarySort>()
         val directionChanges = mutableListOf<LibrarySortDirection>()

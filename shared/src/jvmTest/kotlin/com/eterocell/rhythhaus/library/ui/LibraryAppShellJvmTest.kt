@@ -1532,6 +1532,73 @@ class LibraryAppShellJvmTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun backDuringPlayerExpansionReturnsToPausedDock() =
+        withDefaultLocale(Locale.ENGLISH) {
+            runComposeUiTest {
+                val track =
+                    Track(
+                        id = "zero-motion-player",
+                        title = "Zero Motion Player",
+                        artist = "Artist",
+                        album = "Album",
+                        durationSeconds = 180,
+                        accent = TrackAccent(0xFF123456, 0xFF654321),
+                        source =
+                            AudioSource.FilePath("/zero-motion-player.mp3"),
+                    )
+                val controller = PlaybackController(FakePlaybackEngine())
+                controller.setQueue(
+                    listOf(track.toPlayableTrack()),
+                    selectedTrackId = track.id,
+                )
+                val input = DirectNavigationEventInput()
+                TestNavigationOwner.navigationEventDispatcher.addInput(input)
+                try {
+                    waitUntil(timeoutMillis = 5_000) {
+                        controller.state.value.status == PlaybackStatus.Paused
+                    }
+                    mount(
+                        width = 390.dp,
+                        height = 600.dp,
+                        source = source(),
+                        scanSession =
+                            ScanSession(
+                                id = "zero-motion-player",
+                                sourceId = "source",
+                                status = ScanStatus.Completed,
+                                startedAtEpochMillis = 1L,
+                            ),
+                        tracks = listOf(track),
+                        picker = CountingPicker(),
+                        callbacks = CallbackRecorder(),
+                        playbackController = controller,
+                    )
+
+                    mainClock.autoAdvance = false
+                    onNodeWithTag(
+                            "NowPlayingBarRoot",
+                            useUnmergedTree = true,
+                        )
+                        .performClick()
+                    mainClock.advanceTimeBy(32)
+                    waitForIdle()
+
+                    input.backStarted(NavigationEvent())
+                    input.backCompleted()
+                    mainClock.autoAdvance = true
+                    waitForIdle()
+                    onNodeWithTag("NowPlayingContentRoot").assertDoesNotExist()
+                    onNodeWithTag("NowPlayingShellPlacement").assertIsDisplayed()
+                    assertEquals(PlaybackStatus.Paused, controller.state.value.status)
+                } finally {
+                    TestNavigationOwner.navigationEventDispatcher.removeInput(input)
+                    controller.release()
+                }
+            }
+        }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun documentCommandsCannotExportAnUnconfirmedDefaultSnapshot() =
         withDefaultLocale(Locale.ENGLISH) {
             runComposeUiTest {
@@ -3481,6 +3548,10 @@ class LibraryAppShellJvmTest {
                     )
                 }
 
+                waitUntil { controller.state.value.status == PlaybackStatus.Paused }
+                controller.seekTo(16_000L)
+                controller.play()
+                waitUntil { controller.state.value.status == PlaybackStatus.Playing }
                 var paneWidth by mutableStateOf(1200.dp)
                 mount(
                     width = { paneWidth },
@@ -3509,6 +3580,8 @@ class LibraryAppShellJvmTest {
                     onNodeWithTag("DesktopQueueInspector").assertIsDisplayed()
                     if (width >= 1000) onNodeWithTag("NowPlayingBarNext").assertIsDisplayed()
                     assertEquals("current", controller.state.value.currentOccurrenceId)
+                    assertEquals(PlaybackStatus.Playing, controller.state.value.status)
+                    assertEquals(16_000L, controller.state.value.positionMillis)
                 }
                 onNodeWithContentDescription("Move Upcoming up in queue")
                     .assertHeightIsEqualTo(44.dp)
@@ -4543,6 +4616,52 @@ class LibraryAppShellJvmTest {
             Locale.setDefault(previousLocale)
         }
     }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun searchHidesMetadataActionWithoutWriteSupport() =
+        withDefaultLocale(Locale.ENGLISH) {
+            runComposeUiTest {
+                val selectedTrack =
+                    LibraryTrack(
+                        id = "search-target",
+                        sourceId = "source",
+                        sourceLocalKey = "search-target.mp3",
+                        audioSource =
+                            AudioSource.FilePath("/music/search-target.mp3"),
+                        displayName = "search-target.mp3",
+                        title = "Search target",
+                        artist = "Artist",
+                        album = "Album",
+                        durationMillis = 1,
+                        sizeBytes = null,
+                        modifiedAtEpochMillis = null,
+                        lastSeenScanId = "scan",
+                        createdAtEpochMillis = 1L,
+                        updatedAtEpochMillis = 1L,
+                    )
+                mount(
+                    width = { 390.dp },
+                    source = source(),
+                    scanSession =
+                        ScanSession(
+                            "search-metadata",
+                            "source",
+                            ScanStatus.Completed,
+                            1L,
+                        ),
+                    libraryTracks = listOf(selectedTrack),
+                    picker = CountingPicker(),
+                    callbacks = CallbackRecorder(),
+                    onLoadTrackMetadata = { TrackMetadataEditorData(selectedTrack, TrackMetadataOverride()) },
+                    onSetTrackMetadataOverride = null,
+                )
+                onNodeWithTag("AppNavigationSearch").performClick()
+                onNode(hasSetTextAction()).performTextInput("Search target")
+                onNodeWithTag("search-result-more-actions").performClick()
+                onNodeWithTag("search-result-edit-metadata").assertDoesNotExist()
+            }
+        }
 
     @OptIn(ExperimentalTestApi::class)
     @Test

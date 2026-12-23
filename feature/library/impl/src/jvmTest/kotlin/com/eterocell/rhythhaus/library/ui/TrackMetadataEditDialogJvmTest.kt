@@ -109,6 +109,23 @@ class TrackMetadataEditDialogJvmTest {
         assertEquals("Unsaved title", draft.title)
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun failedSaveKeepsDraftAndAllowsRetryWhileLoadFailureCannotWrite() = runComposeUiTest {
+        var loaded by mutableStateOf(true)
+        var saved: TrackMetadataOverride? = null
+        setContent {
+            TrackMetadataEditDialog(if (loaded) data() else null,
+                TrackMetadataDraft(title = "Unsaved title"), false, true, {}, {}, { saved = it })
+        }
+        onNodeWithText("Unsaved title").performScrollTo()
+        onNodeWithText("Could not save changes. Your edits are still here.").performScrollTo()
+        onNodeWithTag("metadata-save").performClick()
+        runOnIdle { assertEquals("Unsaved title", saved?.title); loaded = false }
+        onNodeWithTag("metadata-save").assertDoesNotExist()
+        onNodeWithText("Could not load track information.").performScrollTo()
+    }
+
     private fun data() =
         TrackMetadataEditorData(
             LibraryTrack(

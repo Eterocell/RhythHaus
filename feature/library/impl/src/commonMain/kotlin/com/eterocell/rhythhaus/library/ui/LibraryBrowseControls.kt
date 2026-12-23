@@ -94,7 +94,9 @@ internal fun BrowseModePicker(
 ) {
     if (compact) {
         var moreExpanded by remember { mutableStateOf(false) }
-        Row(
+        androidx.compose.foundation.layout.FlowRow(
+            maxItemsInEachRow = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f) 2 else 4,
+            verticalArrangement = Arrangement.spacedBy(HausSpacing.xs),
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(HausSpacing.xs),
         ) {

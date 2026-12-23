@@ -109,6 +109,18 @@ private val darkHausPalette = hausPalette(HausPaletteId.Moss, isDark = true)
 public class SettingsScreenSemanticsJvmTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
+    public fun wideSettingsKeepsGroupsCenteredAndConstrained(): Unit = runComposeUiTest {
+        setContent { Box(Modifier.size(980.dp, 700.dp)) { content() } }
+        val list = onNodeWithTag(SettingsListTestTag).fetchSemanticsNode()
+        val bounds = list.boundsInRoot
+        with(list.layoutInfo.density) {
+            assertTrue(bounds.width <= SettingsContentMaxWidth.toPx() + 1f)
+            assertEquals(490.dp.toPx(), bounds.center.x, 1f)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     public fun settingsExposesFiveOrderedGroupsAndDistinctPlaybackPreferences():
         Unit = runComposeUiTest {
         val listState = LazyListState()

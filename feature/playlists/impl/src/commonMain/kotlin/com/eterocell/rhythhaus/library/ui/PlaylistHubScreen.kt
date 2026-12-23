@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -113,7 +114,7 @@ public fun PlaylistHubScreen(
                 }
             }
             item(key = "static-heading") {
-                Text(stringResource(Res.string.playlist_static_section))
+                Text(stringResource(Res.string.playlist_static_section), Modifier.semantics { heading() })
             }
             if (state.confirmedSnapshot.playlists.isEmpty()) {
                 item(key = "static-empty") {
@@ -135,7 +136,7 @@ public fun PlaylistHubScreen(
                     }
             }
             item(key = "smart-heading") {
-                Text(stringResource(Res.string.smart_rules))
+                Text(stringResource(Res.string.smart_rules), Modifier.semantics { heading() })
             }
             if (state.confirmedSnapshot.smartPlaylists.isEmpty()) {
                 item(key = "smart-empty") {
@@ -310,6 +311,10 @@ public fun PlaylistHubScreen(
 }
 
 @Composable
+internal fun playlistTrackTotal(count: Int): String =
+    org.jetbrains.compose.resources.pluralStringResource(Res.plurals.playlist_track_total, count, count)
+
+@Composable
 internal fun PlaylistRowArtwork(
     trackId: String,
     title: String,
@@ -363,7 +368,7 @@ internal fun PlaylistHubRow(
                             color = HausColors.current.textPrimary,
                             fontWeight = FontWeight.Black)
                         Text(
-                            entryCount.toString(),
+                            playlistTrackTotal(entryCount),
                             color = HausColors.current.textSecondary,
                             fontSize = 12.sp)
                     }

@@ -41,7 +41,10 @@
     <string name="metadata_invalid_number">曲序和碟序必须是正整数。</string>
     <string name="metadata_save">保存</string>
     <string name="metadata_cancel">取消</string>
-    <string name="metadata_failure">无法保存更改，曲目可能已移除；请重试或取消。</string>
+    <string name="metadata_failure">无法保存更改。你的编辑内容仍保留在此处。</string>
+    <string name="metadata_load_failure">无法加载曲目信息。</string>
+    <string name="metadata_info">曲目信息</string>
+    <string name="metadata_numbers">曲目和碟片编号</string>
     <string name="browse_controls_heading">排序和筛选</string>
     <string name="browse_controls_sort">排序</string>
     <string name="browse_controls_order">顺序</string>

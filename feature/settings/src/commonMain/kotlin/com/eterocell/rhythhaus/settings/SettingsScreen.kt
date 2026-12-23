@@ -958,7 +958,8 @@ private fun SettingsSectionHeading(label: String, tag: String) {
             Modifier.fillMaxWidth()
                 .padding(top = HausSpacing.lg)
                 .testTag(tag)
-                .semantics { heading() },
+                .semantics { heading() }
+                .padding(bottom = HausSpacing.sm),
         color = HausColors.current.textPrimary,
         style = HausTypography.section)
 }

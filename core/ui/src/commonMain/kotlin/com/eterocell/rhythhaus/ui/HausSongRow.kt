@@ -183,6 +183,7 @@ public fun HausSongRow(
                 }
                 Box(
                     Modifier.size(artworkSize)
+                    .clearAndSetSemantics {}
                         .clip(RoundedCornerShape(HausShapes.artwork))
                         .background(HausColors.current.surface),
                     contentAlignment = Alignment.Center,

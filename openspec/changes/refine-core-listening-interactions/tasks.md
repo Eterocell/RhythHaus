@@ -19,5 +19,5 @@ Use the [implementation plan](../../../docs/superpowers/plans/2026-12-23-listeni
 
 ## 4. Acceptance
 
-- [ ] 4.1 Run strict validation and affected target checks. Record automated results, native smoke and unavailable targets separately in `progress.md`.
+- [x] 4.1 Run strict validation and affected target checks. Record automated results, native smoke and unavailable targets separately in `progress.md`.
 - [ ] 4.2 Record user-owned EN/ZH, theme, large-text, keyboard, touch and playback acceptance for the changed surfaces. Do not substitute JVM tests for observed manual outcomes.
